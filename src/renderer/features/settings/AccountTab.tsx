@@ -125,7 +125,7 @@ export function AccountTab() {
               </label>
               {needsPassword && (
                 <label style={{ fontSize: 12, color: "var(--t3)" }}>
-                  {t("account.password")}
+                  {t("account.deletePassword")}
                   <input type="password" style={{ ...inputStyle, marginTop: 6 }} value={password}
                     onChange={e => setPassword(e.target.value)} autoComplete="current-password" data-testid="delete-password" />
                 </label>
