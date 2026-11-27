@@ -196,7 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           res = await postRefresh(stored);
         }
         if (res.status === 429) {
-          return { token: null, networkError: "Too many requests right now. Please wait a moment and try again." };
+          return { token: null, networkError: i18n.t("common:boot.tooMany") };
         }
         if (res.status === 401) {
           // Token is legitimately expired/revoked — clear session, not an error.

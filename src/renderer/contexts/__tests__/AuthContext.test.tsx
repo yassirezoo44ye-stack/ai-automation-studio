@@ -227,7 +227,7 @@ describe("AuthProvider — refresh rate-limited (429)", () => {
   });
 
   it("retries after Retry-After and restores the session instead of showing an error screen", async () => {
-    localStorage.setItem("axon_refresh_token", "stored-refresh-tok");
+    localStorage.setItem("flow_refresh_token", "stored-refresh-tok");
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock
       .mockResolvedValueOnce(tooMany())
@@ -238,11 +238,11 @@ describe("AuthProvider — refresh rate-limited (429)", () => {
 
     await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("user@example.com"));
     expect(screen.getByTestId("error")).toHaveTextContent("");
-    expect(localStorage.getItem("axon_refresh_token")).toBe("rotated-refresh");
+    expect(localStorage.getItem("flow_refresh_token")).toBe("rotated-refresh");
   });
 
   it("keeps the stored session and shows a friendly message if still rate-limited after retries", async () => {
-    localStorage.setItem("axon_refresh_token", "stored-refresh-tok");
+    localStorage.setItem("flow_refresh_token", "stored-refresh-tok");
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock.mockImplementation(async () => tooMany());
 
@@ -251,7 +251,7 @@ describe("AuthProvider — refresh rate-limited (429)", () => {
     await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("false"));
     expect(screen.getByTestId("error")).toHaveTextContent("Too many requests");
     expect(screen.getByTestId("error")).not.toHaveTextContent("429");
-    expect(localStorage.getItem("axon_refresh_token")).toBe("stored-refresh-tok");
+    expect(localStorage.getItem("flow_refresh_token")).toBe("stored-refresh-tok");
     expect(fetchMock).toHaveBeenCalledTimes(4); // first try + 3 retries
   });
 });
