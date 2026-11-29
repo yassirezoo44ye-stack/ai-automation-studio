@@ -44,6 +44,7 @@ from app.routers import planning_api   as planning_api_router
 from app.routers import diagnostics_api as diagnostics_api_router
 from app.routers import marketplace      as marketplace_router
 from app.routers import arabic_api       as arabic_api_router
+from app.routers import qa_lint          as qa_lint_router
 from app.routers import workflow_api     as workflow_api_router
 from app.routers import jobs_api         as jobs_api_router
 from app.routers import api_keys_router  as api_keys_router_mod
@@ -736,6 +737,7 @@ def create_app() -> FastAPI:
     app.include_router(marketplace_router.router)
     app.include_router(marketplace_router.admin_router)
     app.include_router(arabic_api_router.router)
+    app.include_router(qa_lint_router.router)
     app.include_router(workflow_api_router.router)
     app.include_router(jobs_api_router.router)
     app.include_router(api_keys_router_mod.router)
