@@ -1,84 +1,92 @@
 /* ══════════════════════════════════════════════════════════════════
-   Axon Design System v2
+   Flow Design System v3 — "Pro Max"
+   One identity in every theme: indigo primary, cyan secondary, cool
+   slate neutrals, layered soft shadows, Inter + IBM Plex Sans Arabic.
+   Every text token clears WCAG AA (4.5:1) on the surfaces it sits on.
    ══════════════════════════════════════════════════════════════════ */
 
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;900&family=Noto+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@300..800&family=JetBrains+Mono:wght@400;500&display=swap');
 
 /* ── Tokens ──────────────────────────────────────────────────────────
-   Canva-style identity: light-first, purple/teal brand, friendly rounded
-   shapes. :root is now the light (default) palette; [data-theme="dark"]
-   below is a companion dark variant, not a reversion to the old gold
-   palette. See plan doc for the full rationale + contrast math. ────── */
+   :root is the light (default) palette; [data-theme="dark"] below is
+   the same identity on deep blue-black surfaces. ────────────────────── */
 :root {
   /* Background layers */
-  --bg-base:     #F5F4FA;
+  --bg-base:     #F6F7FB;
   --bg-surface:  #FFFFFF;
   --bg-elevated: #FFFFFF;
-  --bg-overlay:  rgba(23,20,40,0.45);
-  --bg-card:     rgba(23,20,40,0.035);
-  --bg-card-h:   rgba(110,50,224,0.05);
+  --bg-overlay:  rgba(11,18,32,0.48);
+  --bg-card:     rgba(15,23,42,0.03);
+  --bg-card-h:   rgba(79,70,229,0.05);
   --bg-glass:    #FFFFFF;
-  --bg-input:    rgba(23,20,40,0.035);
+  --bg-input:    #FFFFFF;
 
-  /* Accent — Canva purple */
-  --accent:        #6E32E0;
-  --accent-2:      #7C3AED;
-  --accent-light:  #8B5CF6;
-  --accent-bright: #A78BFA;
-  --accent-dim:    rgba(110,50,224,0.10);
-  --accent-glow:   rgba(110,50,224,0.16);
-  --accent-border: rgba(110,50,224,0.28);
+  /* Accent — indigo */
+  --accent:        #4F46E5;
+  /* Filled accent surfaces (buttons) and the text on them: >= 4.5:1. */
+  --accent-fill:   #4F46E5;
+  --on-accent:     #FFFFFF;
+  --accent-2:      #4338CA;
+  --accent-light:  #6366F1;
+  --accent-bright: #818CF8;
+  --accent-dim:    rgba(79,70,229,0.08);
+  --accent-glow:   rgba(79,70,229,0.16);
+  --accent-border: rgba(79,70,229,0.28);
 
-  /* Secondary brand hue — teal (gradients, highlights) */
-  --teal:     #0B7A70;
-  --teal-dim: rgba(11,122,112,0.12);
+  /* Secondary brand hue — cyan (gradients, highlights) */
+  --teal:     #0E7490;
+  --teal-dim: rgba(14,116,144,0.10);
 
   /* Semantic colours — darkened for AA contrast on white */
-  --green:        #16A34A;
-  --green-dim:    rgba(22,163,74,0.14);
+  --green:        #15803D;
+  --green-dim:    rgba(21,128,61,0.10);
   --red:          #DC2626;
-  --red-dim:      rgba(220,38,38,0.14);
+  --red-dim:      rgba(220,38,38,0.10);
   --yellow:       #A16207;
-  --yellow-dim:   rgba(161,98,7,0.14);
+  --yellow-dim:   rgba(161,98,7,0.12);
   --blue:         #2563EB;
-  --blue-dim:     rgba(37,99,235,0.15);
-  --purple-dim:   rgba(110,50,224,0.15);
+  --blue-dim:     rgba(37,99,235,0.10);
+  --purple-dim:   rgba(79,70,229,0.12);
 
-  /* Text scale — dark aubergine-ink, not pure black */
-  --t1: #1A1523;
-  --t2: #322B45;
-  --t3: #6B6480;
-  --t4: rgba(107,100,128,0.65);
-  --t5: rgba(107,100,128,0.35);
-  --ta: #7C3AED;
+  /* Text scale — slate ink, not pure black */
+  --t1: #0B1220;
+  --t2: #1E293B;
+  --t3: #475569;
+  /* t4/t5 were translucent (65%/35%) and fell to 2.6:1 and 1.6:1 —
+     below WCAG AA's 4.5:1 for text. Solid values that keep >= 4.5:1 on
+     every surface (#FFFFFF, #F5F4FA, #EBEAEB). */
+  --t4: #5B6577;
+  --t5: #5B6577;
+  --ta: #4338CA;
 
   /* Borders */
-  --b1:  rgba(23,20,40,0.08);
-  --b2:  rgba(23,20,40,0.14);
-  --ba:  rgba(110,50,224,0.35);
-  --ba2: rgba(110,50,224,0.55);
+  --b1:  rgba(15,23,42,0.08);
+  --b2:  rgba(15,23,42,0.14);
+  --ba:  rgba(79,70,229,0.35);
+  --ba2: rgba(79,70,229,0.55);
 
-  /* Radius scale — bumped for the friendlier Canva shape language */
+  /* Radius scale — crisp, consistent corners */
   --r-xs:  6px;
   --r-sm:  8px;
-  --r-md:  12px;
-  --r-lg:  16px;
-  --r-xl:  20px;
-  --r-2xl: 28px;
+  --r-md:  10px;
+  --r-lg:  14px;
+  --r-xl:  18px;
+  --r-2xl: 24px;
   --r-full:9999px;
 
-  /* Shadow scale — cool-tinted, soft (opaque cards, not glass) */
-  --shadow-xs:   0 1px 2px  rgba(23,20,40,0.06);
-  --shadow-sm:   0 2px 8px  rgba(23,20,40,0.08);
-  --shadow-md:   0 4px 16px rgba(23,20,40,0.10);
-  --shadow-lg:   0 8px 32px rgba(23,20,40,0.13);
-  --shadow-xl:   0 16px 48px rgba(23,20,40,0.16);
-  --shadow-glow: 0 0 0 3px rgba(110,50,224,0.12);
-  --shadow-btn:  0 4px 20px rgba(110,50,224,0.28);
-  --shadow-inset:inset 0 0 0 1px rgba(110,50,224,0.18);
+  /* Shadow scale — layered: a tight contact shadow plus a soft ambient one */
+  --shadow-xs:   0 1px 2px rgba(15,23,42,0.05);
+  --shadow-sm:   0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.04);
+  --shadow-md:   0 4px 12px -2px rgba(15,23,42,0.08), 0 2px 4px -2px rgba(15,23,42,0.05);
+  --shadow-lg:   0 12px 28px -8px rgba(15,23,42,0.14), 0 4px 8px -4px rgba(15,23,42,0.06);
+  --shadow-xl:   0 24px 56px -12px rgba(15,23,42,0.22);
+  --shadow-glow: 0 0 0 4px rgba(79,70,229,0.14);
+  --shadow-btn:  0 1px 2px rgba(15,23,42,0.10), 0 6px 16px -6px rgba(79,70,229,0.55);
+  --shadow-inset:inset 0 0 0 1px rgba(79,70,229,0.18);
 
-  /* Typography — Cairo-first for Arabic+Latin, JetBrains Mono for code */
-  --font-sans: 'Cairo','Noto Sans','Segoe UI',system-ui,-apple-system,sans-serif;
+  /* Typography — Inter for Latin, IBM Plex Sans Arabic for Arabic glyphs
+     (the browser falls through per glyph), JetBrains Mono for code */
+  --font-sans: 'Inter','IBM Plex Sans Arabic','Segoe UI',system-ui,-apple-system,sans-serif;
   --font-mono: 'JetBrains Mono','Cascadia Code','Fira Code','Consolas',monospace;
 
   /* Spacing scale (4px base) */
@@ -89,46 +97,46 @@
   /* Layout */
   --sidebar-w:   240px;
   --sidebar-col:  56px;
-  --topbar-h:     48px;
+  --topbar-h:     56px;
   --header-h:     57px;
 
   /* Transitions */
-  --ease: cubic-bezier(.4,0,.2,1);
+  --ease: cubic-bezier(.2,.8,.2,1);
   --ease-in:  cubic-bezier(.4,0,1,1);
   --ease-out: cubic-bezier(0,0,.2,1);
-  --t-fast: 100ms;
-  --t-base: 180ms;
+  --t-fast: 120ms;
+  --t-base: 200ms;
   --t-slow: 320ms;
 
   /* ── FLOW Brand Palette ────────────────────────────────────────────
      Raw color values — theme-agnostic, always accessible via var().
      Use semantic tokens (--accent, --green, etc.) in components;
      use --flow-* only for FLOW-specific decorative elements. ───── */
-  --flow-bg:               #090909;
-  --flow-surface:          #131313;
-  --flow-surface-elevated: #1C1C1C;
-  --flow-pink:             #FF1744;
-  --flow-pink-hover:       #FF4569;
+  --flow-bg:               #0A0B10;
+  --flow-surface:          #111219;
+  --flow-surface-elevated: #181A23;
+  --flow-pink:             #6366F1;
+  --flow-pink-hover:       #818CF8;
   --flow-green:            #00E676;
   --flow-blue:             #2979FF;
   --flow-yellow:           #FFD740;
-  --flow-purple:           #C051FF;
+  --flow-purple:           #818CF8;
   --flow-cyan:             #00E5FF;
   --flow-orange:           #FF6D00;
 
   /* Semantic aliases — components use these for intent */
-  --color-primary: var(--flow-pink);
-  --color-success: var(--flow-green);
-  --color-info:    var(--flow-blue);
-  --color-warning: var(--flow-yellow);
-  --color-ai:      var(--flow-purple);
-  --color-danger:  var(--flow-pink);
+  --color-primary: var(--accent);
+  --color-success: var(--green);
+  --color-info:    var(--blue);
+  --color-warning: var(--yellow);
+  --color-ai:      var(--accent-light);
+  --color-danger:  var(--red);
 
   /* Glow system — controlled, semantic, not decorative everywhere.
      Use: hover states, active indicators, AI activity, important CTAs. */
-  --glow-pink-subtle:   0 0  8px rgba(255,23,68,0.15);
-  --glow-pink-medium:   0 0 16px rgba(255,23,68,0.25);
-  --glow-pink-strong:   0 0 28px rgba(255,23,68,0.45);
+  --glow-pink-subtle:   0 0  8px rgba(79,70,229,0.14);
+  --glow-pink-medium:   0 0 16px rgba(79,70,229,0.22);
+  --glow-pink-strong:   0 0 28px rgba(79,70,229,0.38);
   --glow-green-subtle:  0 0  8px rgba(0,230,118,0.15);
   --glow-green-medium:  0 0 16px rgba(0,230,118,0.25);
   --glow-green-strong:  0 0 28px rgba(0,230,118,0.45);
@@ -144,13 +152,13 @@
   --glow-cyan-medium:   0 0 16px rgba(0,229,255,0.25);
 
   /* Skeleton shimmer */
-  --skeleton-base: rgba(23,20,40,0.06);
-  --skeleton-shine: rgba(23,20,40,0.12);
+  --skeleton-base: rgba(15,23,42,0.06);
+  --skeleton-shine: rgba(15,23,42,0.11);
 
   /* Aliases used by AuthPage and legacy components */
-  --border:    rgba(23,20,40,0.09);
-  --bg-hover:  rgba(23,20,40,0.05);
-  --bg-panel:  #FBFAFD;
+  --border:    rgba(15,23,42,0.08);
+  --bg-hover:  rgba(15,23,42,0.045);
+  --bg-panel:  #FBFBFE;
 
   /* Aliases used by DesignStudio module CSS */
   --surface-1:      var(--bg-elevated);
@@ -179,81 +187,81 @@
 [data-theme="light"] textarea,
 [data-theme="light"] select { color-scheme: light; }
 
-/* ── FLOW Dark Theme ─────────────────────────────────────────────────
-   FLOW is dark-first. This palette drives the primary production look:
-   near-black surfaces, FLOW Pink as the primary accent (replaces Canva
-   purple), FLOW Green as success/secondary. Backgrounds use the exact
-   reference hex values: #090909 / #131313 / #1C1C1C.
-
-   All components that consume var(--accent) / var(--bg-*) / var(--t*)
-   tokens automatically pick up this palette — no component-level edits
-   required for the core visual switch. ──────────────────────────────── */
+/* ── Dark theme ──────────────────────────────────────────────────────
+   Same indigo identity as light (the old pink accent split the brand in
+   two). Lighter indigo for text and borders; buttons keep the deep
+   #4F46E5 fill so white labels stay at 6.3:1. ─────────────────────── */
 [data-theme="dark"] {
-  /* Backgrounds — FLOW reference values */
-  --bg-base:     #090909;
-  --bg-surface:  #131313;
-  --bg-elevated: #1C1C1C;
-  --bg-overlay:  rgba(0,0,0,0.75);
-  --bg-card:     rgba(255,255,255,0.025);
-  --bg-card-h:   rgba(255,23,68,0.06);
-  --bg-glass:    #131313;
+  /* Backgrounds — layered blue-black */
+  --bg-base:     #0A0B10;
+  --bg-surface:  #111219;
+  --bg-elevated: #181A23;
+  --bg-overlay:  rgba(3,4,8,0.72);
+  --bg-card:     rgba(255,255,255,0.03);
+  --bg-card-h:   rgba(129,140,248,0.07);
+  --bg-glass:    #111219;
   --bg-input:    rgba(255,255,255,0.04);
 
-  /* FLOW Pink — primary accent */
-  --accent:        #FF1744;
-  --accent-2:      #FF4569;
-  --accent-light:  #FF6B84;
-  --accent-bright: #FF99AA;
-  --accent-dim:    rgba(255,23,68,0.12);
-  --accent-glow:   rgba(255,23,68,0.22);
-  --accent-border: rgba(255,23,68,0.30);
+  /* Indigo — primary accent */
+  --accent:        #818CF8;
+  /* #818CF8 for text/borders (6.6:1 on base); fills stay #4F46E5 (white 6.3:1). */
+  --accent-fill:   #4F46E5;
+  --on-accent:     #FFFFFF;
+  --accent-2:      #A5B4FC;
+  --accent-light:  #A5B4FC;
+  --accent-bright: #C7D2FE;
+  --accent-dim:    rgba(129,140,248,0.12);
+  --accent-glow:   rgba(129,140,248,0.22);
+  --accent-border: rgba(129,140,248,0.32);
 
-  /* FLOW Green — secondary / success */
-  --teal:     #00E676;
-  --teal-dim: rgba(0,230,118,0.12);
+  /* Cyan — secondary */
+  --teal:     #22D3EE;
+  --teal-dim: rgba(34,211,238,0.12);
 
-  /* Semantic semantic — FLOW reference values */
-  --green:        #00E676;
-  --green-dim:    rgba(0,230,118,0.12);
-  --red:          #FF1744;
-  --red-dim:      rgba(255,23,68,0.12);
-  --yellow:       #FFD740;
-  --yellow-dim:   rgba(255,215,64,0.12);
-  --blue:         #2979FF;
-  --blue-dim:     rgba(41,121,255,0.14);
-  --purple-dim:   rgba(192,81,255,0.14);
+  /* Semantic colours — all >= 6:1 on --bg-elevated */
+  --green:        #34D399;
+  --green-dim:    rgba(52,211,153,0.12);
+  --red:          #F87171;
+  --red-dim:      rgba(248,113,113,0.12);
+  --yellow:       #FBBF24;
+  --yellow-dim:   rgba(251,191,36,0.12);
+  --blue:         #60A5FA;
+  --blue-dim:     rgba(96,165,250,0.14);
+  --purple-dim:   rgba(129,140,248,0.14);
 
   /* Text — neutral-cool, not purple-tinted */
-  --t1: #F5F5F5;
-  --t2: #E0E0E0;
-  --t3: #9E9E9E;
-  --t4: rgba(158,158,158,0.65);
-  --t5: rgba(158,158,158,0.35);
-  --ta: #FF4569;
+  --t1: #F8FAFC;
+  --t2: #E2E8F0;
+  --t3: #A3ACBD;
+  /* Solid, >= 4.5:1 on every dark surface up to #262626 (the translucent
+     65%/35% values measured 3.5:1 and 1.9:1). */
+  --t4: #9099AB;
+  --t5: #9099AB;
+  --ta: #A5B4FC;
 
   /* Borders */
   --b1:  rgba(255,255,255,0.07);
   --b2:  rgba(255,255,255,0.12);
-  --ba:  rgba(255,23,68,0.35);
-  --ba2: rgba(255,23,68,0.55);
+  --ba:  rgba(129,140,248,0.38);
+  --ba2: rgba(129,140,248,0.58);
 
-  /* Shadows — deep blacks, no purple tint */
-  --shadow-xs:   0 1px 2px  rgba(0,0,0,0.50);
-  --shadow-sm:   0 2px 8px  rgba(0,0,0,0.60);
-  --shadow-md:   0 4px 16px rgba(0,0,0,0.70);
-  --shadow-lg:   0 8px 32px rgba(0,0,0,0.80);
-  --shadow-xl:   0 16px 48px rgba(0,0,0,0.90);
-  --shadow-glow: 0 0 0 3px rgba(255,23,68,0.15);
-  --shadow-btn:  0 4px 20px rgba(255,23,68,0.35);
-  --shadow-inset:inset 0 0 0 1px rgba(255,23,68,0.20);
+  /* Shadows — deep blacks */
+  --shadow-xs:   0 1px 2px rgba(0,0,0,0.40);
+  --shadow-sm:   0 1px 3px rgba(0,0,0,0.45), 0 1px 2px rgba(0,0,0,0.30);
+  --shadow-md:   0 6px 16px -4px rgba(0,0,0,0.55);
+  --shadow-lg:   0 16px 32px -8px rgba(0,0,0,0.65);
+  --shadow-xl:   0 28px 64px -12px rgba(0,0,0,0.75);
+  --shadow-glow: 0 0 0 4px rgba(129,140,248,0.18);
+  --shadow-btn:  0 1px 2px rgba(0,0,0,0.4), 0 8px 20px -8px rgba(99,102,241,0.65);
+  --shadow-inset:inset 0 0 0 1px rgba(129,140,248,0.22);
 
   --skeleton-base:  rgba(255,255,255,0.04);
   --skeleton-shine: rgba(255,255,255,0.08);
 
   /* Legacy aliases (backward compat) */
   --border:    rgba(255,255,255,0.07);
-  --bg-hover:  rgba(255,255,255,0.04);
-  --bg-panel:  #0D0D0D;
+  --bg-hover:  rgba(255,255,255,0.05);
+  --bg-panel:  #0D0E14;
 
   --surface-1:      var(--bg-elevated);
   --surface-2:      var(--bg-surface);
@@ -300,6 +308,9 @@
   --bg-input:    #000000;
 
   --accent:        #FFFF00;
+  /* White on yellow was 1.07:1. */
+  --accent-fill:   #FFFF00;
+  --on-accent:     #000000;
   --accent-2:      #FFFF00;
   --accent-light:  #FFFF66;
   --accent-bright: #FFFF66;
@@ -447,6 +458,25 @@ input:focus, textarea:focus, select:focus {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
+/* A page root that centres itself with `margin: 0 auto` stops stretching
+   in this flex column and sizes to its content's min-content width, so on
+   a phone it grows wider than the screen and app-main clips it (Leads,
+   New Project, Devices, SaaS factory). Full width + the root's own
+   max-width keeps the centring and lets the content wrap. */
+.page-enter > * { width: 100%; min-width: 0; }
+/* Phones: page headers and tab bars were single non-wrapping rows, so their
+   last buttons/tabs sat past the screen edge, cut off by .app-main and
+   unreachable. Headers wrap onto a second line (their inline fixed height
+   has to give way); tab bars scroll sideways. */
+@media (max-width: 640px) {
+  .page-enter > header {
+    flex-wrap: wrap; row-gap: 8px;
+    height: auto !important; min-height: 0 !important;
+    padding-block: 10px !important;
+  }
+  .page-enter [role="tablist"] { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .page-enter > header > div, .page-enter .pill-tabs { flex-wrap: wrap; min-width: 0; }
+}
 .page-enter {
   animation: page-enter-motion 0.18s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
@@ -538,7 +568,7 @@ input:focus, textarea:focus, select:focus {
 }
 .badge-green  { background: var(--green-dim);  color: var(--green);  border: 1px solid rgba(22,163,74,0.25); }
 .badge-red    { background: var(--red-dim);    color: var(--red);    border: 1px solid rgba(220,38,38,0.25); }
-.badge-yellow { background: var(--yellow-dim); color: var(--yellow); border: 1px solid rgba(161,98,7,0.25); }
+.badge-yellow { background: var(--yellow-dim); color: var(--yellow); border: 1px solid rgba(138,90,0,0.25); }
 .badge-blue   { background: var(--blue-dim);   color: var(--blue);   border: 1px solid rgba(37,99,235,0.25); }
 .badge-purple { background: var(--accent-dim); color: var(--ta);     border: 1px solid var(--accent-border); }
 .badge-muted  { background: var(--bg-hover); color: var(--t4); border: 1px solid var(--b1); }
@@ -1020,7 +1050,7 @@ kbd {
 /* ── Skip to main content ────────────────────────────────────────── */
 .skip-link {
   position: absolute; top: -100%; inset-inline-start: var(--sp-4);
-  background: var(--accent); color: #fff;
+  background: var(--accent-fill); color: var(--on-accent);
   padding: var(--sp-2) var(--sp-4);
   border-radius: var(--r-md);
   font-weight: 600; z-index: 9999;
@@ -1396,7 +1426,16 @@ kbd {
   flex: 1;
   min-width: 0;
 }
+.flow-topbar__org {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+[dir="rtl"] .flow-topbar__chevron { transform: scaleX(-1); }
 .flow-topbar__crumb {
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--t1);
@@ -2092,7 +2131,7 @@ code, kbd, samp, pre,
 .flow-upgrade-card__sub   { font-size: 11px; color: var(--t4); margin-bottom: 10px; }
 .flow-upgrade-card__btn {
   display: block; width: 100%;
-  background: var(--accent); color: #fff;
+  background: var(--accent-fill); color: var(--on-accent);
   border: none; border-radius: var(--r-md);
   padding: 7px; font-family: inherit;
   font-size: 12px; font-weight: 700; cursor: pointer;
@@ -2163,9 +2202,10 @@ button, [role="button"], input, textarea, select, a,
     bottom:             calc(20px + env(safe-area-inset-bottom));
     inset-inline-end:   calc(16px + env(safe-area-inset-right));
   }
-  /* Mobile hamburger clears the status bar / notch */
+  /* Mobile hamburger clears the status bar / notch and sits centred in
+     the 56px mobile top bar */
   .mobile-menu-btn {
-    top:                calc(var(--sp-3) + env(safe-area-inset-top));
+    top:                calc(6px + env(safe-area-inset-top));
     inset-inline-start: calc(var(--sp-3) + env(safe-area-inset-left));
     /* Enlarge to 44×44 minimum touch target */
     width:  44px;
@@ -2179,11 +2219,17 @@ button, [role="button"], input, textarea, select, a,
 
   /* ── TopBar: compact mobile header ─────────────────────────────── */
   .flow-topbar {
-    /* Clear the fixed hamburger button on the inline-start side */
-    padding-inline-start: 56px;
+    /* Tall enough for the 44px hamburger, below the notch */
+    height:      calc(56px + env(safe-area-inset-top));
+    min-height:  calc(56px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    /* Clear the fixed hamburger button (12px + 44px) on the inline-start side */
+    padding-inline-start: calc(68px + env(safe-area-inset-left));
     padding-inline-end:   8px;
     gap: 4px;
   }
+  /* The workspace name is in the sidebar; the page title gets the room */
+  .flow-topbar__org { display: none; }
   /* Hide search box text label — keep the icon-only trigger */
   .flow-topbar__search > span:not(.flow-topbar__kbd) { display: none; }
   .flow-topbar__kbd { display: none; }
@@ -2199,9 +2245,9 @@ button, [role="button"], input, textarea, select, a,
     width:  44px;
     height: 44px;
   }
-  /* Breadcrumb: truncate long page titles gracefully */
+  /* Page title: use the free width, truncate only when it truly runs out */
   .flow-topbar__crumb {
-    max-width: 120px;
+    font-size: 15px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2411,3 +2457,273 @@ button, [role="button"], input, textarea, select, a,
   .flow-settings-nav .settings-nav-item { flex-shrink: 0; white-space: nowrap; }
   .flow-settings-content { padding: 16px; }
 }
+
+/* ════════════════════════════════════════════════════════════════════
+   PRO MAX COMPONENT LAYER (v3)
+   Last in the file on purpose: it restyles the shared primitives and the
+   app shell on top of the older layers above without touching any page.
+   Rules: one indigo identity, 8px rhythm, layered shadows instead of
+   glows, 44px touch targets on phones, visible focus rings, and every
+   motion disabled under prefers-reduced-motion.
+   ════════════════════════════════════════════════════════════════════ */
+
+/* ── Base ───────────────────────────────────────────────────────── */
+body {
+  font-feature-settings: "cv11", "ss01", "ss03";
+  text-rendering: optimizeLegibility;
+  letter-spacing: -0.003em;
+}
+[dir="rtl"] body { letter-spacing: 0; }
+h1, h2, h3, h4 { color: var(--t1); letter-spacing: -0.015em; }
+[dir="rtl"] :is(h1, h2, h3, h4) { letter-spacing: 0; }
+::selection { background: var(--accent-glow); color: var(--t1); }
+
+::-webkit-scrollbar              { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb        { background: var(--b2); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover  { background: var(--t4); background-clip: padding-box; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  opacity: 1;
+}
+
+/* A <button> nobody styled (e.g. "Retry" links in page error rows) used
+   to render as the browser's grey bevelled box. Give it the quiet
+   secondary look; any button with a class keeps its own styling. */
+button:not([class]) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 32px; padding: 0 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--b2);
+  background: var(--bg-surface);
+  color: var(--t2);
+  font: inherit; font-size: 13px; font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+button:not([class]):hover:not(:disabled) { border-color: var(--ba); color: var(--t1); background: var(--bg-card-h); }
+button:not([class]):disabled { opacity: .5; cursor: not-allowed; }
+
+/* ── Buttons ────────────────────────────────────────────────────── */
+.g-btn {
+  min-height: 40px; padding: 0 16px;
+  border-radius: var(--r-md);
+  font-size: 13.5px; font-weight: 600; letter-spacing: 0;
+}
+.g-btn--primary {
+  background: linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0) 60%), var(--accent-fill);
+  color: var(--on-accent);
+  border-color: rgba(0,0,0,0.08);
+  box-shadow: var(--shadow-btn), inset 0 1px 0 rgba(255,255,255,0.18);
+}
+.g-btn--primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0) 60%), var(--accent-fill);
+  box-shadow: 0 1px 2px rgba(15,23,42,0.12), 0 10px 22px -8px rgba(79,70,229,0.65), inset 0 1px 0 rgba(255,255,255,0.22);
+}
+.g-btn--primary:active:not(:disabled) { filter: brightness(0.94); }
+.g-btn--ghost {
+  background: var(--bg-surface); color: var(--t2);
+  border-color: var(--b2); box-shadow: var(--shadow-xs);
+}
+.g-btn--ghost:hover:not(:disabled) { background: var(--bg-card-h); border-color: var(--ba); color: var(--t1); }
+.g-btn--danger { background: var(--red-dim); color: var(--red); border-color: transparent; }
+.g-btn--danger:hover:not(:disabled) { background: var(--red); color: #fff; }
+
+/* ── Cards ──────────────────────────────────────────────────────── */
+.g-card, .card {
+  background: var(--bg-surface);
+  border: 1px solid var(--b1);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: none;
+}
+.g-card { padding: 20px; transition: border-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease), transform var(--t-base) var(--ease); }
+.g-card:hover { border-color: var(--b2); box-shadow: var(--shadow-md); }
+.card-hover:hover { border-color: var(--ba) !important; box-shadow: var(--shadow-md) !important; }
+.project-card, .quick-action { box-shadow: var(--shadow-xs); }
+
+.g-kpi__label { font-size: 12px; letter-spacing: 0.02em; text-transform: none; color: var(--t3); font-weight: 500; }
+.g-kpi__icon {
+  width: 32px; height: 32px; border-radius: var(--r-md);
+  align-items: center; justify-content: center;
+  background: var(--accent-dim); color: var(--accent);
+}
+.g-kpi__value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+
+.g-section-header__title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.g-section-header__sub { font-size: 13px; color: var(--t3); margin-top: 4px; }
+
+/* ── Dialogs ────────────────────────────────────────────────────── */
+.g-dialog-overlay { backdrop-filter: blur(8px) saturate(120%); -webkit-backdrop-filter: blur(8px) saturate(120%); }
+.g-dialog { border: 1px solid var(--b1); border-radius: var(--r-2xl); box-shadow: var(--shadow-xl); }
+.g-dialog__header { padding: 18px 22px; }
+.g-dialog__title { font-size: 16px; }
+.g-dialog__body { padding: 22px; }
+
+/* ── Form fields ────────────────────────────────────────────────── */
+.g-input, .input {
+  min-height: 40px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--b2);
+  background: var(--bg-input);
+  color: var(--t1);
+  box-shadow: var(--shadow-xs);
+}
+.g-input:hover:not(:disabled), .input:hover { border-color: var(--t4); }
+.g-input:focus, .input:focus { border-color: var(--accent); box-shadow: var(--shadow-glow); }
+.g-label { font-size: 13px; font-weight: 600; color: var(--t2); margin-bottom: 6px; }
+input:focus, textarea:focus, select:focus {
+  box-shadow: var(--shadow-glow) !important;
+  border-color: var(--accent) !important;
+}
+
+/* ── Badges, tabs, segmented controls ───────────────────────────── */
+.badge { padding: 2px 10px; font-weight: 600; font-size: 11.5px; border-color: transparent !important; }
+.pill-tabs { background: var(--bg-card); border-color: var(--b1); border-radius: var(--r-md); padding: 4px; }
+.pill-tab { border-radius: calc(var(--r-md) - 3px); color: var(--t3); font-weight: 500; }
+.pill-tab.active {
+  background: var(--bg-surface); color: var(--t1);
+  box-shadow: var(--shadow-sm); font-weight: 600;
+}
+[data-theme="dark"] .pill-tab.active { background: var(--bg-elevated); }
+.seg-btn.active { background: var(--bg-surface); color: var(--t1); box-shadow: var(--shadow-xs); }
+[data-theme="dark"] .seg-btn.active { background: var(--bg-elevated); }
+
+/* ── Sidebar ────────────────────────────────────────────────────── */
+.sidebar { background: var(--bg-panel); border-inline-end: 1px solid var(--b1); }
+.sidebar__nav { padding: 8px 10px; gap: 2px; }
+.sidebar__group-label { font-size: 11px; letter-spacing: 0.04em; text-transform: none; font-weight: 600; padding: 10px 10px 4px; }
+.sidebar__item {
+  min-height: 40px; padding: 8px 10px; gap: 12px;
+  border-radius: var(--r-md);
+  font-size: 13.5px; font-weight: 500; color: var(--t3);
+}
+.sidebar__item:hover { background: var(--bg-hover); color: var(--t1); }
+.sidebar__item--active,
+.sidebar__item--active:hover {
+  color: var(--t1);
+  font-weight: 600;
+  border-inline-start: 0 !important;
+  padding-inline-start: 10px !important;
+  background: transparent;
+}
+.sidebar__pill {
+  inset: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--b1);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+}
+[data-theme="dark"] .sidebar__pill { background: var(--accent-dim); border-color: var(--accent-border); box-shadow: none; }
+.sidebar__pill::before {
+  content: ""; position: absolute; inset-block: 9px; inset-inline-start: -1px;
+  width: 3px; border-radius: 99px; background: var(--accent);
+}
+.sidebar__item--active .sidebar__icon { color: var(--accent); }
+.sidebar__icon { width: 20px; height: 20px; }
+.sidebar__toggle { width: 28px; height: 28px; border-radius: var(--r-sm); color: var(--t4); }
+.sidebar__sep { margin: 6px 10px 10px; }
+.sidebar__avatar { background: linear-gradient(135deg, var(--accent-fill), var(--teal)) !important; color: #fff !important; }
+
+/* ── Top bar ────────────────────────────────────────────────────── */
+.flow-topbar {
+  height: var(--topbar-h); min-height: var(--topbar-h);
+  padding: 0 24px;
+  background: color-mix(in srgb, var(--bg-base) 82%, transparent);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border-bottom: 1px solid var(--b1);
+}
+.flow-topbar__crumb { font-size: 14px; font-weight: 600; }
+.flow-topbar__right { gap: 6px; }
+.flow-topbar__btn { width: 36px; height: 36px; border-radius: var(--r-md); color: var(--t3); }
+.flow-topbar__btn:hover { background: var(--bg-hover); color: var(--t1); }
+.flow-topbar__search {
+  min-height: 36px; padding: 0 10px 0 12px; gap: 8px;
+  min-width: 220px; justify-content: flex-start;
+  border-radius: var(--r-md);
+  border: 1px solid var(--b2);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--t4);
+}
+.flow-topbar__search .flow-topbar__kbd { margin-inline-start: auto; }
+.flow-topbar__search:hover { border-color: var(--ba); background: var(--bg-surface); color: var(--t2); }
+.flow-topbar__kbd { background: var(--bg-card); border-color: var(--b2); color: var(--t4); border-radius: 5px; font-family: var(--font-mono); }
+
+/* ── Command palette — follows the theme instead of always-dark ─── */
+.cmd-overlay { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.cmd-modal {
+  background: var(--bg-elevated);
+  border: 1px solid var(--b2);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-xl);
+}
+.cmd-input { color: var(--t1); }
+.cmd-item { color: var(--t2); min-height: 44px; }
+.cmd-item:hover, .cmd-item.active { background: var(--accent-dim); color: var(--t1); }
+.cmd-item-icon { background: var(--bg-card); border-color: var(--b1); color: var(--accent); }
+
+/* ── Toasts — theme surfaces with a coloured status edge ─────────── */
+.toast {
+  background: var(--bg-elevated) !important;
+  color: var(--t1) !important;
+  border: 1px solid var(--b1) !important;
+  border-inline-start-width: 3px !important;
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: none;
+}
+.toast-ok   { border-inline-start-color: var(--green) !important; }
+.toast-err  { border-inline-start-color: var(--red) !important; }
+.toast-info { border-inline-start-color: var(--accent) !important; }
+.toast-ok .toast-icon { color: var(--green); }
+.toast-err .toast-icon { color: var(--red); }
+.toast-info .toast-icon { color: var(--accent); }
+
+/* ── Assistant launcher ─────────────────────────────────────────── */
+.g-copilot-fab {
+  background: linear-gradient(135deg, var(--accent-fill), #7C3AED);
+  box-shadow: var(--shadow-btn), var(--shadow-lg);
+}
+.g-copilot-panel { border-color: var(--b1); border-radius: var(--r-2xl); }
+
+/* ── Empty states & skeletons ───────────────────────────────────── */
+.empty-state { color: var(--t3); }
+.skeleton { border-radius: var(--r-sm); }
+
+/* ── Phones (incl. iPhone Pro Max at 430pt) ─────────────────────── */
+@media (max-width: 768px) {
+  .flow-topbar {
+    height: calc(56px + env(safe-area-inset-top));
+    min-height: calc(56px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    /* Clear the fixed 44px menu button on the start side */
+    padding-inline-start: calc(68px + env(safe-area-inset-left));
+    padding-inline-end: calc(12px + env(safe-area-inset-right));
+  }
+  .flow-topbar__right { gap: 2px; }
+  .flow-topbar__search { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .flow-topbar__btn { width: 44px; height: 44px; }
+  .mobile-menu-btn {
+    border-radius: var(--r-md) !important;
+    background: var(--bg-surface) !important;
+    border: 1px solid var(--b2) !important;
+    box-shadow: var(--shadow-xs);
+    color: var(--t1) !important;
+  }
+  .sidebar__item { min-height: 48px; font-size: 15px; }
+  .g-btn, button:not([class]) { min-height: 44px; }
+  .g-input, .input { min-height: 44px; font-size: 16px; } /* 16px stops iOS zooming into the field */
+  .cmd-item { min-height: 48px; }
+  .toast { max-width: calc(100vw - 32px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g-card, .g-btn, .sidebar__item, .flow-topbar__search, .cmd-item { transition: none !important; }
+}
+
+/* Fields already show focus with the accent border + glow ring above;
+   the generic outline on top of that drew a double ring. */
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
