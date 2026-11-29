@@ -2727,3 +2727,413 @@ input:focus, textarea:focus, select:focus {
 /* Fields already show focus with the accent border + glow ring above;
    the generic outline on top of that drew a double ring. */
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+
+/* ════════════════════════════════════════════════════════════════════
+   PRO MAX SHELL (v3, layout option A)
+   Desktop: an 84px rail (icon over a short label) with one "+ create"
+   button at the top, settings + account menu at the bottom, and "More"
+   as a flyout. The assistant docks beside the page instead of floating
+   over it. Phones: a floating bottom tab bar with a centre create button;
+   "More" opens the rail as a full drawer.
+   ════════════════════════════════════════════════════════════════════ */
+
+/* ── Rail ───────────────────────────────────────────────────────── */
+.sidebar.rail {
+  --rail-w: 84px;
+  width: var(--rail-w); min-width: var(--rail-w);
+  align-items: center;
+  padding: 16px 0 14px;
+  gap: 6px;
+  overflow: visible;
+  background: var(--bg-surface);
+  z-index: 20;
+}
+.sidebar.rail.rail--compact { --rail-w: 68px; }
+.rail__brand {
+  width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+  background: var(--accent-fill);
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 8px;
+  box-shadow: 0 6px 16px -8px rgba(79,70,229,0.8);
+}
+.rail__create {
+  width: 48px; height: 48px; flex-shrink: 0;
+  border-radius: 999px; border: 0;
+  background: var(--t1); color: var(--bg-surface);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; margin-bottom: 10px;
+  box-shadow: 0 6px 16px -6px rgba(11,18,32,0.5);
+  transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.rail__create:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -8px rgba(11,18,32,0.55); }
+.rail__create[aria-current="page"] { background: var(--accent-fill); color: #fff; }
+.rail__create-label { display: none; }
+
+.sidebar.rail .rail__nav {
+  flex: 1; width: 100%;
+  align-items: center;
+  padding: 0 8px; gap: 4px;
+  overflow: visible;
+}
+.rail__footer { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; padding: 0 8px; }
+
+.sidebar.rail .rail__item {
+  width: 68px; min-height: 60px;
+  flex-direction: column; justify-content: center; gap: 4px;
+  padding: 8px 2px !important;
+  border-radius: 14px;
+  font-size: 11.5px; font-weight: 500; line-height: 1.2;
+  color: var(--t3);
+  text-align: center; white-space: normal;
+  list-style: none;
+}
+.sidebar.rail .rail__item::-webkit-details-marker { display: none; }
+.sidebar.rail .rail__item .sidebar__icon { width: 22px; height: 22px; }
+.sidebar.rail .rail__item .sidebar__icon svg { width: 22px; height: 22px; }
+.sidebar.rail .rail__item .sidebar__label { overflow: visible; max-width: 100%; }
+.sidebar.rail .rail__item:hover { background: var(--bg-hover); color: var(--t1); }
+.sidebar.rail .rail__item.sidebar__item--active { color: var(--ta); font-weight: 600; }
+.sidebar.rail .rail__item.sidebar__item--active .sidebar__icon { color: var(--accent); }
+.sidebar.rail .sidebar__pill {
+  inset: 0; border: 0; box-shadow: none;
+  background: var(--accent-dim);
+  border-radius: 14px;
+}
+.sidebar.rail .sidebar__pill::before { display: none; }
+.sidebar.rail.rail--compact .rail__item { width: 52px; min-height: 48px; }
+.sidebar.rail.rail--compact .rail__item .sidebar__label { display: none; }
+
+/* "More" + account: flyout menus beside the rail */
+.rail__more, .rail__account { position: relative; }
+.rail__more > summary, .rail__account > summary { list-style: none; cursor: pointer; }
+.rail__account > summary::-webkit-details-marker { display: none; }
+.rail__menu {
+  position: absolute; z-index: 600;
+  inset-inline-start: calc(100% + 12px); top: 0;
+  width: 240px; padding: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--b1);
+  border-radius: 16px;
+  box-shadow: var(--shadow-xl);
+}
+.rail__menu--account { top: auto; bottom: 0; }
+.sidebar.rail .rail__menu-item {
+  width: 100%; min-height: 40px;
+  padding: 8px 10px !important;
+  border-radius: 10px;
+  font-size: 13.5px; color: var(--t2);
+}
+.sidebar.rail .rail__menu-item.sidebar__item--active { background: var(--accent-dim); color: var(--ta); }
+.sidebar.rail .rail__menu-item--danger { color: var(--red); }
+.rail__menu-email { padding: 8px 10px 6px; font-size: 12px; color: var(--t4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail__org { margin: 4px 0 6px; min-height: 36px; font-size: 13px; }
+.rail__avatar {
+  width: 40px; height: 40px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--accent-fill), var(--teal));
+  color: #fff; font-size: 13px; font-weight: 700;
+  box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3px var(--b2);
+  user-select: none;
+}
+.rail__avatar::-webkit-details-marker { display: none; }
+
+/* ── Page header ────────────────────────────────────────────────── */
+.flow-topbar { height: 72px; min-height: 72px; padding: 0 28px; gap: 16px; }
+.flow-topbar__titles { display: flex; flex-direction: column; min-width: 0; }
+.flow-topbar__org { font-size: 12px; color: var(--t4); line-height: 1.3; }
+.flow-topbar__crumb { font-size: 20px; font-weight: 700; color: var(--t1); letter-spacing: -0.01em; line-height: 1.3; }
+[dir="rtl"] .flow-topbar__crumb { letter-spacing: 0; }
+.flow-topbar__right { gap: 8px; }
+.flow-topbar__search {
+  min-height: 44px; min-width: 300px;
+  border-radius: 999px; padding: 0 14px;
+  color: var(--t4);
+}
+.flow-topbar__search-text { font-size: 14px; color: var(--t4); }
+.flow-topbar__btn {
+  width: 44px; height: 44px; border-radius: 999px;
+  border: 1px solid var(--b2); background: var(--bg-surface); color: var(--t2);
+}
+.flow-topbar__btn:hover { border-color: var(--ba); color: var(--t1); background: var(--bg-surface); }
+.flow-topbar__assistant--open { background: var(--accent-dim); color: var(--ta); border-color: var(--accent-border); }
+
+/* ── Docked assistant ───────────────────────────────────────────── */
+.app-layout { display: flex; }
+.copilot-dock {
+  width: 360px; flex-shrink: 0;
+  display: flex; flex-direction: column;
+  background: var(--bg-surface);
+  border-inline-start: 1px solid var(--b1);
+  animation: dock-in var(--t-base) var(--ease-out);
+}
+@keyframes dock-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+[dir="rtl"] .copilot-dock { animation-name: dock-in-rtl; }
+@keyframes dock-in-rtl { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+.copilot-dock .g-copilot-panel {
+  position: static; width: 100%; max-width: none; height: 100%; max-height: none;
+  border: 0; border-radius: 0; box-shadow: none;
+  background: transparent;
+}
+.copilot-dock .g-copilot-panel__header { min-height: 72px; padding: 0 20px; }
+.copilot-dock .g-copilot-panel__input-row { padding: 14px 16px 16px; }
+
+/* ── Bottom tab bar (phones only) ───────────────────────────────── */
+.bottom-nav { display: none; }
+
+/* ── Buttons: pill shapes everywhere the shared components reach ─ */
+.g-btn { border-radius: 999px; min-height: 44px; padding: 0 20px; }
+button:not([class]) { border-radius: 999px; min-height: 36px; padding: 0 14px; }
+.pill-tabs { border-radius: 999px; }
+.pill-tab { border-radius: 999px; }
+.seg-ctrl { border-radius: 999px; padding: 3px; }
+.seg-btn { border-radius: 999px; }
+.g-input, .input { border-radius: 12px; min-height: 44px; }
+.g-dialog__close { border-radius: 999px; width: 36px; height: 36px; }
+
+@media (max-width: 1100px) {
+  .copilot-dock { width: 320px; }
+  .flow-topbar__search { min-width: 0; }
+  .flow-topbar__search-text, .flow-topbar__search .flow-topbar__kbd { display: none; }
+  .flow-topbar__search { width: 44px; padding: 0; justify-content: center; }
+}
+
+@media (max-width: 768px) {
+  /* Rail becomes a drawer opened from the tab bar's "More" */
+  .sidebar.rail {
+    --rail-w: 300px;
+    z-index: 500; /* above the backdrop (499) and the tab bar (450) */
+    align-items: stretch;
+    padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+  .rail__brand { margin-inline: 4px; }
+  .rail__create {
+    width: auto; height: 48px; padding: 0 18px; gap: 10px;
+    justify-content: flex-start; border-radius: 999px;
+    background: var(--accent-fill); color: #fff;
+    font: inherit; font-size: 15px; font-weight: 600;
+  }
+  .rail__create-label { display: inline; }
+  .sidebar.rail .rail__nav { align-items: stretch; padding: 0; }
+  .sidebar.rail .rail__item, .sidebar.rail.rail--compact .rail__item {
+    width: 100%; min-height: 48px;
+    flex-direction: row; justify-content: flex-start; gap: 12px;
+    padding: 10px 12px !important;
+    font-size: 15px; text-align: start;
+  }
+  .sidebar.rail.rail--compact .rail__item .sidebar__label { display: inline; }
+  .rail__menu, .rail__menu--account {
+    position: static; width: auto;
+    border: 0; box-shadow: none; background: transparent;
+    padding: 0 0 0 0; margin-inline-start: 12px;
+  }
+  .rail__footer { align-items: stretch; padding: 0; }
+  .rail__account > summary { margin: 8px 12px 0; }
+  .sidebar.rail .rail__menu-item { min-height: 48px; font-size: 15px; }
+
+  /* Header: title + icon buttons; no hamburger any more */
+  .flow-topbar {
+    height: calc(64px + env(safe-area-inset-top));
+    min-height: calc(64px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    padding-inline: calc(20px + env(safe-area-inset-left)) calc(16px + env(safe-area-inset-right));
+  }
+  .flow-topbar__crumb { font-size: 20px; }
+  .flow-topbar__org { display: block; }
+  .mobile-menu-btn { display: none !important; }
+
+  /* Room for the tab bar under every page */
+  .app-main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+  .bottom-nav {
+    display: flex; align-items: center; justify-content: space-around;
+    position: fixed; z-index: 450;
+    inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
+    height: 72px; padding: 0 6px;
+    background: color-mix(in srgb, var(--bg-elevated) 94%, transparent);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    border: 1px solid var(--b1);
+    border-radius: 26px;
+    box-shadow: var(--shadow-lg);
+  }
+  .bottom-nav__item {
+    width: 64px; height: 56px; border: 0; border-radius: 16px;
+    background: transparent; color: var(--t3);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
+  }
+  .bottom-nav__item svg { width: 24px; height: 24px; }
+  .bottom-nav__item--active { color: var(--ta); font-weight: 600; }
+  .bottom-nav__create {
+    width: 56px; height: 56px; border-radius: 999px; border: 0;
+    background: var(--accent-fill); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 20px -6px rgba(79,70,229,0.7);
+    cursor: pointer;
+  }
+
+  /* Assistant: a full-screen sheet above the tab bar */
+  .copilot-dock {
+    position: fixed; inset: 0; z-index: 700; width: auto;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    border: 0;
+    animation: sheet-in var(--t-base) var(--ease-out);
+  }
+  @keyframes sheet-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+}
+
+@media print { .bottom-nav, .copilot-dock { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .copilot-dock, .rail__create { animation: none !important; transition: none !important; }
+}
+
+/* ── Phones: "More" is its own full screen, never a drawer over the page
+   (the half-covered page behind the drawer read as two pages mixed). ── */
+.rail__sheet-head { display: none; }
+@media (max-width: 768px) {
+  .sidebar.rail, [dir="rtl"] .sidebar.rail {
+    --rail-w: 100%;
+    inset: 0; width: 100%; min-width: 0;
+    z-index: 440; /* under the tab bar, so the tabs stay usable */
+    box-shadow: none; border: 0;
+    background: var(--bg-base);
+    padding: calc(12px + env(safe-area-inset-top)) 20px calc(112px + env(safe-area-inset-bottom));
+    gap: 12px;
+    transform: none;
+    visibility: hidden; opacity: 0;
+    transition: opacity var(--t-base) var(--ease), visibility 0s linear var(--t-base);
+  }
+  .sidebar.rail.sidebar--open, [dir="rtl"] .sidebar.rail.sidebar--open {
+    visibility: visible; opacity: 1;
+    transition: opacity var(--t-base) var(--ease);
+  }
+  .sidebar-backdrop { display: none !important; }
+  .rail__sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+  .rail__sheet-title { margin: 0; font-size: 28px; font-weight: 700; color: var(--t1); }
+  .rail__sheet-close {
+    width: 44px; height: 44px; border-radius: 999px;
+    border: 1px solid var(--b2); background: var(--bg-surface); color: var(--t1);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  /* Already in the tab bar: brand, create, Home, Assistant, Leads, the More toggle */
+  .rail__brand, .rail__create, .sidebar.rail .rail__item--tab, .rail__more > summary { display: none !important; }
+  .sidebar.rail .rail__nav, .rail__footer {
+    flex: 0 0 auto;
+    background: var(--bg-surface);
+    border: 1px solid var(--b1);
+    border-radius: 20px;
+    padding: 6px;
+    box-shadow: var(--shadow-xs);
+  }
+  .rail__menu, .rail__menu--account { margin: 0; padding: 0; }
+  .rail__account > summary { display: none; }
+  .rail__account .rail__menu { display: flex; }
+  .sidebar.rail .rail__item, .sidebar.rail .rail__menu-item { border-radius: 14px; }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .sidebar.rail { transition: none !important; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   PRO MAX PAGES (M3): one primary action per screen, in the top bar;
+   pill buttons and chip tabs inside pages; no duplicate page titles.
+   ════════════════════════════════════════════════════════════════ */
+.flow-topbar__actions { display: flex; align-items: center; gap: 8px; }
+.flow-topbar__actions:empty { display: none; }
+
+.page-primary {
+  height: 44px; padding: 0 20px 0 18px; border: 0; border-radius: 999px;
+  background: var(--accent-fill); color: var(--on-accent);
+  display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
+  font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent-fill) 70%, transparent);
+  transition: transform var(--t-base) var(--ease), filter var(--t-base) var(--ease);
+}
+.page-primary:hover { filter: brightness(1.08); }
+.page-primary:active { transform: scale(.97); }
+.page-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.page-status {
+  height: 32px; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.page-status--ok { background: var(--green-dim); color: var(--green); }
+.page-actions--inline { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+
+.page-subhead { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--b1); }
+.page-chips { display: flex; gap: 6px; padding: 16px 24px 0; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
+.page-chips::-webkit-scrollbar { display: none; }
+.page-chips--flush { padding: 0; }
+.page-chip {
+  height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--b2);
+  background: var(--bg-surface); color: var(--t2); font: inherit; font-size: 13px; font-weight: 500;
+  white-space: nowrap; cursor: pointer; transition: background var(--t-base) var(--ease), color var(--t-base) var(--ease);
+}
+.page-chip:hover { background: var(--bg-hover); color: var(--t1); }
+.page-chip[aria-selected="true"], .page-chip[aria-pressed="true"] { background: var(--t1); border-color: var(--t1); color: var(--bg-base); font-weight: 600; }
+.page-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Home: a composer card and a clean recent list */
+.home-workspace.home-workspace { max-width: 880px; padding-top: 32px; }
+.home-workspace .home-workspace__heading { margin-bottom: 20px; }
+.home-workspace.home-workspace h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+.home-workspace.home-workspace h2 { font-size: 16px; font-weight: 600; }
+.home-workspace .home-workspace__ask { border-radius: 24px; padding: 20px; box-shadow: var(--shadow-xs); }
+.home-workspace .home-workspace__ask form {
+  align-items: flex-end; gap: 8px; padding: 6px; border-radius: 18px;
+  background: var(--bg-input); border: 1px solid var(--b1);
+  transition: border-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
+}
+.home-workspace__ask form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-dim); }
+.home-workspace .home-workspace__ask textarea { border: 0; background: transparent; resize: none; min-height: 44px; padding: 11px 12px; font-size: 15px; line-height: 1.5; }
+.home-workspace .home-workspace__ask textarea:focus-visible { outline: none; }
+.home-workspace__send {
+  width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 14px;
+  background: var(--accent-fill); color: var(--on-accent); display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.home-workspace__send:disabled { opacity: .4; cursor: default; }
+.home-workspace__send:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.home-workspace .home-workspace__list { background: var(--bg-surface); border: 1px solid var(--b1); border-radius: 20px; padding: 4px 16px; box-shadow: var(--shadow-xs); }
+.home-workspace__list li:last-child .home-workspace__row { border-bottom: 0; }
+.home-workspace .home-workspace__row { min-height: 56px; padding: 12px 4px; font-weight: 500; }
+.home-workspace__row:hover { color: var(--accent); }
+.home-workspace__link, .home-workspace__error button {
+  height: 40px; padding: 0 16px; border: 0; border-radius: 999px; margin-top: 12px;
+  background: var(--accent-dim); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.home-workspace__error button { margin-top: 0; }
+
+/* Leads: pills and chips instead of square controls */
+.leads-page .leads-ai-button, .leads-page .leads-ghost { border-radius: 999px; min-height: 40px; padding: 0 16px; font-weight: 600; }
+.leads-page .leads-segment { border-radius: 999px; padding: 4px; }
+.leads-page .leads-segment button { border-radius: 999px; height: 36px; padding: 0 14px; }
+.leads-page .leads-tabs button { height: 36px; padding: 0 14px; }
+.leads-page .leads-tabs button[aria-pressed="true"] { background: var(--t1); border-color: var(--t1); color: var(--bg-base); }
+.leads-page .leads-tabs button[aria-pressed="true"] span { background: color-mix(in srgb, var(--bg-base) 22%, transparent); color: inherit; }
+.leads-page.leads-page input, .leads-page.leads-page select, .leads-page.leads-page textarea { border-radius: 12px; min-height: 44px; }
+.leads-page textarea { min-height: 88px; }
+.leads-page .leads-card, .leads-page .leads-column, .leads-page .leads-brief { border-radius: 20px; }
+
+/* Leads: tighter hero now the title lives in the top bar */
+.leads-page .leads-hero { margin-bottom: 8px; }
+
+/* AI workspace rail controls */
+.chat-rail .chat-rail__top .g-input { border-radius: 12px; min-height: 40px; }
+
+@media (max-width: 768px) {
+  /* Phones: the primary action becomes a round icon button beside the bell. */
+  .page-primary { width: 44px; padding: 0; justify-content: center; }
+  /* The tab bar's centre "+" already creates a project: no second "+" up top. */
+  .page-primary--create { display: none; }
+  .flow-topbar__titles { min-width: 0; }
+  .flow-topbar__org { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .page-primary__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .page-chips { padding: 12px 16px 0; }
+  .page-subhead { padding: 10px 16px; }
+  .home-workspace.home-workspace { padding: 20px 16px 120px; }
+  .home-workspace .home-workspace__ask form { flex-direction: row; align-items: flex-end; }
+  .home-workspace .home-workspace__ask textarea { font-size: 16px; }
+}

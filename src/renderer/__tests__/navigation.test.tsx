@@ -27,7 +27,7 @@
  * admin/platform pages) are intentionally hidden from the sidebar; they
  * remain in the app and are still reachable via direct URL or command palette.
  */
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { AppProvider } from "../contexts/AppContext";
 import { AppLayout } from "../components/layout/AppLayout";
@@ -132,14 +132,19 @@ describe("navigation", () => {
   it("keeps daily navigation visible and reveals specialist destinations on demand", async () => {
     renderApp();
     await screen.findByText("HOME_PAGE_CONTENT");
-    expect(screen.getByRole("button", { name: "New Project" })).toBeVisible();
+    // The rail and the phone tab bar both offer "New Project"; check the rail's.
+    const rail = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(within(rail).getByRole("button", { name: "New Project" })).toBeVisible();
     expect(screen.getByTitle("Flow Feed").closest("details")).not.toHaveAttribute("open");
     const more = screen.getByTitle("More");
     fireEvent.click(more);
     expect(screen.getByRole("button", { name: "Flow Feed" })).toBeVisible();
     fireEvent.click(screen.getByTitle("Flow Feed"));
     await screen.findByText("FEED_PAGE_CONTENT");
-    expect(screen.getByTitle("Flow Feed").closest("details")).toHaveAttribute("open");
+    // The flyout closes after choosing a page so it never covers the content;
+    // the "More" entry stays highlighted instead.
+    expect(screen.getByTitle("Flow Feed").closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByTitle("More")).toHaveClass("sidebar__item--active");
   });
 
   it("clicking each sidebar item renders that page and marks it active — never disagreeing", async () => {
