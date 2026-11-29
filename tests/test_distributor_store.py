@@ -129,3 +129,32 @@ def test_pages_and_seed_catalog(store):
     assert module.normalize_phone('00971 55 111 2233') == '+971551112233'
     assert module.normalize_phone('06 555 1234') == '+97165551234'
     assert module.normalize_phone('+966501234567') is None
+
+
+def test_bootstrap_admin_demo_flag_and_proxy_address(tmp_path, monkeypatch):
+    monkeypatch.setenv('STORE_DATABASE', str(tmp_path / 'boot.sqlite3'))
+    monkeypatch.setenv('STORE_SETUP_FILE', str(tmp_path / 'boot-setup.txt'))
+    monkeypatch.setenv('STORE_ADMIN_EMAIL', 'Demo@Example.com')
+    monkeypatch.setenv('STORE_ADMIN_PASSWORD', 'Demo owner password')
+    monkeypatch.setenv('STORE_DEMO', '1')
+    monkeypatch.setenv('STORE_TRUST_PROXY', '1')
+    monkeypatch.setenv('STORE_ORDER_LIMIT', '1')
+    monkeypatch.delenv('STORE_PUBLIC_ORIGIN', raising=False)
+    name = 'distributor_boot_' + uuid.uuid4().hex
+    spec = importlib.util.spec_from_file_location(name, TEMPLATE / 'main.py')
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    try:
+        assert not (tmp_path / 'boot-setup.txt').exists()
+        admin = TestClient(module.app)
+        assert admin.get('/api/health').json()['setup_required'] is False
+        assert admin.post('/api/login', json={'email': 'demo@example.com', 'password': 'Demo owner password'}).status_code == 200
+        oil = admin.post('/api/admin/products', json={'title': 'Oil', 'unit': 'Carton', 'price': 6900}).json()['id']
+        assert admin.get('/api/catalog').json()['store']['demo'] is True
+        phone = TestClient(module.app)
+        assert phone.post('/api/orders', json=order([(oil, 1)]), headers={'x-forwarded-for': '1.1.1.1'}).status_code == 201
+        assert phone.post('/api/orders', json=order([(oil, 1)]), headers={'x-forwarded-for': '1.1.1.1'}).status_code == 429
+        assert phone.post('/api/orders', json=order([(oil, 1)]), headers={'x-forwarded-for': '2.2.2.2, 10.0.0.1'}).status_code == 201
+    finally:
+        sys.modules.pop(name, None)

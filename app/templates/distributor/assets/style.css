@@ -33,4 +33,5 @@ label{display:flex;flex-direction:column;gap:6px;margin-block:10px;font-weight:6
 table.items{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}table.items td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}table.items .num{text-align:end;white-space:nowrap}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
 .link-box{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.link-box code{overflow-wrap:anywhere;font-size:14px}
+.demo{padding:10px 12px;border-radius:10px;background:#fff1d6;color:#7a4a00;font-weight:600;margin-block:8px}
 [hidden]{display:none!important}

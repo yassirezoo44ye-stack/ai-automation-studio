@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent
 DB = Path(os.getenv('STORE_DATABASE', str(ROOT / 'data' / 'store.sqlite3')))
 SETUP = Path(os.getenv('STORE_SETUP_FILE', str(ROOT / 'data' / 'owner-setup.txt')))
 EMIRATES = ('dubai', 'sharjah', 'ajman', 'abu_dhabi', 'umm_al_quwain', 'ras_al_khaimah', 'fujairah')
-ORDER_LIMIT = (10, 600)  # at most 10 orders per client address per 10 minutes
+ORDER_LIMIT = (int(os.getenv('STORE_ORDER_LIMIT', '10')), 600)  # orders per client address per 10 minutes
 TRANSITIONS = {
     'pending': {'confirmed', 'cancelled'},
     'confirmed': {'out_for_delivery', 'cancelled'},
@@ -50,6 +50,7 @@ def store_info():
         'min_order_total': int(setting('STORE_MIN_ORDER_TOTAL', '0') or 0),
         'order_prefix': re.sub(r'[^A-Z0-9]', '', setting('STORE_ORDER_PREFIX', 'ORD').upper())[:6] or 'ORD',
         'payment': 'on_delivery_or_terms',
+        'demo': setting('STORE_DEMO', '0') == '1',
     }
 
 
@@ -85,6 +86,11 @@ def initialize():
         ''')
         if con.execute("SELECT 1 FROM secrets WHERE name='tracking'").fetchone() is None:
             con.execute("INSERT INTO secrets VALUES('tracking',?)", (secrets.token_hex(32),))
+        bootstrap = (os.getenv('STORE_ADMIN_EMAIL', '').strip().lower(), os.getenv('STORE_ADMIN_PASSWORD', ''))
+        if con.execute('SELECT COUNT(*) FROM users WHERE admin=1').fetchone()[0] == 0 and '@' in bootstrap[0] and len(bootstrap[1]) >= 10:
+            # Hosts without shell access (e.g. a demo on a managed platform) create the owner from secrets.
+            con.execute('INSERT OR IGNORE INTO users VALUES(?,?,?,1)', (secrets.token_hex(16), bootstrap[0], encode_password(bootstrap[1])))
+            con.execute('DELETE FROM setup')
         if con.execute('SELECT COUNT(*) FROM users WHERE admin=1').fetchone()[0] == 0:
             token = secrets.token_urlsafe(32)
             con.execute('DELETE FROM setup')
@@ -122,6 +128,13 @@ def normalize_phone(raw):
     digits = re.sub(r'[\s\-().]', '', raw.translate(ARABIC_DIGITS))
     match = re.fullmatch(r'(?:\+971|00971|971|0)?(5\d{8}|[2-9]\d{7})', digits)
     return f'+971{match.group(1)}' if match else None
+
+
+def client_address(request: Request):
+    # Behind a trusted reverse proxy every request shares the proxy's address; use the forwarded client.
+    if os.getenv('STORE_TRUST_PROXY', '0') == '1' and request.headers.get('x-forwarded-for'):
+        return request.headers['x-forwarded-for'].split(',')[0].strip()
+    return request.client.host if request.client else ''
 
 
 @app.middleware('http')
@@ -267,7 +280,7 @@ def place_order(body: OrderInput, request: Request):
         raise HTTPException(422, 'At most 10000 of each product')
     fields = (body.customer_name, body.business_name, phone, body.emirate, body.area, body.address, body.notes)
     fingerprint = hashlib.sha256(repr((sorted(quantities.items()), fields)).encode()).hexdigest()
-    client = hashlib.sha256((request.client.host if request.client else '').encode()).hexdigest()
+    client = hashlib.sha256(client_address(request).encode()).hexdigest()
     now = int(time.time())
     with database() as con:
         con.execute('BEGIN IMMEDIATE')

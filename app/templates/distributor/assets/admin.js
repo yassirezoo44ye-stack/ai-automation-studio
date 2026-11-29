@@ -143,7 +143,7 @@ applyLang();
 safe(async () => {
   const [health, catalog] = await Promise.all([api('health'), api('catalog')]);
   store = catalog.store; money = moneyFormatter(store.currency);
-  $('store-name').textContent = store.name; document.title = store.name;
+  $('store-name').textContent = store.name; document.title = store.name; $('demo-banner').hidden = !store.demo;
   $('setup-panel').hidden = !health.setup_required; if (health.setup_required) $('setup-panel').open = true;
   try { await api('me'); await signedIn(); } catch { signedOut(); }
 });

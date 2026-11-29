@@ -3,6 +3,7 @@
 const STRINGS = {
   ar: {
     tagline: 'اطلب بضاعتك من هاتفك، ويصلك تأكيد الموزّع',
+    demo_banner: 'متجر تجريبي للعرض فقط: الأصناف والأسعار وهمية، ولن يُسلَّم أي طلب.',
     search: 'ابحث عن صنف أو رمز', all: 'الكل', min: 'الحد الأدنى', add: 'أضف', back_to_catalog: '→ العودة إلى الأصناف',
     your_order: 'طلبك', total: 'الإجمالي:', customer_name: 'اسمك', business_name: 'اسم المحل أو المطعم', phone: 'رقم الهاتف (واتساب إن أمكن)',
     emirate: 'الإمارة', area: 'المنطقة', area_hint: 'مثال: القوز، النهدة، الصناعية 6', address: 'العنوان أو أقرب معلم', address_hint: 'رقم المستودع أو المحل، الشارع',
@@ -25,6 +26,7 @@ const STRINGS = {
   },
   en: {
     tagline: 'Order stock from your phone and get the distributor’s confirmation',
+    demo_banner: 'Demo store only: items and prices are fictional and no order will be delivered.',
     search: 'Search item or code', all: 'All', min: 'Min.', add: 'Add', back_to_catalog: '← Back to items',
     your_order: 'Your order', total: 'Total:', customer_name: 'Your name', business_name: 'Shop or restaurant name', phone: 'Phone (WhatsApp if possible)',
     emirate: 'Emirate', area: 'Area', area_hint: 'e.g. Al Quoz, Al Nahda, Industrial Area 6', address: 'Address or landmark', address_hint: 'Warehouse or shop no., street',

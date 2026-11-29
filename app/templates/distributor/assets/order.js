@@ -169,7 +169,7 @@ async function refreshCatalog() {
   store = data.store; products = data.products; money = moneyFormatter(store.currency);
   for (const id of Object.keys(state.items)) { const p = byId(id); if (!p) delete state.items[id]; else if (state.items[id] < p.min_qty) state.items[id] = p.min_qty; }
   save(KEY.cart, state);
-  document.title = store.name; $('store-name').textContent = store.name;
+  document.title = store.name; $('store-name').textContent = store.name; $('demo-banner').hidden = !store.demo;
   renderEmirates(); renderCategories(); renderProducts(); renderCartBar();
 }
 

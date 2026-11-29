@@ -41,12 +41,15 @@ and export all orders as CSV for Excel.
 | STORE_MIN_ORDER_TOTAL | 0 | Minimum order value in minor units |
 | STORE_PUBLIC_ORIGIN | request origin | Exact HTTPS origin in production |
 | STORE_SECURE_COOKIES | 0 | Set to 1 behind HTTPS |
+| STORE_TRUST_PROXY | 0 | Set to 1 behind a trusted proxy so rate limits use X-Forwarded-For |
+| STORE_ORDER_LIMIT | 10 | Orders per client address per 10 minutes |
+| STORE_ADMIN_EMAIL / STORE_ADMIN_PASSWORD | unset | Create the distributor login at start on hosts without shell access |
+| STORE_DEMO | 0 | Set to 1 to show a "demo store, fictional data" banner |
 
 ## Limits, stated plainly
 
 An order is a request, not a payment; prices and delivery are confirmed by the
 distributor. There are no card payments, SMS, email or WhatsApp sending (the WhatsApp
-button only opens a chat). Orders are limited to 10 per client address per 10 minutes;
-behind a reverse proxy all customers may share one address, so raise or replace that
-limit before going live. SQLite needs a persistent volume and backups; run one instance.
+button only opens a chat). Orders are limited per client address (STORE_ORDER_LIMIT); behind a reverse proxy set
+STORE_TRUST_PROXY=1 only if the proxy overwrites X-Forwarded-For. SQLite needs a persistent volume and backups; run one instance.
 Run `python -m pytest tests` (with requirements-dev.txt) before accepting real orders.
