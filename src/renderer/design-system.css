@@ -2989,3 +2989,50 @@ button:not([class]) { border-radius: 999px; min-height: 36px; padding: 0 14px; }
 @media (prefers-reduced-motion: reduce) {
   .copilot-dock, .rail__create { animation: none !important; transition: none !important; }
 }
+
+/* ── Phones: "More" is its own full screen, never a drawer over the page
+   (the half-covered page behind the drawer read as two pages mixed). ── */
+.rail__sheet-head { display: none; }
+@media (max-width: 768px) {
+  .sidebar.rail, [dir="rtl"] .sidebar.rail {
+    --rail-w: 100%;
+    inset: 0; width: 100%; min-width: 0;
+    z-index: 440; /* under the tab bar, so the tabs stay usable */
+    box-shadow: none; border: 0;
+    background: var(--bg-base);
+    padding: calc(12px + env(safe-area-inset-top)) 20px calc(112px + env(safe-area-inset-bottom));
+    gap: 12px;
+    transform: none;
+    visibility: hidden; opacity: 0;
+    transition: opacity var(--t-base) var(--ease), visibility 0s linear var(--t-base);
+  }
+  .sidebar.rail.sidebar--open, [dir="rtl"] .sidebar.rail.sidebar--open {
+    visibility: visible; opacity: 1;
+    transition: opacity var(--t-base) var(--ease);
+  }
+  .sidebar-backdrop { display: none !important; }
+  .rail__sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+  .rail__sheet-title { margin: 0; font-size: 28px; font-weight: 700; color: var(--t1); }
+  .rail__sheet-close {
+    width: 44px; height: 44px; border-radius: 999px;
+    border: 1px solid var(--b2); background: var(--bg-surface); color: var(--t1);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  /* Already in the tab bar: brand, create, Home, Assistant, Leads, the More toggle */
+  .rail__brand, .rail__create, .sidebar.rail .rail__item--tab, .rail__more > summary { display: none !important; }
+  .sidebar.rail .rail__nav, .rail__footer {
+    flex: 0 0 auto;
+    background: var(--bg-surface);
+    border: 1px solid var(--b1);
+    border-radius: 20px;
+    padding: 6px;
+    box-shadow: var(--shadow-xs);
+  }
+  .rail__menu, .rail__menu--account { margin: 0; padding: 0; }
+  .rail__account > summary { display: none; }
+  .rail__account .rail__menu { display: flex; }
+  .sidebar.rail .rail__item, .sidebar.rail .rail__menu-item { border-radius: 14px; }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .sidebar.rail { transition: none !important; }
+}

@@ -112,6 +112,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
     ? user.email.substring(0, 2).toUpperCase()
     : "FL";
 
+  const TAB_IDS: Page[] = ["home", "ai", "leads"];
   const railItem = (item: NavItem, inMenu = false) => {
     const Icon = Icons[item.icon];
     const active = page === item.id;
@@ -120,7 +121,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
     return (
       <button
         key={item.id}
-        className={`sidebar__item ${inMenu ? "rail__menu-item" : "rail__item"} ${active ? "sidebar__item--active" : ""}`}
+        className={`sidebar__item ${inMenu ? "rail__menu-item" : "rail__item"} ${TAB_IDS.includes(item.id) ? "rail__item--tab" : ""} ${active ? "sidebar__item--active" : ""}`}
         onClick={() => handleNav(item.id)}
         aria-current={active ? "page" : undefined}
         title={label}
@@ -152,6 +153,14 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       >
         <FlowMark />
 
+        {/* Phones: the menu is its own full screen, not a drawer over the page */}
+        <div className="rail__sheet-head">
+          <h2 className="rail__sheet-title">{t("actions.more")}</h2>
+          <button className="rail__sheet-close" onClick={onMobileClose} aria-label={t("actions.close", { defaultValue: "Close" })}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
         {/* The one create action for the whole app */}
         <button
           className="rail__create"
@@ -167,7 +176,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
         <div className="sidebar__nav rail__nav">
           {RAIL_ITEMS.map(item => railItem(item))}
 
-          <details key={`more-${page}`} className="rail__more" open={moreActive}>
+          <details key={`more-${page}`} className="rail__more" open={moreActive || !!mobileOpen}>
             <summary
               className={`sidebar__item rail__item ${moreActive ? "sidebar__item--active" : ""}`}
               title={t("actions.more")}
@@ -186,7 +195,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
 
           {/* Account menu: workspace, language, theme, sign out */}
           {user && (
-            <details className="rail__account">
+            <details className="rail__account" open={mobileOpen ? true : undefined}>
               <summary className="rail__avatar" title={user.email} aria-label={t("sidebar.account", { defaultValue: "Account" })}>
                 {userInitials}
               </summary>

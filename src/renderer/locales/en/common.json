@@ -121,6 +121,7 @@
     }
   },
   "actions": {
+    "close": "Close",
     "more": "More",
     "cancel": "Cancel",
     "delete": "Delete",
