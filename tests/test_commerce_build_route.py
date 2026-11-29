@@ -113,3 +113,29 @@ def test_truncated_stream_never_announces_completion(api):
     events=[json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: ')]
     assert not any(e['type']=='done' for e in events)
     assert any(e['type']=='error' and 'incomplete' in e['message'] for e in events)
+
+
+def test_distributor_prompt_builds_order_store_without_model(api):
+    from app.core.commerce_builder import DISTRIBUTOR_CONTRACT, distributor_plan
+    client, folder, engine = api
+    prompt = 'أريد متجر طلبات لموزّع أغذية في دبي والشارقة'
+    plan = client.post('/api/build/plan', json={'prompt': prompt}).json()['plan']
+    assert plan == distributor_plan() and plan['delivery_contract'] == DISTRIBUTOR_CONTRACT
+    response = client.post('/api/build/stream', json={'project_id': str(uuid.uuid4()), 'prompt': prompt, 'plan': plan})
+    events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: ')]
+    assert any(e['type'] == 'done' for e in events), events[-2:]
+    assert (folder / 'admin.html').exists() and (folder / 'assets/order.js').exists()
+    assert 'place_order' in (folder / 'main.py').read_text()
+    engine.assert_not_called()
+    with patch.object(build, '_require_project_owner', AsyncMock()):
+        info = client.get('/api/projects/own/commerce').json()
+    assert info['delivery_contract'] == DISTRIBUTOR_CONTRACT and info['files'] > 10
+
+
+def test_store_contract_routing():
+    from app.core.commerce_builder import CONTRACT, DISTRIBUTOR_CONTRACT, store_contract
+    assert store_contract('Build an order portal for a wholesale foodstuff distributor') == DISTRIBUTOR_CONTRACT
+    assert store_contract('صمم متجر إلكتروني') == CONTRACT
+    assert store_contract('Build a CRM for distributors') is None
+    assert store_contract('Build a timer') is None
+    assert store_contract('anything', {'delivery_contract': CONTRACT}) == CONTRACT
