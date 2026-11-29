@@ -59,3 +59,31 @@ it("shows an error for a notification run the user cannot read", async () => {
   render(<AutomationPage />);
   expect(await screen.findByText("Could not load this run. Retry or check your access.")).toBeInTheDocument();
 });
+
+it("lists finished runs, not only running ones", async () => {
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => path.startsWith("/api/automation-runs?")
+    ? Response.json({ items: [{ run_id: "r-1", name: "sequential", status: "completed", created_at: "2026-11-29T12:00:00Z" }] })
+    : original(path, options));
+  render(<AutomationPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "Workflows" }));
+  expect(await screen.findByText("Recent workflow runs")).toBeInTheDocument();
+  expect(await screen.findByText("Completed")).toBeInTheDocument();
+  expect(screen.getAllByText("Sequential Pipeline")).toHaveLength(2); // template card + run row
+  const listCalls = vi.mocked(apiFetch).mock.calls.map(c => c[0]).filter(p => p.startsWith("/api/automation-runs?"));
+  expect(listCalls.length).toBeGreaterThan(0);
+  expect(listCalls.every(p => !p.includes("status=running"))).toBe(true);
+});
+
+it("starts a template as a real built-in workflow", async () => {
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => path === "/api/automation-runs" && options?.method === "POST"
+    ? Response.json({ run_id: "abcdef12-3456", status: "pending" }, { status: 202 })
+    : original(path, options));
+  render(<AutomationPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "Workflows" }));
+  fireEvent.click((await screen.findAllByRole("button", { name: "▶ Run" }))[2]);
+  await waitFor(() => expect(toast).toHaveBeenCalledWith("Workflow started — run_id: abcdef12", "ok"));
+  const post = vi.mocked(apiFetch).mock.calls.find(c => c[0] === "/api/automation-runs" && c[1]?.method === "POST")!;
+  expect(JSON.parse(String(post[1]!.body))).toMatchObject({ template: "approval" });
+});

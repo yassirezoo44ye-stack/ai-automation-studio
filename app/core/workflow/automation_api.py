@@ -469,6 +469,9 @@ async def run_definition(
 
 class RunCreate(BaseModel):
     definition_id: str | None = None
+    # Built-in demo template (see app/core/workflow/builtin_templates.py).
+    # Ignored when definition_id is given.
+    template: str | None = None
     name: str = "manual-run"
     context: dict = {}
     triggered_by: str = "manual"
@@ -522,6 +525,11 @@ async def trigger_run(
 ):
     """Enqueue an automation run via the job queue.  Returns the run_id immediately."""
     from app.core.jobs import get_job_queue
+    from app.core.workflow.builtin_templates import BUILTIN_TEMPLATES
+
+    template = None if body.definition_id else body.template
+    if template is not None and template not in BUILTIN_TEMPLATES:
+        raise HTTPException(422, f"Unknown workflow template: {template}")
 
     run_id = str(uuid.uuid4())
 
@@ -550,6 +558,7 @@ async def trigger_run(
         "organization_id": ctx.org_id,
         "run_id": run_id,
         "definition_id": body.definition_id,
+        "template": template,
         "context": body.context,
         "triggered_by": body.triggered_by,
         "triggered_by_user": ctx.user_id,
