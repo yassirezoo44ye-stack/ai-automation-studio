@@ -68,8 +68,8 @@ it("lists finished runs, not only running ones", async () => {
   render(<AutomationPage />);
   fireEvent.click(screen.getByRole("tab", { name: "Workflows" }));
   expect(await screen.findByText("Recent workflow runs")).toBeInTheDocument();
-  expect(await screen.findAllByText("Sequential Pipeline")).toHaveLength(2); // template card + run row
-  expect(screen.getByText("Completed")).toBeInTheDocument();
+  expect(await screen.findByText("Completed")).toBeInTheDocument();
+  expect(screen.getAllByText("Sequential Pipeline")).toHaveLength(2); // template card + run row
   const listCalls = vi.mocked(apiFetch).mock.calls.map(c => c[0]).filter(p => p.startsWith("/api/automation-runs?"));
   expect(listCalls.length).toBeGreaterThan(0);
   expect(listCalls.every(p => !p.includes("status=running"))).toBe(true);
