@@ -8,9 +8,9 @@ import { useTranslation } from "react-i18next";
 import { apiFetch, parseJSON } from "../../shared/utils/api";
 import { useToast } from "../../contexts/toast";
 import { useOrg } from "../../contexts/OrgContext";
-import { S } from "../../styles/theme";
 import { EmptyState } from "../../shared/ui/EmptyState";
 import { StatusBadge } from "../../shared/ui/StatusBadge";
+import { PageActions } from "../../shared/ui/PageActions";
 import { SubscriptionTab } from "./tabs/SubscriptionTab";
 import { UsageTab, type BillingUsage } from "./tabs/UsageTab";
 import { InvoicesTab } from "./tabs/InvoicesTab";
@@ -74,17 +74,17 @@ export function BillingPage() {
 
   return (
     <>
-      <header style={S.header}>
-        <span style={S.headerTitle}>{t("header.title", { orgName: currentOrg?.name ?? "…" })}</span>
-        {billing && (
+      <h1 className="sr-only">{t("header.title", { orgName: currentOrg?.name ?? "…" })}</h1>
+      {billing && (
+        <PageActions>
           <StatusBadge
             kind={billing.has_access ? "success" : "warning"}
             label={`${billing.plan.toUpperCase()} · ${billing.status}`}
           />
-        )}
-      </header>
+        </PageActions>
+      )}
 
-      <div role="tablist" aria-label={t("tabsAriaLabel")} style={{ display: "flex", gap: 6, padding: "12px 24px 0" }}>
+      <div role="tablist" aria-label={t("tabsAriaLabel")} className="page-chips">
         {TAB_IDS.map(id => (
           <button
             key={id}
@@ -92,11 +92,7 @@ export function BillingPage() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            style={{
-              padding: "7px 14px", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 12, fontWeight: 500,
-              background: tab === id ? "var(--accent-dim)" : "var(--bg-card)",
-              color: tab === id ? "var(--accent-2)" : "var(--t4)",
-            }}
+            className="page-chip"
           >
             {t(`tabs.${id}`)}
           </button>

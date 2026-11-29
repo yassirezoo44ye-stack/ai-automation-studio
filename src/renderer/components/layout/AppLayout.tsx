@@ -4,6 +4,7 @@ import { useAppContext } from "../../contexts/app";
 import { useOrg } from "../../contexts/OrgContext";
 import { PageTransition } from "../../shared/ui/gold";
 import { ErrorBoundary } from "../../shared/ui/ErrorBoundary";
+import { registerPageActionsSlot } from "../../shared/ui/pageActionsSlot";
 import { LoadingSpinner } from "../../shared/ui/LoadingSpinner";
 import { lazyPage } from "../../shared/lib/staleChunk";
 import { Sidebar } from "./Sidebar";
@@ -113,6 +114,7 @@ function PageTopBar({ onOpenCmd }: { onOpenCmd: () => void }) {
         </button>
         {page !== "ai" && <CopilotButton />}
         <NotificationBell collapsed />
+        <div ref={registerPageActionsSlot} className="flow-topbar__actions" />
       </div>
     </div>
   );

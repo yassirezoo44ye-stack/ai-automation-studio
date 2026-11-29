@@ -8,6 +8,7 @@ import { useToast } from "../../contexts/toast";
 import { C } from "../../styles/theme";
 import { GoldButton, GlassCard } from "../../shared/ui/gold";
 import { EmptyState } from "../../shared/ui/EmptyState";
+import { PageActions } from "../../shared/ui/PageActions";
 import { relTime } from "../../utils/time";
 import "./leads.css";
 import { copyText } from "../../shared/utils/clipboard";
@@ -315,7 +316,14 @@ function AddLeadForm({ onAdd }: { onAdd: (lead: Lead) => void }) {
   }
 
   if (!open) {
-    return <GoldButton onClick={() => setOpen(true)}>+ {t("actions.addLead")}</GoldButton>;
+    return (
+      <PageActions>
+        <button type="button" className="page-primary" onClick={() => setOpen(true)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <span className="page-primary__label">{t("actions.addLead")}</span>
+        </button>
+      </PageActions>
+    );
   }
 
   return (
@@ -552,7 +560,7 @@ export function LeadsPage() {
       <header className="leads-hero">
         <div>
 
-          <h1>{t("page.title")}</h1>
+          <h1 className="sr-only">{t("page.title")}</h1>
 
         </div>
         <WorkspaceDetails kind="summary">

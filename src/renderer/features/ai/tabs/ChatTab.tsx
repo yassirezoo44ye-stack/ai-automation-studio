@@ -35,7 +35,7 @@ import { clearAssistantHandoff, peekAssistantHandoff } from "../../../shared/uti
 import { draftScope, readDraft, readSession, writeDraft, writeSession } from "../chat/chatPersistence";
 import { LoadingSpinner } from "../../../shared/ui/LoadingSpinner";
 import { ErrorState, EmptyState } from "../../../shared/ui/StateViews";
-import { GoldButton } from "../../../shared/ui/gold";
+import { PageActions } from "../../../shared/ui/PageActions";
 import AxonLogo from "../../../AxonLogo";
 import type { Message, Conv, Project, Agent, Task } from "../../../types";
 import { PRIORITY_COLOR } from "../../../constants";
@@ -430,12 +430,16 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 
         {/* Top controls */}
         <div className="chat-rail__top">
-          <GoldButton
-            onClick={() => { setActiveConv(null); setMessages([]); setMessagesConvId(null); setShowTasks(false); }}
-            style={{ fontSize: 12, height: 32, padding: "0 12px" }}
-          >
-            {t("chatTab.sidebar.newChat")}
-          </GoldButton>
+          <PageActions>
+            <button
+              type="button"
+              className="page-primary"
+              onClick={() => { setActiveConv(null); setMessages([]); setMessagesConvId(null); setShowTasks(false); }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              <span className="page-primary__label">{t("chatTab.sidebar.newChat").replace(/^\+\s*/, "")}</span>
+            </button>
+          </PageActions>
 
           <input
             value={searchQ}

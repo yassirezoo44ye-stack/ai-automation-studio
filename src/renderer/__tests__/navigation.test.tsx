@@ -141,7 +141,10 @@ describe("navigation", () => {
     expect(screen.getByRole("button", { name: "Flow Feed" })).toBeVisible();
     fireEvent.click(screen.getByTitle("Flow Feed"));
     await screen.findByText("FEED_PAGE_CONTENT");
-    expect(screen.getByTitle("Flow Feed").closest("details")).toHaveAttribute("open");
+    // The flyout closes after choosing a page so it never covers the content;
+    // the "More" entry stays highlighted instead.
+    expect(screen.getByTitle("Flow Feed").closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByTitle("More")).toHaveClass("sidebar__item--active");
   });
 
   it("clicking each sidebar item renders that page and marks it active — never disagreeing", async () => {

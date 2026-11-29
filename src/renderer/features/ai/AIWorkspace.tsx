@@ -7,7 +7,6 @@ import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "../../contexts/toast";
 import { apiFetch, parseJSON } from "../../utils/api";
-import { S } from "../../styles/theme";
 import type { Project, Agent } from "../../types";
 import { ChatTab }   from "./tabs/ChatTab";
 import { PlansTab } from "./tabs/PlansTab";
@@ -57,17 +56,17 @@ export function AIWorkspace() {
 
   return (
     <>
-      <header style={{ ...S.header, paddingBlock: 8, minHeight: 0 }}>
+      <header className="page-subhead">
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <span className="ai-workspace-title" style={S.headerTitle}>{t("workspace.title")}</span>
-          <div className="pill-tabs ai-workspace-tabs" role="tablist" aria-label={t("workspace.title")}>
+          <h1 className="sr-only">{t("workspace.title")}</h1>
+          <div className="page-chips page-chips--flush ai-workspace-tabs" role="tablist" aria-label={t("workspace.title")}>
             {TABS.map(([id, label]) => (
               <button
                 key={id}
                 onClick={() => setTab(id)}
                 role="tab"
                 aria-selected={tab === id}
-                className={`pill-tab${tab === id ? " active" : ""}`}
+                className="page-chip"
               >{label}</button>
             ))}
           </div>

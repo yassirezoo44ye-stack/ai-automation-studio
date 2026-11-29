@@ -176,7 +176,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
         <div className="sidebar__nav rail__nav">
           {RAIL_ITEMS.map(item => railItem(item))}
 
-          <details key={`more-${page}`} className="rail__more" open={moreActive || !!mobileOpen}>
+          <details key={`more-${page}`} className="rail__more" open={!!mobileOpen}>
             <summary
               className={`sidebar__item rail__item ${moreActive ? "sidebar__item--active" : ""}`}
               title={t("actions.more")}

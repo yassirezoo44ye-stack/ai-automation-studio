@@ -5,8 +5,8 @@ import { apiFetch, parseJSON, APIError } from "../../utils/api";
 import { useAppContext } from "../../contexts/app";
 import { useLangContext } from "../../contexts/lang";
 import { useOrg } from "../../contexts/OrgContext";
-import { S } from "../../styles/theme";
 import { GlassCard } from "../../shared/ui/gold";
+import { PageActions } from "../../shared/ui/PageActions";
 import AxonLogo from "../../AxonLogo";
 import { loadPrefs, savePrefs, type UserPrefs } from "../../shared/utils/preferences";
 import { copyText } from "../../shared/utils/clipboard";
@@ -399,15 +399,15 @@ export function SettingsPage() {
 
   return (
     <>
-      <header style={S.header}>
-        <span style={S.headerTitle}>{t("title")}</span>
-        {saved && (
-          <span style={{ fontSize: 12, color: "var(--green)", fontWeight: 500, display: "flex", alignItems: "center", gap: 5 }}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+      <h1 className="sr-only">{t("title")}</h1>
+      {saved && (
+        <PageActions>
+          <span role="status" className="page-status page-status--ok">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
             {t("saved")}
           </span>
-        )}
-      </header>
+        </PageActions>
+      )}
       {saveError && <div role="alert" style={{ padding: "10px 20px", color: "var(--red)" }}>{t("saveError")}</div>}
       <div className="flow-settings-layout">
         {/* Left nav */}
