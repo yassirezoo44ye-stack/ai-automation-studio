@@ -1,0 +1,14 @@
+[
+  {"sku": "RC-501", "title": "أرز بسمتي طويل الحبة | Long-grain basmati rice", "category": "أرز وحبوب | Rice & grains", "unit": "كيس 5 كغ", "price": 3250, "min_qty": 4},
+  {"sku": "RC-520", "title": "أرز مصري | Egyptian rice", "category": "أرز وحبوب | Rice & grains", "unit": "كيس 10 كغ", "price": 4800, "min_qty": 2},
+  {"sku": "PL-110", "title": "عدس أحمر | Red lentils", "category": "أرز وحبوب | Rice & grains", "unit": "كرتون 12 × 1 كغ", "price": 7200, "min_qty": 1},
+  {"sku": "OL-210", "title": "زيت دوار الشمس | Sunflower oil", "category": "زيوت | Oils", "unit": "كرتون 4 × 1.8 لتر", "price": 6900, "min_qty": 2},
+  {"sku": "OL-230", "title": "زيت زيتون بكر | Extra virgin olive oil", "category": "زيوت | Oils", "unit": "كرتون 12 × 500 مل", "price": 18900, "min_qty": 1},
+  {"sku": "CN-305", "title": "حمص معلّب | Canned chickpeas", "category": "معلبات | Canned food", "unit": "كرتون 24 × 400 غ", "price": 5400, "min_qty": 1},
+  {"sku": "CN-320", "title": "معجون طماطم | Tomato paste", "category": "معلبات | Canned food", "unit": "كرتون 48 × 135 غ", "price": 6600, "min_qty": 1},
+  {"sku": "DR-401", "title": "حليب طويل الأجل | Long-life milk", "category": "ألبان ومشروبات | Dairy & drinks", "unit": "كرتون 12 × 1 لتر", "price": 5100, "min_qty": 2},
+  {"sku": "DR-415", "title": "مياه شرب | Drinking water", "category": "ألبان ومشروبات | Dairy & drinks", "unit": "كرتون 24 × 500 مل", "price": 1200, "min_qty": 5},
+  {"sku": "SP-601", "title": "سكر أبيض | White sugar", "category": "سكر وتوابل | Sugar & spices", "unit": "كيس 10 كغ", "price": 3900, "min_qty": 2},
+  {"sku": "SP-640", "title": "بهارات مشكلة | Mixed spices", "category": "سكر وتوابل | Sugar & spices", "unit": "كرتون 20 × 200 غ", "price": 9800, "min_qty": 1},
+  {"sku": "FZ-710", "title": "دجاج مجمد كامل | Frozen whole chicken", "category": "مجمدات | Frozen", "unit": "كرتون 10 × 1 كغ", "price": 13500, "min_qty": 1}
+]
