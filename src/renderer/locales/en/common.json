@@ -8,6 +8,8 @@
   "activity": "Activity history"
 },
   "sidebar": {
+    "short": {"home": "Home", "ai": "Assistant", "leads": "Leads", "automation": "Automate", "settings": "Settings"},
+    "account": "Account",
     "groups": {
       "main": "Main",
       "workspace": "Workspace",
@@ -176,7 +178,20 @@
     "saving": "Saving…",
     "organizationUnavailable": "The linked workspace is unavailable. Refresh or check your access."
   },
+  "bottomNav": {"label": "Quick navigation", "more": "More", "create": "New"},
   "copilot": {
+    "emptyIntro": "Ask me anything about this page, or try:",
+    "example1": "\"Explain this page\"",
+    "example2": "\"Open billing\"",
+    "example3": "\"Show failed workflows\"",
+    "newChat": "Start a new conversation",
+    "closeShort": "Close copilot",
+    "conversation": "Conversation",
+    "typing": "Copilot is typing",
+    "suggestNav": "Looks like you want to navigate.",
+    "dismiss": "Dismiss suggestion",
+    "placeholder": "Ask the copilot…",
+    "send": "Send",
     "open": "Open AI Copilot",
     "close": "Close AI Copilot",
     "title": "AI Copilot"

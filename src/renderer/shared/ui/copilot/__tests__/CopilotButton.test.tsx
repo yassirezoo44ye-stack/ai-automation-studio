@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
-import { CopilotButton } from "../CopilotButton";
+import { CopilotButton, CopilotDock } from "../CopilotButton";
 import { CopilotContext, type CopilotContextType } from "../../../../contexts/copilot";
 
 vi.mock("../../../../contexts/app", () => ({
@@ -19,6 +19,7 @@ function renderButton(ctx: CopilotContextType) {
   return render(
     <CopilotContext.Provider value={ctx}>
       <CopilotButton />
+      <CopilotDock />
     </CopilotContext.Provider>,
   );
 }
@@ -37,7 +38,7 @@ describe("CopilotButton", () => {
     expect(screen.getByRole("button", { name: "Close AI Copilot" })).toBeInTheDocument();
   });
 
-  it("toggles setOpen when the FAB is clicked", () => {
+  it("toggles setOpen when the header button is clicked", () => {
     const setOpen = vi.fn();
     renderButton(baseCtx({ open: false, setOpen }));
     fireEvent.click(screen.getByRole("button", { name: "Open AI Copilot" }));

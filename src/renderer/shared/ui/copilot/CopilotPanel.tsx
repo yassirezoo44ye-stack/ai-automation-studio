@@ -48,31 +48,31 @@ export function CopilotPanel() {
       <div className="g-copilot-panel__header">
         <span className="g-copilot-panel__title">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2a5 5 0 0 1 5 5v2a5 5 0 0 1-10 0V7a5 5 0 0 1 5-5z"/><path d="M2 20c0-3 3.5-5 10-5s10 2 10 5"/></svg>
-          AI Copilot
+          {t("copilot.title")}
         </span>
         <div style={{ display: "flex", gap: 4 }}>
           {messages.length > 0 && (
-            <button type="button" className="g-notif-item__op" onClick={reset} title="New conversation" aria-label="Start a new conversation">↺</button>
+            <button type="button" className="g-notif-item__op" onClick={reset} title={t("copilot.newChat")} aria-label={t("copilot.newChat")}>↺</button>
           )}
-          <button type="button" className="g-notif-item__op" onClick={() => setOpen(false)} title="Close" aria-label="Close copilot">×</button>
+          <button type="button" className="g-notif-item__op" onClick={() => setOpen(false)} title={t("copilot.closeShort")} aria-label={t("copilot.closeShort")}>×</button>
         </div>
       </div>
 
-      <div ref={listRef} className="g-copilot-panel__list" role="log" aria-live="polite" aria-label="Conversation">
+      <div ref={listRef} className="g-copilot-panel__list" role="log" aria-live="polite" aria-label={t("copilot.conversation")}>
         {messages.length === 0 && (
           <div className="g-copilot-empty">
-            <p>Ask me anything about this page, or try:</p>
+            <p>{t("copilot.emptyIntro")}</p>
             <ul>
-              <li>"Explain this page"</li>
-              <li>"Open billing"</li>
-              <li>"Show failed workflows"</li>
+              <li>{t("copilot.example1")}</li>
+              <li>{t("copilot.example2")}</li>
+              <li>{t("copilot.example3")}</li>
             </ul>
           </div>
         )}
         {messages.map(m => (
           <div key={m.id} className={`g-copilot-msg g-copilot-msg--${m.role}`}>
             {m.role === "assistant" && m.content === "" && streaming ? (
-              <span className="g-copilot-typing" aria-label="Copilot is typing"><span /><span /><span /></span>
+              <span className="g-copilot-typing" aria-label={t("copilot.typing")}><span /><span /><span /></span>
             ) : (
               <ReactMarkdown components={MD_COMPONENTS}>{m.content}</ReactMarkdown>
             )}
@@ -83,9 +83,9 @@ export function CopilotPanel() {
 
       {suggestedAction && (
         <div className="g-copilot-suggestion">
-          <span>Looks like you want to navigate.</span>
+          <span>{t("copilot.suggestNav")}</span>
           <GoldButton variant="ghost" onClick={goToSuggestedPage}>{suggestedAction.label} →</GoldButton>
-          <button type="button" className="g-notif-item__op" onClick={dismissAction} aria-label="Dismiss suggestion">×</button>
+          <button type="button" className="g-notif-item__op" onClick={dismissAction} aria-label={t("copilot.dismiss")}>×</button>
         </div>
       )}
 
@@ -93,12 +93,12 @@ export function CopilotPanel() {
         <input
           value={input}
           onChange={e => setInput(e.target.value)}
-          placeholder="Ask the copilot…"
-          aria-label="Ask the copilot"
+          placeholder={t("copilot.placeholder")}
+          aria-label={t("copilot.placeholder")}
           disabled={streaming}
           className="g-input"
         />
-        <GoldButton type="submit" disabled={streaming || !input.trim()}>{streaming ? "…" : "Send"}</GoldButton>
+        <GoldButton type="submit" disabled={streaming || !input.trim()}>{streaming ? "…" : t("copilot.send")}</GoldButton>
       </form>
     </div>
   );
