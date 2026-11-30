@@ -4,7 +4,10 @@ import asyncio
 import json
 from contextvars import ContextVar
 
-from app.routers.build import _sse, _stream_build_events
+import pytest
+from fastapi import HTTPException
+
+from app.routers.build import _parse_build_plan, _sse, _stream_build_events
 
 
 def frame_type(frame):
@@ -89,3 +92,18 @@ def test_disconnect_cancels_pending_build():
         assert closed.is_set()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("response", ['{"pages": ["Audit"]', "[]", "null"])
+def test_invalid_build_plan_returns_safe_gateway_error(response):
+    with pytest.raises(HTTPException) as error:
+        _parse_build_plan(response)
+    assert error.value.status_code == 502
+    assert error.value.detail == "The AI provider returned an invalid build plan. Please retry."
+
+
+def test_build_plan_preserves_valid_pages_and_normalizes_optional_lists():
+    plan = _parse_build_plan('{"pages": ["Audit"], "agents": null}')
+    assert plan["pages"] == ["Audit"]
+    assert plan["agents"] == []
+    assert plan["workflows"] == []
