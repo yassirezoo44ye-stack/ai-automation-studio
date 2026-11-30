@@ -662,18 +662,27 @@ async def build_plan(req: PlanRequest, request: Request):
     except Exception as e:
         raise HTTPException(502, str(e)) from None
 
-    raw = strip_fences(resp.content)
+    return {"plan": _parse_build_plan(resp.content)}
+
+
+def _parse_build_plan(content: str) -> dict:
+    raw = strip_fences(content)
     try:
         plan = json.loads(raw)
-    except json.JSONDecodeError:
-        raise HTTPException(502, f"Plan generation failed: {raw[:200]}") from None
+    except json.JSONDecodeError as exc:
+        log.warning("Build plan returned invalid JSON at character %d (response length %d)", exc.pos, len(raw))
+        raise HTTPException(502, "The AI provider returned an invalid build plan. Please retry.") from None
+
+    if not isinstance(plan, dict):
+        log.warning("Build plan returned a JSON %s instead of an object", type(plan).__name__)
+        raise HTTPException(502, "The AI provider returned an invalid build plan. Please retry.")
 
     # Guarantee required array fields are present (defensive normalisation)
     for field in ("pages", "database_tables", "api_routes", "agents", "workflows", "integrations"):
         if not isinstance(plan.get(field), list):
             plan[field] = []
 
-    return {"plan": plan}
+    return plan
 
 
 async def _require_project_owner(project_id: str, request: Request) -> None:
