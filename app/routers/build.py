@@ -445,7 +445,7 @@ async def build_stream(req: BuildRequest, request: Request):
             if not commerce:
                 try:
                     from app.services.app_builder import get_app_builder_service
-                    _svc = get_app_builder_service(get_pool())
+                    _svc = get_app_builder_service()
                     _spec = await _svc.generate_spec(
                         req.prompt,
                         org_id=str(org_id),
