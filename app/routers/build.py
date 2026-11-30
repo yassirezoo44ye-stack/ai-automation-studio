@@ -1,5 +1,6 @@
 import asyncio
 import io
+from contextvars import copy_context
 import json
 import re
 import logging
@@ -346,6 +347,41 @@ def _build_prompt_with_plan(prompt: str, plan: dict | None) -> str:
     )
 
 
+async def _stream_build_events(events, heartbeat_interval=15.0, idle_timeout=180.0):
+    """Keep SSE alive while the build waits and bound a stall without progress."""
+    loop = asyncio.get_running_loop()
+    producer_context = copy_context()
+    pending = None
+    try:
+        while True:
+            pending = asyncio.create_task(anext(events), context=producer_context)
+            deadline = loop.time() + idle_timeout
+            while True:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    yield _sse("error", message="Build stopped making progress. Review any generated files before retrying.")
+                    return
+                done, _ = await asyncio.wait(
+                    {pending}, timeout=min(heartbeat_interval, remaining),
+                )
+                if done:
+                    break
+                if loop.time() < deadline:
+                    yield _sse("heartbeat", ts=round(time.time(), 1))
+            try:
+                event = pending.result()
+            except StopAsyncIteration:
+                return
+            finally:
+                pending = None
+            yield event
+    finally:
+        if pending is not None:
+            pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
+        await asyncio.create_task(events.aclose(), context=producer_context)
+
+
 @router.post("/api/build/stream")
 async def build_stream(req: BuildRequest, request: Request):
     """
@@ -465,7 +501,6 @@ async def build_stream(req: BuildRequest, request: Request):
             parser = _BuildParser()
             ws = workspace(req.project_id)
             buf = ""
-            last_heartbeat = time.time()
             stream_error: str | None = None
             total_tokens = 0
             delivered: dict[str, str] = {}
@@ -477,12 +512,6 @@ async def build_stream(req: BuildRequest, request: Request):
                     if not text:
                         continue
                     buf += text
-
-                    # Heartbeat — prevents Render/nginx idle-timeout on long builds
-                    now = time.time()
-                    if now - last_heartbeat > 15:
-                        yield _sse("heartbeat", ts=round(now, 1))
-                        last_heartbeat = now
 
                     # Process complete lines from buffer
                     while "\n" in buf:
@@ -567,7 +596,7 @@ async def build_stream(req: BuildRequest, request: Request):
             await bulkhead_cm.__aexit__(None, None, None)
 
     return StreamingResponse(
-        event_stream(),
+        _stream_build_events(event_stream()),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
