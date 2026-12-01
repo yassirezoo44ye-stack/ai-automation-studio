@@ -5,7 +5,7 @@ import json
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response as FastAPIResponse
 from fastapi.responses import Response
 from pydantic import Field, StrictInt
 
@@ -69,9 +69,10 @@ def serialize(row):
     return result
 
 
-async def owned(conn, ctx, run_id):
+async def owned(conn, ctx, run_id, *, lock=False):
     row = await conn.fetchrow(
-        "SELECT id,kind,title,input,output,fingerprint,created_at FROM workforce_runs WHERE id=$1 AND organization_id=$2::uuid AND user_id=$3::uuid",
+        "SELECT id,kind,title,input,output,fingerprint,created_at FROM workforce_runs WHERE id=$1 AND organization_id=$2::uuid AND user_id=$3::uuid"
+        + (" FOR KEY SHARE" if lock else ""),
         run_id,
         ctx.org_id,
         ctx.user_id,
@@ -135,7 +136,8 @@ async def review_shifts(req: AuditRequest, ctx: Context):
 
 
 @router.get("/runs")
-async def listing(ctx: Context):
+async def listing(ctx: Context, response: FastAPIResponse):
+    response.headers["Cache-Control"] = "private, no-store"
     async with get_pool().acquire() as conn:
         rows = await conn.fetch(
             "SELECT id,kind,title,created_at FROM workforce_runs WHERE organization_id=$1::uuid AND user_id=$2::uuid ORDER BY created_at DESC,id DESC LIMIT 50",
@@ -160,7 +162,8 @@ async def result_with_attempt(conn, ctx, run_id):
 
 
 @router.get("/runs/{run_id}")
-async def detail(run_id: uuid.UUID, ctx: Context):
+async def detail(run_id: uuid.UUID, ctx: Context, response: FastAPIResponse):
+    response.headers["Cache-Control"] = "private, no-store"
     async with get_pool().acquire() as conn:
         return await result_with_attempt(conn, ctx, run_id)
 
@@ -190,8 +193,10 @@ async def export(
 
 @router.post("/runs/{run_id}/attempts")
 async def attempt(run_id: uuid.UUID, req: Attempt, ctx: Context):
-    async with get_pool().acquire() as conn:
-        row = await owned(conn, ctx, run_id)
+    async with get_pool().acquire() as conn, conn.transaction():
+        # Keep the pack alive until its evaluation is committed. A concurrent
+        # deletion waits, then cascades through the committed attempt.
+        row = await owned(conn, ctx, run_id, lock=True)
         if row["kind"] != "ready":
             raise HTTPException(422, "Only training runs accept answers")
         try:
@@ -224,3 +229,17 @@ async def attempt(run_id: uuid.UUID, req: Attempt, ctx: Context):
                     409, "Request ID already used for different answers"
                 )
     return {"result": decoded(saved["result"]), "saved": True}
+
+
+@router.delete("/runs/{run_id}")
+async def delete_run(run_id: uuid.UUID, ctx: Context):
+    async with get_pool().acquire() as conn:
+        deleted = await conn.fetchval(
+            "DELETE FROM workforce_runs WHERE id=$1 AND organization_id=$2::uuid AND user_id=$3::uuid RETURNING id",
+            run_id,
+            ctx.org_id,
+            ctx.user_id,
+        )
+    if not deleted:
+        raise HTTPException(404, "Run not found")
+    return {"deleted": True, "id": str(deleted)}

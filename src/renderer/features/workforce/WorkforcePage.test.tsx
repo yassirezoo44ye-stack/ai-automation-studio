@@ -83,3 +83,76 @@ it("restores a saved report from private history", async () => {
   await waitFor(() => expect(screen.getByRole("article", { name: "result" })).toBeInTheDocument());
   expect(screen.getByText(/answerCorrect/)).toBeInTheDocument();
 });
+
+it("retains the other question draft when an earlier question is removed", async () => {
+  render(<WorkforcePage />); fillReady();
+  fireEvent.click(screen.getByRole("button", { name: "addQuestion" }));
+  fireEvent.change(screen.getAllByLabelText("question")[1], { target: { value: "Which name matters?" } });
+  fireEvent.change(screen.getAllByLabelText("options")[1], { target: { value: "Product\nStore" } });
+  fireEvent.change(screen.getAllByLabelText("correct")[1], { target: { value: "1" } });
+  fireEvent.change(screen.getAllByLabelText("evidence")[1], { target: { value: source } });
+  fireEvent.click(screen.getAllByRole("button", { name: "removeQuestion" })[0]);
+  expect(screen.getByLabelText("question")).toHaveValue("Which name matters?");
+  fireEvent.submit(screen.getByRole("button", { name: "ready.action" }).closest("form")!);
+  await screen.findByRole("article", { name: "result" });
+  const call = vi.mocked(apiFetch).mock.calls.find(([path]) => path === "/api/workforce/ready")!;
+  expect(JSON.parse(String(call[1]?.body)).data.questions).toEqual([{ prompt: "Which name matters?", options: ["Product", "Store"], correct: 0, evidence: source }]);
+});
+it("limits authoring to ten questions and keeps the last question", async () => {
+  render(<WorkforcePage />);
+  const add = screen.getByRole("button", { name: "addQuestion" });
+  for (let i = 0; i < 9; i++) fireEvent.click(add);
+  expect(add).toBeDisabled();
+  expect(screen.getAllByLabelText("question")).toHaveLength(10);
+  for (let i = 0; i < 9; i++) fireEvent.click(screen.getAllByRole("button", { name: "removeQuestion" })[0]);
+  expect(screen.getAllByLabelText("question")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "removeQuestion" })).not.toBeInTheDocument();
+  await act(async () => {});
+});
+it("requires confirmation and removes the report only after the server deletes it", async () => {
+  let stored = true;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/api/workforce/runs") return json({ items: stored ? [ready] : [] });
+    if (options?.method === "DELETE") { stored = false; return json({ deleted: true, id: ready.id }); }
+    return json(ready);
+  });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  render(<WorkforcePage />); fireEvent.click(screen.getByText("history"));
+  fireEvent.click(await screen.findByRole("button", { name: /Store onboarding/ }));
+  await screen.findByRole("article", { name: "result" });
+  fireEvent.click(screen.getByText("exports"));
+  fireEvent.click(screen.getByRole("button", { name: "deleteReport" }));
+  expect(vi.mocked(apiFetch).mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);
+  expect(screen.getByRole("article", { name: "result" })).toBeInTheDocument();
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "deleteReport" }));
+  await waitFor(() => expect(screen.queryByRole("article", { name: "result" })).not.toBeInTheDocument());
+  const call = vi.mocked(apiFetch).mock.calls.find(([, options]) => options?.method === "DELETE")!;
+  expect(call[1]?.headers).toEqual({ "X-Organization-Id": "org-a" });
+  confirm.mockRestore();
+});
+it("retains the report when deletion fails", async () => {
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => options?.method === "DELETE" ? json({ detail: "Delete failed" }, 503) : path === "/api/workforce/runs" ? json({ items: [ready] }) : json(ready));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  render(<WorkforcePage />); fireEvent.click(screen.getByText("history"));
+  fireEvent.click(await screen.findByRole("button", { name: /Store onboarding/ }));
+  await screen.findByRole("article", { name: "result" });
+  fireEvent.click(screen.getByText("exports")); fireEvent.click(screen.getByRole("button", { name: "deleteReport" }));
+  await screen.findByText("Delete failed");
+  expect(screen.getByRole("article", { name: "result" })).toBeInTheDocument();
+  confirm.mockRestore();
+});
+it("downloads a blank CSV header template without contacting the server", async () => {
+  const createUrl = vi.fn().mockReturnValue("blob:test");
+  Object.defineProperty(URL, "createObjectURL", { value: createUrl, configurable: true });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  render(<WorkforcePage />); fireEvent.click(screen.getByRole("button", { name: "match.name" }));
+  fireEvent.click(within(screen.getByRole("region", { name: "match.name" })).getByText("csvHelp"));
+  fireEvent.click(screen.getByRole("button", { name: "downloadTemplate" }));
+  expect(createUrl).toHaveBeenCalledOnce();
+  const blob: Blob = createUrl.mock.calls[0][0];
+  const text = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(blob); });
+  expect(text.trim()).toBe("candidate_id,name,skills,location,available_from,available_to,eligibility");
+  expect(vi.mocked(apiFetch).mock.calls.every(([path]) => path === "/api/workforce/runs")).toBe(true);
+  click.mockRestore();
+});

@@ -135,6 +135,12 @@ async def test_three_products_save_restore_grade_and_export(db):
         )
         saved = (await client.get("/api/workforce/runs")).json()["items"]
         assert len(saved) == 3
+        assert (await client.get("/api/workforce/runs")).headers[
+            "cache-control"
+        ] == "private, no-store"
+        assert (await client.get(f"/api/workforce/runs/{run['id']}")).headers[
+            "cache-control"
+        ] == "private, no-store"
         assert all("input" not in item for item in saved)
 
 
@@ -208,4 +214,100 @@ async def test_other_users_and_organizations_cannot_read_export_or_grade(db):
                 )
             ).status_code == 404
     async with db.acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM workforce_attempts") == 0
+
+
+async def test_delete_removes_only_owned_report_and_cascades_attempts(db):
+    app, _ = client_app()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://test"
+    ) as client:
+        run = (
+            await client.post(
+                "/api/workforce/ready",
+                json={
+                    "request_id": str(uuid.uuid4()),
+                    "title": "Private",
+                    "data": DATA,
+                },
+            )
+        ).json()
+        other = (
+            await client.post(
+                "/api/workforce/ready",
+                json={"request_id": str(uuid.uuid4()), "title": "Keep", "data": DATA},
+            )
+        ).json()
+        run_id = run["id"]
+        assert (
+            await client.post(
+                f"/api/workforce/runs/{run_id}/attempts",
+                json={"request_id": str(uuid.uuid4()), "answers": [0]},
+            )
+        ).status_code == 200
+        assert (await client.delete(f"/api/workforce/runs/{run_id}")).status_code == 200
+        assert (await client.delete(f"/api/workforce/runs/{run_id}")).status_code == 404
+        assert (
+            await client.get(f"/api/workforce/runs/{run_id}/export")
+        ).status_code == 404
+        assert (
+            await client.post(
+                f"/api/workforce/runs/{run_id}/attempts",
+                json={"request_id": str(uuid.uuid4()), "answers": [0]},
+            )
+        ).status_code == 404
+        assert (
+            await client.get(f"/api/workforce/runs/{other['id']}")
+        ).status_code == 200
+    async with db.acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM workforce_attempts") == 0
+        assert await conn.fetchval("SELECT count(*) FROM workforce_runs") == 1
+
+
+async def test_delete_waits_for_inflight_evaluation_then_cascades(db, monkeypatch):
+    app, _ = client_app()
+    entered, release = asyncio.Event(), asyncio.Event()
+    original = routes.owned
+
+    async def hold_pack(conn, ctx, run_id, **kwargs):
+        row = await original(conn, ctx, run_id, **kwargs)
+        if kwargs.get("lock"):
+            entered.set()
+            await release.wait()
+        return row
+
+    monkeypatch.setattr(routes, "owned", hold_pack)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://test"
+    ) as client:
+        run = (
+            await client.post(
+                "/api/workforce/ready",
+                json={
+                    "request_id": str(uuid.uuid4()),
+                    "title": "Private",
+                    "data": DATA,
+                },
+            )
+        ).json()
+        run_id = run["id"]
+        evaluation = asyncio.create_task(
+            client.post(
+                f"/api/workforce/runs/{run_id}/attempts",
+                json={"request_id": str(uuid.uuid4()), "answers": [0]},
+            )
+        )
+        await asyncio.wait_for(entered.wait(), 3)
+        deletion = asyncio.create_task(client.delete(f"/api/workforce/runs/{run_id}"))
+        try:
+            await asyncio.sleep(0.05)
+            assert not deletion.done()
+        finally:
+            release.set()
+        evaluated, deleted = await asyncio.wait_for(
+            asyncio.gather(evaluation, deletion), 3
+        )
+        assert evaluated.status_code == 200 and deleted.status_code == 200
+    async with db.acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM workforce_runs") == 0
         assert await conn.fetchval("SELECT count(*) FROM workforce_attempts") == 0

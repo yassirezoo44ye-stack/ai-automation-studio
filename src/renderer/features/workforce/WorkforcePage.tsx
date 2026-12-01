@@ -42,7 +42,13 @@ function CsvInput({ kind }: { kind: "match" | "audit" }) {
   useEffect(() => () => { reading.current++; }, []);
   return <div className="workforce-csv">
     <label>{t("csv")}<textarea name="csv" required rows={6} maxLength={80000} value={text} onChange={e => { reading.current++; setText(e.target.value); setError(""); }} spellCheck={false} dir="ltr" /></label>
-    <details><summary>{t("csvHelp")}</summary><p>{t(`${kind}CsvHelp`)}</p><code dir="ltr">{headers[kind]}</code><p>{t("csvLimit")}</p></details>
+    <details><summary>{t("csvHelp")}</summary><p>{t(`${kind}CsvHelp`)}</p><code dir="ltr">{headers[kind]}</code><p>{t("csvLimit")}</p>
+      <button type="button" onClick={() => {
+        const url = URL.createObjectURL(new Blob([`\uFEFF${headers[kind]}\r\n`], { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a"); link.href = url; link.download = `flow-${kind}-template.csv`;
+        document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }}>{t("downloadTemplate")}</button>
+    </details>
     <label>{t("upload")}<input type="file" accept=".csv,text/csv" onChange={async e => {
       const file = e.target.files?.[0]; if (!file) return;
       const current = ++reading.current;
@@ -54,6 +60,23 @@ function CsvInput({ kind }: { kind: "match" | "audit" }) {
     }} /></label>
     {error && <p role="alert">{error}</p>}
   </div>;
+}
+
+function TrainingQuestions() {
+  const { t } = useTranslation("workforce");
+  const [ids, setIds] = useState([0]);
+  const nextId = useRef(1);
+  return <fieldset><legend>{t("authorQuiz")}</legend>
+    <input type="hidden" name="question_ids" value={JSON.stringify(ids)} />
+    {ids.map((id, index) => <fieldset key={id}><legend>{t("questionNumber", { number: index + 1 })}</legend>
+      <label>{t("question")}<input name={`question_${id}`} required minLength={3} maxLength={500} /></label>
+      <label>{t("options")}<textarea name={`options_${id}`} required rows={3} maxLength={2000} /></label>
+      <label>{t("correct")}<input name={`correct_${id}`} type="number" required min={1} max={4} step={1} /></label>
+      <label>{t("evidence")}<textarea name={`evidence_${id}`} required minLength={3} maxLength={1000} rows={2} /></label>
+      {ids.length > 1 && <button type="button" onClick={() => setIds(current => current.filter(value => value !== id))}>{t("removeQuestion", { number: index + 1 })}</button>}
+    </fieldset>)}
+    <button type="button" disabled={ids.length >= 10} onClick={() => { const id = nextId.current++; setIds(current => [...current, id]); }}>{t("addQuestion")}</button>
+  </fieldset>;
 }
 
 function Workspace({ orgId }: { orgId: string }) {
@@ -91,7 +114,7 @@ function Workspace({ orgId }: { orgId: string }) {
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? "").trim();
     const payload = kind === "ready" ? {
-      source: field("source"), questions: [{ prompt: field("question"), options: field("options").split("\n").map(s => s.trim()).filter(Boolean), correct: Number(field("correct")) - 1, evidence: field("evidence") }],
+      source: field("source"), questions: (JSON.parse(field("question_ids")) as number[]).map(id => ({ prompt: field(`question_${id}`), options: field(`options_${id}`).split("\n").map(s => s.trim()).filter(Boolean), correct: Number(field(`correct_${id}`)) - 1, evidence: field(`evidence_${id}`) })),
     } : kind === "match" ? {
       skills: field("skills").split(/[,،\n]/).map(s => s.trim()).filter(Boolean), location: field("location"), starts_at: field("starts_at"), ends_at: field("ends_at"), candidates_csv: field("csv"),
     } : { currency: field("currency"), shifts_csv: field("csv") };
@@ -123,6 +146,17 @@ function Workspace({ orgId }: { orgId: string }) {
     });
   }
 
+  async function deleteRun(run: Run) {
+    if (!window.confirm(t("deleteConfirm", { title: run.title }))) return;
+    await task(async signal => {
+      await apiFetch(`/api/workforce/runs/${run.id}`, { method: "DELETE", headers: orgHeaders, signal }).then(responseBody);
+      if (!signal.aborted) {
+        setResults(current => { const next = { ...current }; if (next[run.kind]?.id === run.id) delete next[run.kind]; return next; });
+        setRuns(current => current.filter(item => item.id !== run.id)); setRefresh(value => value + 1);
+      }
+    });
+  }
+
   return <section className="workforce" dir={i18n.dir()} aria-label={t("title")}>
     <header><span className="workforce-eyebrow">FLOW · WORKFORCE</span><h1>{t("title")}</h1><p>{t("intro")}</p></header>
     <nav className="workforce-tabs" aria-label={t("products")}>{kinds.map(kind => <button key={kind} aria-pressed={active === kind} onClick={() => setActive(kind)}>{t(`${kind}.name`)}</button>)}</nav>
@@ -134,19 +168,14 @@ function Workspace({ orgId }: { orgId: string }) {
         <label>{t("runTitle")}<input name="title" required maxLength={160} /></label>
         {kind === "ready" ? <>
           <label>{t("source")}<textarea name="source" required minLength={20} maxLength={20000} rows={7} /></label>
-          <fieldset><legend>{t("authorQuiz")}</legend>
-            <label>{t("question")}<input name="question" required minLength={3} maxLength={500} /></label>
-            <label>{t("options")}<textarea name="options" required rows={3} maxLength={2000} /></label>
-            <label>{t("correct")}<input name="correct" type="number" required min={1} max={4} step={1} /></label>
-            <label>{t("evidence")}<textarea name="evidence" required minLength={3} maxLength={1000} rows={2} /></label>
-          </fieldset>
+          <TrainingQuestions />
         </> : kind === "match" ? <>
           <div className="workforce-fields"><label>{t("skills")}<input name="skills" required maxLength={3000} /></label><label>{t("location")}<input name="location" required maxLength={120} /></label></div>
           <div className="workforce-fields"><label>{t("starts")}<input name="starts_at" required maxLength={40} placeholder="2026-12-02T09:00:00+03:00" dir="ltr" /></label><label>{t("ends")}<input name="ends_at" required maxLength={40} placeholder="2026-12-02T17:00:00+03:00" dir="ltr" /></label></div><p className="workforce-hint">{t("matchBasis")}</p><CsvInput kind="match" />
         </> : <><label>{t("currency")}<input name="currency" required pattern="[A-Z]{3}" maxLength={3} placeholder="SAR" dir="ltr" /></label><CsvInput kind="audit" /><p className="workforce-hint">{t("auditBasis")}</p></>}
         <button className="workforce-primary" type="submit" disabled={busy}>{t(busy ? "working" : `${kind}.action`)}</button>
       </form>
-      {results[kind] && <Result key={results[kind]!.id} run={results[kind]!} orgId={orgId} busy={busy} onExport={format => void exportRun(results[kind]!, format)} />}
+      {results[kind] && <Result key={results[kind]!.id} run={results[kind]!} orgId={orgId} busy={busy} onExport={format => void exportRun(results[kind]!, format)} onDelete={() => void deleteRun(results[kind]!)} />}
     </section>)}
     <details className="workforce-history"><summary>{t("history")}</summary>
       {historyError && <p role="alert">{historyError}</p>}<button disabled={busy} onClick={() => setRefresh(x => x + 1)}>{t("refresh")}</button>
@@ -157,7 +186,7 @@ function Workspace({ orgId }: { orgId: string }) {
   </section>;
 }
 
-function Result({ run, orgId, busy, onExport }: { run: Run; orgId: string; busy: boolean; onExport: (format: string) => void }) {
+function Result({ run, orgId, busy, onExport, onDelete }: { run: Run; orgId: string; busy: boolean; onExport: (format: string) => void; onDelete: () => void }) {
   const { t } = useTranslation("workforce");
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [result, setResult] = useState<Grade | null>(run.last_attempt ?? null);
@@ -190,6 +219,6 @@ function Result({ run, orgId, busy, onExport }: { run: Run; orgId: string; busy:
     </form>}
     {run.output.candidates && <><p>{t("reviewRequired")}</p><div className="workforce-table"><table><thead><tr>{["candidate", "scoreLabel", "matched", "missing", "availability", "location", "eligibility", "status"].map(k => <th key={k}>{t(k)}</th>)}</tr></thead><tbody>{run.output.candidates.map(c => <tr key={c.candidate_id}><td>{c.name}<small>{c.candidate_id}</small></td><td>{c.score}%</td><td>{c.matched_skills.join(", ") || "—"}</td><td>{c.missing_skills.join(", ") || "—"}</td><td>{t(`states.${c.availability}`)}</td><td>{t(`states.${c.location}`)}</td><td>{t(`states.${c.eligibility}`)}</td><td>{t(`states.${c.status}`)}</td></tr>)}</tbody></table></div></>}
     {run.output.shifts && <><p>{t("auditBasis")}</p><div className="workforce-table"><table><thead><tr>{["worker", "shift", "planned", "actual", "difference", "amount", "flags"].map(k => <th key={k}>{t(k)}</th>)}</tr></thead><tbody>{run.output.shifts.map(s => <tr key={`${s.worker_id}:${s.shift_id}`}><td>{s.worker_id}</td><td>{s.shift_id}</td><td>{s.planned_hours}</td><td>{s.actual_hours ?? "—"}</td><td>{s.difference_hours ?? "—"}</td><td>{s.amount === null ? "—" : `${s.amount} ${s.currency}`}</td><td>{s.flags.map(flag => t(`states.${flag}`)).join(" · ") || t("states.no_flags")}</td></tr>)}</tbody></table></div></>}
-    <SecondaryActions label={t("exports")}><button disabled={busy} onClick={() => onExport("json")}>{t("exportJson")}</button><button disabled={busy} onClick={() => onExport("csv")}>{t("exportCsv")}</button></SecondaryActions>
+    <SecondaryActions label={t("exports")}><button disabled={busy} onClick={() => onExport("json")}>{t("exportJson")}</button><button disabled={busy} onClick={() => onExport("csv")}>{t("exportCsv")}</button><button disabled={busy || saving} onClick={onDelete}>{t("deleteReport")}</button></SecondaryActions>
   </article>;
 }

@@ -68,7 +68,7 @@
   "difference": "Hour difference",
   "amount": "Calculated amount",
   "flags": "Review flags",
-  "exports": "Export report",
+  "exports": "Report actions",
   "exportJson": "Download JSON",
   "exportCsv": "Download CSV",
   "boundaries": "Using these products alongside staffing platforms",
@@ -90,5 +90,11 @@
     "no_flags": "No flags in supplied records"
   },
   "cancel": "Cancel waiting",
-  "cancelled": "Stopped waiting locally. Refresh reports to check what was saved before retrying."
+  "cancelled": "Stopped waiting locally. Refresh reports to check what was saved before retrying.",
+  "downloadTemplate": "Download blank CSV template",
+  "questionNumber": "Question {{number}}",
+  "addQuestion": "Add question — up to 10",
+  "removeQuestion": "Remove question {{number}}",
+  "deleteReport": "Delete report and its training results",
+  "deleteConfirm": "Permanently delete “{{title}}” and its training results?"
 }

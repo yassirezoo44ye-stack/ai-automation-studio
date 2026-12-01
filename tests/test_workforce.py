@@ -336,3 +336,24 @@ async def test_invalid_payload_rejected_before_persistence(api):
 def test_csv_byte_limit_includes_non_ascii_input():
     with pytest.raises(ValueError, match="80 KB"):
         records("id\n" + "ع" * 40000, ["id"])
+
+
+def test_multiple_questions_are_graded_against_their_own_saved_answer_keys():
+    data = ReadyInput.model_validate(
+        {
+            **READY,
+            "questions": [
+                READY["questions"][0],
+                {
+                    **READY["questions"][0],
+                    "prompt": "هل نتحقق من اسم المنتج؟",
+                    "options": ["لا", "نعم"],
+                    "correct": 1,
+                },
+            ],
+        }
+    )
+    result = grade(data, [0, 0])
+    assert result["score"] == 50
+    assert [row["correct"] for row in result["checks"]] == [True, False]
+    assert result["checks"][1]["answer"] == "نعم"
