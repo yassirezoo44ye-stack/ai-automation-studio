@@ -1,0 +1,4 @@
+candidate_id,name,skills,location,available_from,available_to,eligibility
+demo-1,Demo A,sales;english,Riyadh,2026-12-02T09:00:00+03:00,2026-12-02T17:00:00+03:00,confirmed
+demo-2,Demo B,sales,Riyadh,,,unknown
+demo-3,Demo C,sales;english,Riyadh,2026-12-02T12:00:00+03:00,2026-12-02T18:00:00+03:00,confirmed

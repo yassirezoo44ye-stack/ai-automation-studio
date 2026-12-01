@@ -118,6 +118,8 @@ export function CommandPalette({ onNavigate, onClose }: { onNavigate: (p: Page) 
       action: () => buildAndGo("Build an AI customer support SaaS with authentication, dashboard, tickets, AI agent and Stripe billing"),
     },
 
+    { id: "workforce", label: "Workforce · العمل المرن", sub: "Ready · Match · Shift Audit", icon: I.workflow(), group: "navigate", action: () => go("workforce") },
+
     // Quick Actions
     {
       id: "find-runs",
