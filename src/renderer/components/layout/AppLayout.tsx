@@ -72,6 +72,7 @@ const DevicesPage         = lazy(() => import("../../features/devices").then(m =
 const BusinessLabPage     = lazy(() => import("../../features/business-lab").then(m => ({ default: m.BusinessLabPage })).catch(chunkFallback));
 const DiscoverPage        = lazy(() => import("../../features/discover").then(m => ({ default: m.DiscoverPage })).catch(chunkFallback));
 const FeedPage            = lazy(() => import("../../features/feed").then(m => ({ default: m.FeedPage })).catch(chunkFallback));
+const WorkforcePage = lazy(() => import("../../features/workforce/WorkforcePage").then(m => ({ default: m.WorkforcePage })).catch(chunkFallback));
 const CareersPage = lazy(() => import("../../features/careers/CareersPage").then(m => ({ default: m.CareersPage })).catch(chunkFallback));
 const StudyLibraryPage = lazy(() => import("../../features/study-library/StudyLibraryPage").then(m => ({ default: m.StudyLibraryPage })).catch(chunkFallback));
 const LeadsPage           = lazy(() => import("../../features/leads").then(m => ({ default: m.LeadsPage })).catch(chunkFallback));
@@ -105,6 +106,7 @@ const PAGE_NAV_KEY: Record<string, string> = {
   "discover":       "discover",
   "feed":           "feed",
   "careers":        "careers",
+  "workforce":      "workforce",
   "study-library":  "studyLibrary",
   "leads":          "leads",
   "saas-factory":   "saasFactory",
@@ -261,6 +263,7 @@ function WorkspaceContent() {
           {page === "discover"      && <DiscoverPage />}
           {page === "feed"          && <FeedPage />}
           {page === "careers"       && <CareersPage />}
+          {page === "workforce"     && <WorkforcePage />}
           {page === "study-library" && <div className="study-library-workspace"><StudyLibraryPage /></div>}
           {page === "leads"         && <LeadsPage />}
           {page === "saas-factory"  && <SaasFactoryPage />}

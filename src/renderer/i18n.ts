@@ -1,3 +1,5 @@
+import workforceEn from "./locales/en/workforce.json";
+import workforceAr from "./locales/ar/workforce.json";
 import careersEn from "./locales/en/careers.json";
 import careersAr from "./locales/ar/careers.json";
 import i18next from "i18next";
@@ -71,7 +73,7 @@ void i18next.use(initReactI18next).init({
       trainingStudio: trainingStudioEn, landing: landingEn, devices: devicesEn,
       discover: discoverEn,
       feed: feedEn,
-      careers: careersEn,
+      careers: careersEn, workforce: workforceEn,
       leads: leadsEn,
       "saas-factory": saasFactoryEn,
     },
@@ -84,7 +86,7 @@ void i18next.use(initReactI18next).init({
       trainingStudio: trainingStudioAr, landing: landingAr, devices: devicesAr,
       discover: discoverAr,
       feed: feedAr,
-      careers: careersAr,
+      careers: careersAr, workforce: workforceAr,
       leads: leadsAr,
       "saas-factory": saasFactoryAr,
     },
@@ -96,7 +98,7 @@ void i18next.use(initReactI18next).init({
     "common", "home", "settings", "auth", "social", "organizations", "sandbox", "plugins",
     "automation", "marketplace", "aiRouting", "observability", "ai", "designStudio", "teams", "billing", "agentos", "dev",
     "appBuilder", "runs", "integrations", "trainingStudio", "landing", "devices",
-    "careers", "discover", "feed", "leads", "saas-factory",
+    "workforce", "careers", "discover", "feed", "leads", "saas-factory",
   ],
   interpolation: { escapeValue: false },
   returnEmptyString: false,
