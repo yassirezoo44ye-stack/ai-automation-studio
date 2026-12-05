@@ -174,6 +174,8 @@ export function ShortsExport() {
                   </button>
                   {sample && (
                     <div>
+                      {/* The speech transcript is in the narration or caption field in this scene. */}
+                      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                       <audio controls preload="metadata" src={sample.url} aria-label={t("shorts.previewNarration")}
                         onLoadedMetadata={event => recordDuration(id, sample.url, event.currentTarget.duration)} />
                       <a href={sample.url} download={`narration-scene-${index + 1}.wav`}>
@@ -210,6 +212,8 @@ export function ShortsExport() {
       {error && <p role="alert">{error}</p>}
       {download && (
         <div>
+          {/* Flow burns the scene captions into every exported MP4. */}
+          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           <video controls playsInline src={download} aria-label={t("shorts.preview")}
             style={{ display: "block", width: "100%", maxWidth: 240 }} />
           <p><a href={download} download="short.mp4">{t("shorts.download")}</a></p>
