@@ -17,7 +17,7 @@ COPY --from=frontend /usr/local/lib/node_modules /usr/local/lib/node_modules
 #   - gcc / libpq-dev: needed to build asyncpg (C extension)
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        gcc libpq-dev \
+        gcc libpq-dev ffmpeg fonts-dejavu-core \
     && pip install --upgrade pip --quiet \
     && rm -rf /var/lib/apt/lists/*
 
