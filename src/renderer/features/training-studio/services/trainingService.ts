@@ -4,7 +4,7 @@
  * All calls go through apiFetch (token + org-id headers injected).
  * Every function returns typed data or throws on non-2xx.
  */
-import { apiJSON } from "../../../shared/utils/api";
+import { apiFetch, apiJSON, parseJSON } from "../../../shared/utils/api";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -295,4 +295,30 @@ export async function getJob(jobId: string): Promise<Job> {
 
 export async function listProviders(): Promise<VideoProvider[]> {
   return apiJSON<VideoProvider[]>("/api/training/providers");
+}
+
+export async function renderShort(body: FormData, signal: AbortSignal): Promise<Blob> {
+  const endpoint = "/api/training/shorts/render";
+  const response = await apiFetch(endpoint, { method: "POST", body, signal });
+  if (!response.ok) await parseJSON<never>(response, endpoint);
+  if (response.headers.get("content-type")?.split(";")[0] !== "video/mp4") {
+    throw new Error("The server did not return an MP4 file.");
+  }
+  const video = await response.blob();
+  if (!video.size) throw new Error("The server returned an empty video.");
+  return video;
+}
+
+export async function previewShortNarration(text: string, signal: AbortSignal): Promise<Blob> {
+  const endpoint = "/api/training/shorts/narration/preview";
+  const body = new FormData();
+  body.set("text", text);
+  const response = await apiFetch(endpoint, { method: "POST", body, signal });
+  if (!response.ok) await parseJSON<never>(response, endpoint);
+  if (response.headers.get("content-type")?.split(";")[0] !== "audio/wav") {
+    throw new Error("The server did not return WAV audio.");
+  }
+  const audio = await response.blob();
+  if (!audio.size) throw new Error("The server returned empty audio.");
+  return audio;
 }
