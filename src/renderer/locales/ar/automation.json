@@ -43,15 +43,15 @@
     "description": "أنشئ مهمة أو استخرجها من محادثة مع الذكاء الاصطناعي."
   },
   "workflows": {
-    "activeRuns": "عمليات سير العمل النشطة",
     "refresh": "↻ تحديث",
-    "empty": "لا توجد عمليات نشطة — ابدأ سير عمل أدناه.",
+    "empty": "لا توجد عمليات بعد — ابدأ سير عمل أدناه.",
     "stepsProgress": "{{done}}/{{total}} خطوة",
     "status": {
       "running": "قيد التشغيل",
       "completed": "مكتمل",
       "failed": "فشل",
-      "pending": "قيد الانتظار"
+      "pending": "قيد الانتظار",
+      "cancelled": "أُلغي"
     },
     "templatesLabel": "قوالب سير العمل",
     "run": "▶ تشغيل",
@@ -88,7 +88,8 @@
       "actionSub": "تحويل / تشغيل",
       "integration": "تكامل",
       "integrationSub": "تطبيق خارجي"
-    }
+    },
+    "recentRuns": "آخر عمليات سير العمل"
   },
   "approvals": {
     "title": "الموافقات المعلقة",
