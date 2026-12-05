@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from app.ai.models import CompletionRequest, Message
 from app.core.ai.inference.engine import InferenceEngine
 from app.core.auth import owner_user_id, owner_email
-from app.core.commerce_builder import CONTRACT, is_store_request, store_chunks, store_plan, store_files, validate_store_workspace
+from app.core.commerce_builder import CONTRACTS, plan_for, store_chunks, store_contract, store_files, validate_store_workspace
 from app.core.build_delivery import validate_delivery
 from app.core.model_preferences import BuildModel, DEFAULT_MODEL
 from app.core.db import get_pool
@@ -230,17 +230,18 @@ async def build_program(req: BuildRequest, request: Request):
         uid = await owner_user_id(conn, request)
         await resolve_project_id(conn, req.project_id, uid)
 
-    if is_store_request(req.prompt):
-        if req.plan and req.plan != store_plan():
+    contract = store_contract(req.prompt)
+    if contract:
+        if req.plan and req.plan != plan_for(contract):
             raise HTTPException(409, "Regenerate and approve the supported runnable store plan.")
         ws = workspace(req.project_id)
-        validate_store_workspace(ws)
-        for path, content in store_files().items():
+        validate_store_workspace(ws, contract)
+        for path, content in store_files(contract).items():
             dest = safe_path(ws, path)
             dest.parent.mkdir(parents=True, exist_ok=True)
             await asyncio.to_thread(dest.write_text, content, 'utf-8')
-        return {"delivery": validate_delivery(req.prompt, store_plan(), store_files(), "python main.py"),
-                "description": store_plan()["description"], "files": list(store_files()),
+        return {"delivery": validate_delivery(req.prompt, plan_for(contract), store_files(contract), "python main.py"),
+                "description": plan_for(contract)["description"], "files": list(store_files(contract)),
                 "run_command": "python main.py", "language": "python", "workspace": str(ws)}
 
     request_obj = CompletionRequest(
@@ -376,13 +377,14 @@ async def build_stream(req: BuildRequest, request: Request):
         uid = await owner_user_id(conn, request)
         await resolve_project_id(conn, req.project_id, uid)
 
-    commerce = is_store_request(req.prompt) or (req.plan or {}).get("delivery_contract") == CONTRACT
+    contract = store_contract(req.prompt, req.plan)
+    commerce = contract is not None
     if commerce:
-        expected = store_plan()
+        expected = plan_for(contract)
         if req.plan and req.plan != expected:
             raise HTTPException(409, "Regenerate and approve the runnable store plan: this plan uses another stack or external services not included in the cash-on-delivery scaffold.")
         ws = workspace(req.project_id)
-        validate_store_workspace(ws)
+        validate_store_workspace(ws, contract)
 
     async def event_stream():
         # Slot held for the whole stream (handler returns before tokens flow).
@@ -439,8 +441,8 @@ async def build_stream(req: BuildRequest, request: Request):
                     )
 
             if commerce:
-                yield _sse("status", message="Creating runnable storefront, API and persistent SQLite database (cash on delivery).")
-                chunk_source = store_chunks()
+                yield _sse("status", message=plan_for(contract)["description"])
+                chunk_source = store_chunks(contract)
             else:
                 # P0-A spec context + approved plan both injected for real Claude.
                 _base_prompt = _build_prompt_with_spec(req.prompt, _spec_context)
@@ -606,8 +608,9 @@ async def build_plan(req: PlanRequest, request: Request):
     else:
         org_id = None
 
-    if is_store_request(req.prompt):
-        return {"plan": store_plan()}
+    contract = store_contract(req.prompt)
+    if contract:
+        return {"plan": plan_for(contract)}
 
     request_obj = CompletionRequest(
         messages=[Message(role="user", content=req.prompt)],
@@ -672,13 +675,16 @@ async def commerce_project(project_id: str, request: Request):
         data = json.loads(await asyncio.to_thread(manifest.read_text, encoding="utf-8"))
     except (ValueError, OSError):
         raise HTTPException(404, "Invalid commerce manifest") from None
-    if not isinstance(data, dict) or data.get("delivery_contract") != CONTRACT:
+    contract = data.get("delivery_contract") if isinstance(data, dict) else None
+    if contract not in CONTRACTS:
         raise HTTPException(404, "Invalid commerce contract")
     ws = workspace(project_id)
-    if not all(safe_path(ws, name).is_file() for name in ("main.py", "index.html", "assets/app.js", "assets/style.css", "requirements.txt")):
+    core = ("main.py", "index.html", "assets/app.js", "assets/style.css", "requirements.txt") if contract == CONTRACTS[0] else \
+        ("main.py", "index.html", "admin.html", "assets/order.js", "assets/admin.js", "assets/i18n.js", "assets/style.css", "requirements.txt")
+    if not all(safe_path(ws, name).is_file() for name in core):
         raise HTTPException(409, "Store build is incomplete")
     running = process_mgr.get_running(project_id) is not None
-    return {"delivery_contract": CONTRACT, "files": sum(safe_path(ws, name).is_file() for name in store_files()),
+    return {"delivery_contract": contract, "files": sum(safe_path(ws, name).is_file() for name in store_files(contract)),
             "running": running, "preview_url": f"/api/projects/{project_id}/proxy/" if running else None}
 
 
