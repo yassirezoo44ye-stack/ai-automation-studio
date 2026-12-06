@@ -180,7 +180,7 @@ function NewPlanForm({ onCreated }: { onCreated: (plan: Plan) => void }) {
 
       <button onClick={submit} disabled={loading} style={{
         padding: "9px 18px", borderRadius: 8, border: "none",
-        background: loading ? "var(--b2,#e5e7eb)" : "var(--accent,#8b5cf6)",
+        background: loading ? "var(--b2,#e5e7eb)" : "var(--accent,#D9520F)",
         color: "#fff", fontWeight: 700, fontSize: 13, cursor: loading ? "default" : "pointer",
       }}>
         {loading ? "جارٍ الإنشاء…" : "ابدأ التحليل 🚀"}
@@ -360,7 +360,7 @@ export function BusinessLabPage() {
           </div>
           <button onClick={() => setShowNew(v => !v)} style={{
             width: "100%", padding: "8px", borderRadius: 8, border: "none",
-            background: "var(--accent,#8b5cf6)", color: "#fff",
+            background: "var(--accent,#D9520F)", color: "#fff",
             fontWeight: 700, fontSize: 12, cursor: "pointer",
           }}>
             + خطة جديدة
@@ -396,7 +396,7 @@ export function BusinessLabPage() {
               style={{
               padding: "10px 14px", cursor: "pointer",
               background: selected === p.id ? "var(--accent-subtle,#ede9fe)" : "transparent",
-              borderRight: selected === p.id ? "3px solid var(--accent,#8b5cf6)" : "3px solid transparent",
+              borderRight: selected === p.id ? "3px solid var(--accent,#D9520F)" : "3px solid transparent",
               marginRight: -1,
             }}>
               <div style={{ fontSize: 12, fontWeight: 600, color: "var(--t1,#111)", marginBottom: 3 }}>
@@ -405,7 +405,7 @@ export function BusinessLabPage() {
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <Badge label={p.status} />
                 {p.readiness_score !== null && (
-                  <span style={{ fontSize: 10, color: "var(--accent,#8b5cf6)", fontWeight: 700 }}>
+                  <span style={{ fontSize: 10, color: "var(--accent,#D9520F)", fontWeight: 700 }}>
                     {p.readiness_score}/100
                   </span>
                 )}
@@ -447,9 +447,9 @@ export function BusinessLabPage() {
                 <button key={t} onClick={() => setTab(t)} style={{
                   padding: "7px 14px", border: "none", borderRadius: "8px 8px 0 0",
                   background: tab === t ? "var(--bg,#f9fafb)" : "transparent",
-                  color: tab === t ? "var(--accent,#8b5cf6)" : "var(--t3,#6b7280)",
+                  color: tab === t ? "var(--accent,#D9520F)" : "var(--t3,#6b7280)",
                   fontWeight: tab === t ? 700 : 500, fontSize: 12, cursor: "pointer",
-                  borderBottom: tab === t ? "2px solid var(--accent,#8b5cf6)" : "2px solid transparent",
+                  borderBottom: tab === t ? "2px solid var(--accent,#D9520F)" : "2px solid transparent",
                 }}>
                   {label}
                 </button>
@@ -599,7 +599,7 @@ export function BusinessLabPage() {
                               {c.verified && <Badge label="VERIFIED" />}
                               {c.website && (
                                 <a href={c.website} target="_blank" rel="noopener noreferrer"
-                                  style={{ fontSize: 10, color: "var(--accent,#8b5cf6)" }}>
+                                  style={{ fontSize: 10, color: "var(--accent,#D9520F)" }}>
                                   🔗 {c.website}
                                 </a>
                               )}
@@ -659,7 +659,7 @@ export function BusinessLabPage() {
                             <div style={{ height: 6, background: "var(--b2,#e5e7eb)", borderRadius: 3 }}>
                               <div style={{
                                 height: 6, borderRadius: 3,
-                                background: "var(--accent,#8b5cf6)",
+                                background: "var(--accent,#D9520F)",
                                 width: `${Math.min(100, (val / 20) * 100)}%`,
                                 transition: "width 0.4s ease",
                               }} />
@@ -707,7 +707,7 @@ export function BusinessLabPage() {
                           </div>
                           <button onClick={() => void handleExport(variant)} style={{
                             padding: "6px 14px", borderRadius: 7, border: "none",
-                            background: "var(--accent,#8b5cf6)", color: "#fff",
+                            background: "var(--accent,#D9520F)", color: "#fff",
                             fontWeight: 700, fontSize: 12, cursor: "pointer",
                           }}>
                             تحميل
