@@ -4,12 +4,17 @@ import { IdeaInput } from "./components/IdeaInput";
 import { PipelineView } from "./components/PipelineView";
 import { useSaasFactory } from "./hooks/useSaasFactory";
 import { useOrg } from "../../contexts/OrgContext";
+import { useAppContext } from "../../contexts/app";
 import "./SaasFactoryPage.css";
 
 export function SaasFactoryPage() {
   const { t } = useTranslation("saas-factory");
   const { loading: orgLoading, currentOrgId } = useOrg();
   const orgReady = !orgLoading && !!currentOrgId;
+  // Orgs finished loading but none is selected (e.g. a brand-new account):
+  // say so and point to Organizations instead of "Loading organization…" forever.
+  const orgMissing = !orgLoading && !currentOrgId;
+  const { setPage } = useAppContext();
   const {
     project, projects, loading, error,
     submit, resume, remove, loadProjects, openProject,
@@ -39,7 +44,13 @@ export function SaasFactoryPage() {
       {/* Main content: idea input OR active pipeline */}
       <div className="sf-page__body">
         {!project ? (
-          <IdeaInput onSubmit={submit} loading={loading} orgReady={orgReady} />
+          <IdeaInput
+            onSubmit={submit}
+            loading={loading}
+            orgReady={orgReady}
+            orgMissing={orgMissing}
+            onGoToOrganizations={() => setPage("organizations")}
+          />
         ) : (
           <PipelineView
             project={project}

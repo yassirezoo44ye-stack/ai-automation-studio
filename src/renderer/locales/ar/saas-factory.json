@@ -11,7 +11,9 @@
     "ariaLabel": "صِف فكرتك",
     "cta": "ابنِ تطبيقي ⚡",
     "building": "جارٍ البناء…",
-    "examplesLabel": "تحتاج إلهاماً؟"
+    "examplesLabel": "تحتاج إلهاماً؟",
+    "orgMissing": "اختر مؤسسة أو أنشئ واحدة لتبدأ البناء.",
+    "goToOrganizations": "الذهاب إلى المؤسسات"
   },
   "pipeline": {
     "idea": "الفكرة",
