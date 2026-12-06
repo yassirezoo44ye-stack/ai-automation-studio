@@ -384,8 +384,8 @@ export function SettingsPage() {
   ];
 
   const THEME_OPTIONS = [
-    { id: "dark"          as const, label: t("appearance.themeDark"),         bg: "#15121F" },
-    { id: "light"         as const, label: t("appearance.themeLight"),        bg: "#F5F4FA" },
+    { id: "dark"          as const, label: t("appearance.themeDark"),         bg: "#0B1220" },
+    { id: "light"         as const, label: t("appearance.themeLight"),        bg: "#F4F6F9" },
     { id: "high-contrast" as const, label: t("appearance.themeHighContrast"), bg: "#000000", swatchBorder: "#FFFF00" },
   ];
 

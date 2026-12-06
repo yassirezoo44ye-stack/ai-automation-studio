@@ -23,7 +23,7 @@
 
   /* Accent — Canva purple */
   --accent:        #C2410C;
-  --accent-2:      #7C3AED;
+  --accent-2:      #C2410C;
   --accent-light:  #EA580C;
   --accent-bright: #FF7A2F;
   --accent-dim:    rgba(194,65,12,0.10);
@@ -201,7 +201,7 @@
 
   /* FLOW Pink — primary accent */
   --accent:        #D9520F;
-  --accent-2:      #FF4569;
+  --accent-2:      #FF7A2F;
   --accent-light:  #FF7A2F;
   --accent-bright: #FF9457;
   --accent-dim:    rgba(255,122,47,0.12);
