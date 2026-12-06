@@ -5,7 +5,7 @@ interface Props {
 
 // S-shape neural logo: two arc bowls + horizontal caps + crossover
 // Mirrors the public/icon-*.png design
-export default function AxonLogo({ size = 48, style }: Props) {
+export default function FlowLogo({ size = 48, style }: Props) {
   return (
     <svg
       width={size}

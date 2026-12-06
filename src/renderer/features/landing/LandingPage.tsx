@@ -6,7 +6,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { motion, useReducedMotion } from "framer-motion";
-import AxonLogo from "../../AxonLogo";
+import FlowLogo from "../../FlowLogo";
 import { useLangContext } from "../../contexts/lang";
 import { captureUtm, trackEvent } from "../../lib/utm";
 import "./landing.css";
@@ -237,7 +237,7 @@ function Nav({ onSignIn, onSignUp }: Props) {
           onClick={() => scrollTo("lp-hero")}
           aria-label="Flow — home"
         >
-          <AxonLogo size={32} />
+          <FlowLogo size={32} />
           <span className="lp-nav__wordmark">Flow</span>
         </button>
 
@@ -300,7 +300,7 @@ function Nav({ onSignIn, onSignUp }: Props) {
             style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", gap: 10 }}
             onClick={() => { scrollTo("lp-hero"); setMenuOpen(false); }}
           >
-            <AxonLogo size={28} />
+            <FlowLogo size={28} />
             <span className="lp-nav__wordmark">Flow</span>
           </button>
           <button
@@ -839,7 +839,7 @@ function Footer() {
     <footer className="lp-footer" role="contentinfo">
       <div className="lp-footer__inner">
         <div className="lp-footer__brand">
-          <AxonLogo size={28} />
+          <FlowLogo size={28} />
           <div>
             <div style={{ fontSize: 15, fontWeight: 800, color: "var(--t2)", letterSpacing: "-0.02em" }}>
               Flow

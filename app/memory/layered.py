@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 _TMPDIR = Path(os.getenv("TMPDIR", "/tmp") if os.name != "nt" else os.getenv("TEMP", "C:\\Temp"))
-_LT_PATH  = _TMPDIR / "axon-longterm-memory.json"
+_LT_PATH  = _TMPDIR / "flow-longterm-memory.json"
 _ST_TTL   = 30 * 60   # 30 minutes
 _ST_MAX   = 200
 _LT_MAX   = 5_000

@@ -24,11 +24,30 @@
     // fallback order) so there's no flash of the wrong theme's background
     // while React and design-system.css's [data-theme] rules load, for
     // ANY of the three themes, not just dark.
+    // Pre-rename storage keys ("axon…") → "flow…", before anything reads them.
+    // Same list as src/renderer/legacyStorageMigration.ts.
+    (function () {
+      var pairs = [
+        ["axon_refresh_token", "flow_refresh_token"],
+        ["axon_current_org_id", "flow_current_org_id"],
+        ["axon-theme", "flow-theme"],
+        ["axon-lang", "flow-lang"],
+        ["axon-prefs", "flow-prefs"]
+      ];
+      try {
+        for (var i = 0; i < pairs.length; i++) {
+          var v = localStorage.getItem(pairs[i][0]);
+          if (v === null) continue;
+          if (localStorage.getItem(pairs[i][1]) === null) localStorage.setItem(pairs[i][1], v);
+          localStorage.removeItem(pairs[i][0]);
+        }
+      } catch (e) { /* storage unavailable */ }
+    })();
     (function () {
       var BG = { dark: "#090909", light: "#faf8f2", "high-contrast": "#000000" };
       var t;
       try {
-        t = localStorage.getItem("axon-theme");
+        t = localStorage.getItem("flow-theme");
         if (t !== "light" && t !== "dark" && t !== "high-contrast") {
           t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
         }
@@ -44,7 +63,7 @@
     (function () {
       var l;
       try {
-        l = localStorage.getItem("axon-lang");
+        l = localStorage.getItem("flow-lang");
         if (l !== "en" && l !== "ar") {
           l = (navigator.language || "").toLowerCase().indexOf("ar") === 0 ? "ar" : "en";
         }

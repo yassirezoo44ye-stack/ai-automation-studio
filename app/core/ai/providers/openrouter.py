@@ -77,8 +77,8 @@ class OpenRouterProvider(BaseProvider):
         return {
             "Authorization":  f"Bearer {self._api_key()}",
             "Content-Type":   "application/json",
-            "HTTP-Referer":   "https://axon.ai",
-            "X-Title":        "Axon AI Platform",
+            "HTTP-Referer":   "https://ai-automation-studio-kohl.vercel.app",
+            "X-Title":        "Flow AI Platform",
         }
 
     def _build_body(self, request: CompletionRequest, *, stream: bool = False) -> dict[str, Any]:

@@ -531,7 +531,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 def create_app() -> FastAPI:
     configure_logging(level=os.getenv("LOG_LEVEL", "INFO"))
-    app = FastAPI(title="Axon", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="Flow", version="1.0.0", lifespan=lifespan)
 
     # ── OpenTelemetry — auto-instruments HTTP request/response spans.
     # get_tracer() (app/core/observability/tracer.py) sets the global
@@ -666,7 +666,7 @@ def create_app() -> FastAPI:
                 request.headers.get("Authorization", "").startswith("ApiKey ")
                 or request.headers.get("X-API-Key", "")
             ):
-                # API-key request (Authorization: ApiKey axon_... or X-API-Key: axon_...)
+                # API-key request (Authorization: ApiKey flow_... or X-API-Key: flow_...)
                 # — defer to the require_api_key() FastAPI dependency on the specific
                 # route. The middleware's job is subscription/JWT gating; actual key
                 # validation and scope enforcement happen in the dependency so they

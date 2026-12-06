@@ -37,9 +37,9 @@ const fakeUser = {
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
   localStorage.clear();
-  delete (window as unknown as Record<string, unknown>).__axon_access_token;
-  delete (window as unknown as Record<string, unknown>).__axon_refresh_fn;
-  delete (window as unknown as Record<string, unknown>).__axon_org_id;
+  delete (window as unknown as Record<string, unknown>).__flow_access_token;
+  delete (window as unknown as Record<string, unknown>).__flow_refresh_fn;
+  delete (window as unknown as Record<string, unknown>).__flow_org_id;
 });
 
 afterEach(() => {
@@ -54,7 +54,7 @@ describe("AuthProvider — bootstrap (app restart)", () => {
   });
 
   it("with a stored refresh token, silently restores the session (refresh -> /me) without a manual login", async () => {
-    localStorage.setItem("axon_refresh_token", "stored-refresh-tok");
+    localStorage.setItem("flow_refresh_token", "stored-refresh-tok");
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock
       .mockResolvedValueOnce(jsonResponse(200, { access_token: "new-jwt", refresh_token: "rotated-refresh" }))
@@ -64,14 +64,14 @@ describe("AuthProvider — bootstrap (app restart)", () => {
 
     await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("user@example.com"));
     expect(screen.getByTestId("loading")).toHaveTextContent("false");
-    expect(localStorage.getItem("axon_refresh_token")).toBe("rotated-refresh"); // rotated, persisted
-    expect((window as unknown as Record<string, string>).__axon_access_token).toBe("new-jwt");
+    expect(localStorage.getItem("flow_refresh_token")).toBe("rotated-refresh"); // rotated, persisted
+    expect((window as unknown as Record<string, string>).__flow_access_token).toBe("new-jwt");
   });
 
   it("registers a global refresh function that apiFetch's 401 interceptor can call", async () => {
     render(<AuthProvider><Consumer /></AuthProvider>);
     await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("false"));
-    expect(typeof (window as unknown as Record<string, unknown>).__axon_refresh_fn).toBe("function");
+    expect(typeof (window as unknown as Record<string, unknown>).__flow_refresh_fn).toBe("function");
   });
 
   it("a dead/expired stored refresh token clears the session cleanly instead of leaving a broken state", async () => {
@@ -80,10 +80,10 @@ describe("AuthProvider — bootstrap (app restart)", () => {
     // explicit Logout click). Previously it cleared only the JWT refresh
     // token and left sub_token/org selection behind, same leak class as
     // the logout() test below.
-    localStorage.setItem("axon_refresh_token", "dead-refresh-tok");
+    localStorage.setItem("flow_refresh_token", "dead-refresh-tok");
     localStorage.setItem("sub_token", "sub-1");
-    localStorage.setItem("axon_current_org_id", "org-1");
-    (window as unknown as Record<string, string>).__axon_org_id = "org-1";
+    localStorage.setItem("flow_current_org_id", "org-1");
+    (window as unknown as Record<string, string>).__flow_org_id = "org-1";
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce(jsonResponse(401, { detail: "Session expired" }));
 
@@ -91,10 +91,10 @@ describe("AuthProvider — bootstrap (app restart)", () => {
 
     await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("false"));
     expect(screen.getByTestId("user")).toHaveTextContent("");
-    expect(localStorage.getItem("axon_refresh_token")).toBeNull();
+    expect(localStorage.getItem("flow_refresh_token")).toBeNull();
     expect(localStorage.getItem("sub_token")).toBeNull();
-    expect(localStorage.getItem("axon_current_org_id")).toBeNull();
-    expect((window as unknown as Record<string, unknown>).__axon_org_id).toBeUndefined();
+    expect(localStorage.getItem("flow_current_org_id")).toBeNull();
+    expect((window as unknown as Record<string, unknown>).__flow_org_id).toBeUndefined();
   });
 
   it("a token revoked server-side (fetchMe's own 401) also clears sub_token/org, not just the JWT", async () => {
@@ -102,10 +102,10 @@ describe("AuthProvider — bootstrap (app restart)", () => {
     // refresh itself succeeds but the immediately-following /api/auth/me
     // call is rejected (token revoked between the two calls). Same leak
     // class as the two tests above.
-    localStorage.setItem("axon_refresh_token", "stored-refresh-tok");
+    localStorage.setItem("flow_refresh_token", "stored-refresh-tok");
     localStorage.setItem("sub_token", "sub-1");
-    localStorage.setItem("axon_current_org_id", "org-1");
-    (window as unknown as Record<string, string>).__axon_org_id = "org-1";
+    localStorage.setItem("flow_current_org_id", "org-1");
+    (window as unknown as Record<string, string>).__flow_org_id = "org-1";
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock
       .mockResolvedValueOnce(jsonResponse(200, { access_token: "new-jwt", refresh_token: "rotated-refresh" }))
@@ -115,10 +115,10 @@ describe("AuthProvider — bootstrap (app restart)", () => {
 
     await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("false"));
     expect(screen.getByTestId("user")).toHaveTextContent("");
-    expect(localStorage.getItem("axon_refresh_token")).toBeNull();
+    expect(localStorage.getItem("flow_refresh_token")).toBeNull();
     expect(localStorage.getItem("sub_token")).toBeNull();
-    expect(localStorage.getItem("axon_current_org_id")).toBeNull();
-    expect((window as unknown as Record<string, unknown>).__axon_org_id).toBeUndefined();
+    expect(localStorage.getItem("flow_current_org_id")).toBeNull();
+    expect((window as unknown as Record<string, unknown>).__flow_org_id).toBeUndefined();
   });
 });
 
@@ -131,7 +131,7 @@ describe("AuthProvider — concurrent refresh", () => {
     // and 401s the second, whose "legitimately expired" handling would
     // then clear the session the first call just established. This test
     // proves the dedup actually happens, not just that it's documented.
-    localStorage.setItem("axon_refresh_token", "stored-refresh-tok");
+    localStorage.setItem("flow_refresh_token", "stored-refresh-tok");
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
 
     let resolveRefresh!: (r: Response) => void;
@@ -142,12 +142,12 @@ describe("AuthProvider — concurrent refresh", () => {
 
     render(<AuthProvider><Consumer /></AuthProvider>);
     await waitFor(() => expect(
-      typeof (window as unknown as Record<string, unknown>).__axon_refresh_fn,
+      typeof (window as unknown as Record<string, unknown>).__flow_refresh_fn,
     ).toBe("function"));
 
     // Two callers race a second, concurrent refresh while the bootstrap's
     // own refresh call above is still unresolved.
-    const refreshFn = (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__axon_refresh_fn;
+    const refreshFn = (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__flow_refresh_fn;
     const call1 = refreshFn();
     const call2 = refreshFn();
 
@@ -175,9 +175,9 @@ describe("AuthProvider — login", () => {
     fireEvent.click(screen.getByText("login"));
 
     await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("user@example.com"));
-    expect(localStorage.getItem("axon_refresh_token")).toBe("refresh-1");
+    expect(localStorage.getItem("flow_refresh_token")).toBe("refresh-1");
     expect(localStorage.getItem("sub_token")).toBe("sub-1");
-    expect((window as unknown as Record<string, string>).__axon_access_token).toBe("jwt-1");
+    expect((window as unknown as Record<string, string>).__flow_access_token).toBe("jwt-1");
   });
 });
 
@@ -185,10 +185,10 @@ describe("AuthProvider — logout", () => {
   it("clears sub_token and the persisted/global org selection, not just the JWT refresh token", async () => {
     // Simulate an already-logged-in session with org state set, the way
     // OrgProvider/login would have left it.
-    localStorage.setItem("axon_refresh_token", "refresh-1");
+    localStorage.setItem("flow_refresh_token", "refresh-1");
     localStorage.setItem("sub_token", "sub-1");
-    localStorage.setItem("axon_current_org_id", "org-1");
-    (window as unknown as Record<string, string>).__axon_org_id = "org-1";
+    localStorage.setItem("flow_current_org_id", "org-1");
+    (window as unknown as Record<string, string>).__flow_org_id = "org-1";
 
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock
@@ -202,10 +202,10 @@ describe("AuthProvider — logout", () => {
     fireEvent.click(screen.getByText("logout"));
 
     await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent(""));
-    expect(localStorage.getItem("axon_refresh_token")).toBeNull();
+    expect(localStorage.getItem("flow_refresh_token")).toBeNull();
     expect(localStorage.getItem("sub_token")).toBeNull();
-    expect(localStorage.getItem("axon_current_org_id")).toBeNull();
-    expect((window as unknown as Record<string, unknown>).__axon_org_id).toBeUndefined();
-    expect((window as unknown as Record<string, unknown>).__axon_access_token).toBeNull();
+    expect(localStorage.getItem("flow_current_org_id")).toBeNull();
+    expect((window as unknown as Record<string, unknown>).__flow_org_id).toBeUndefined();
+    expect((window as unknown as Record<string, unknown>).__flow_access_token).toBeNull();
   });
 });

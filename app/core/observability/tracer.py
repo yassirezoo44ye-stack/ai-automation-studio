@@ -134,7 +134,7 @@ class _RingBufferProcessor(SpanProcessor):
         attrs = s.attributes or {}
         # start_span() stores the caller's `service=` kwarg as a span
         # attribute (not on the process-wide Resource, which is fixed to
-        # "axon") — read it from there. Falls back to the Resource's own
+        # "flow") — read it from there. Falls back to the Resource's own
         # service.name for auto-instrumented spans (e.g. FastAPIInstrumentor's
         # HTTP spans) that don't set this attribute themselves.
         service = (
@@ -186,7 +186,7 @@ class Tracer:
 
     def __init__(self) -> None:
         self._processor = _RingBufferProcessor()
-        resource = Resource.create({"service.name": "axon"})
+        resource = Resource.create({"service.name": "flow"})
         self._provider = TracerProvider(resource=resource)
         self._provider.add_span_processor(self._processor)
         otlp = _maybe_otlp_processor()
@@ -198,7 +198,7 @@ class Tracer:
         # one tracer, not two disconnected ones.
         with contextlib.suppress(Exception):
             otel_trace.set_tracer_provider(self._provider)
-        self._otel_tracer = self._provider.get_tracer("axon.observability")
+        self._otel_tracer = self._provider.get_tracer("flow.observability")
 
     def start_span(
         self,

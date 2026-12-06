@@ -2,7 +2,7 @@
   "id": "example_tool",
   "name": "Example Tool",
   "version": "1.0.0",
-  "author": "Axon Team",
+  "author": "Flow Team",
   "description": "Example plugin: reverses a string. Demonstrates the Plugin SDK's TOOL type.",
   "category": "tool",
   "dependencies": [],

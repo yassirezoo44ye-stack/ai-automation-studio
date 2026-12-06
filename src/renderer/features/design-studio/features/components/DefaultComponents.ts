@@ -1,5 +1,5 @@
 /**
- * Default component definitions shipped with Axon Studio.
+ * Default component definitions shipped with Flow Studio.
  * These are Fabric.js JSON objects for common UI patterns.
  */
 import { createComponent } from "./ComponentLibrary";
