@@ -1,0 +1,3 @@
+shift_id,worker_id,planned_start,planned_end,actual_start,actual_end,hourly_rate
+demo-shift-1,demo-worker-1,2026-12-02T09:00:00+03:00,2026-12-02T17:00:00+03:00,2026-12-02T09:00:00+03:00,2026-12-02T15:00:00+03:00,12.35
+demo-shift-2,demo-worker-2,2026-12-02T09:00:00+03:00,2026-12-02T17:00:00+03:00,,,12.35

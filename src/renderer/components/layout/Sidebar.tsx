@@ -23,6 +23,7 @@ const NAV_GROUPS: { groupKey: string; showLabel: boolean; showSep: boolean; item
   { groupKey: "more", showLabel: false, showSep: false, items: [
     { id: "feed", navKey: "feed", icon: "feed" },
     { id: "careers", navKey: "careers", icon: "careers" },
+    { id: "workforce", navKey: "workforce", icon: "careers" },
     { id: "devices", navKey: "devices", icon: "devices" },
     { id: "discover", navKey: "discover", icon: "discover" },
     { id: "study-library", navKey: "studyLibrary", icon: "discover" },
