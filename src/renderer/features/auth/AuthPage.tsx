@@ -325,7 +325,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           padding: 56px 52px;
           background: var(--bg-base);
           background-image:
-            radial-gradient(ellipse 140% 80% at 15% 65%, rgba(217,82,15,0.14) 0%, transparent 65%),
+            radial-gradient(ellipse 140% 80% at 15% 65%, rgba(204,74,12,0.14) 0%, transparent 65%),
             radial-gradient(ellipse 70% 55% at 85% 10%, rgba(255,179,138,0.10) 0%, transparent 55%);
           border-inline-end: 1px solid var(--b1);
           overflow: hidden;
@@ -338,7 +338,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           padding: 40px 32px;
           overflow-y: auto;
           background: var(--bg-base);
-          background-image: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(217,82,15,0.06) 0%, transparent 70%);
+          background-image: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(204,74,12,0.06) 0%, transparent 70%);
         }
         .auth-card-logo {
           display: none;

@@ -522,7 +522,7 @@
 .lp-pipeline__step.active .lp-pipeline__step-name { color: var(--t1); }
 .lp-pipeline__step-detail {
   font-size: 11px;
-  color: var(--t4);
+  color: var(--t3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1189,11 +1189,11 @@
   background: rgba(255, 255, 255, 0.88);
 }
 [data-theme="light"] .lp-hero__glow1 {
-  background: radial-gradient(ellipse at center, rgba(217, 82, 15, 0.10) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(204, 74, 12, 0.10) 0%, transparent 70%);
 }
 [data-theme="light"] .lp-hero__glow2 {
   background: radial-gradient(ellipse at center, rgba(255, 179, 138, 0.08) 0%, transparent 70%);
 }
 [data-theme="light"] .lp-final-cta__glow {
-  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(217, 82, 15, 0.08) 0%, transparent 70%);
+  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(204, 74, 12, 0.08) 0%, transparent 70%);
 }

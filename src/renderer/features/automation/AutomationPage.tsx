@@ -242,7 +242,7 @@ export function AutomationPage() {
                 fontSize: 13, fontWeight: 500, transition: "all .18s",
                 background: tab === id ? "linear-gradient(135deg,var(--accent),var(--teal))" : "transparent",
                 color:      tab === id ? "#fff" : "var(--t4)",
-                boxShadow:  tab === id ? "0 2px 12px rgba(217,82,15,.35)" : "none",
+                boxShadow:  tab === id ? "0 2px 12px rgba(204,74,12,.35)" : "none",
               }}>{label}</button>
             ))}
           </div>

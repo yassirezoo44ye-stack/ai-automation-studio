@@ -622,7 +622,7 @@ export function SettingsPage() {
                           }}
                         >
                           <div style={{ width: "100%", height: 50, borderRadius: 8, background: opt.bg, marginBottom: 8, border: `1px solid ${"swatchBorder" in opt ? opt.swatchBorder : "rgba(128,128,128,0.15)"}` }} />
-                          <div style={{ fontSize: 12, fontWeight: 500, color: theme === opt.id ? "var(--accent)" : "var(--t3)" }}>{opt.label}</div>
+                          <div style={{ fontSize: 12, fontWeight: 500, color: theme === opt.id ? "var(--ta)" : "var(--t3)" }}>{opt.label}</div>
                         </button>
                       ))}
                     </div>
@@ -656,7 +656,7 @@ export function SettingsPage() {
                           flex: 1, border: `2px solid ${lang === l.id ? "var(--accent)" : "var(--b1)"}`,
                           borderRadius: 12, padding: 12, cursor: "pointer",
                           textAlign: "center" as const, background: "transparent",
-                          fontSize: 13, fontWeight: 500, color: lang === l.id ? "var(--accent)" : "var(--t3)",
+                          fontSize: 13, fontWeight: 500, color: lang === l.id ? "var(--ta)" : "var(--t3)",
                         }}
                       >
                         {l.label}

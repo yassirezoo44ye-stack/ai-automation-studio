@@ -8,7 +8,7 @@
    Flow identity: navy ink (#0B1220) + brand orange (#FF7A2F), matching
    the Flow mark. :root is the light palette; [data-theme="dark"] below is
    the navy dark variant. Accent fills are deeper oranges (#C2410C light,
-   #D9520F dark) so white button text stays readable; the bright brand
+   #CC4A0C dark) so white button text stays readable; the bright brand
    orange is used for text/highlights on navy. ────── */
 :root {
   /* Background layers */
@@ -200,7 +200,7 @@
   --bg-input:    rgba(255,255,255,0.04);
 
   /* FLOW Pink — primary accent */
-  --accent:        #D9520F;
+  --accent:        #CC4A0C;
   --accent-2:      #FF7A2F;
   --accent-light:  #FF7A2F;
   --accent-bright: #FF9457;
@@ -227,8 +227,8 @@
   --t1: #F3F5F9;
   --t2: #DDE2EA;
   --t3: #9AA6BC;
-  --t4: rgba(154,166,188,0.65);
-  --t5: rgba(154,166,188,0.35);
+  --t4: rgba(154,166,188,0.85);
+  --t5: rgba(154,166,188,0.76);
   --ta: #FF7A2F;
 
   /* Borders */
@@ -407,13 +407,13 @@ svg         { display: block; }
 /* ── Scrollbars ──────────────────────────────────────────────────── */
 ::-webkit-scrollbar              { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track        { background: transparent; }
-::-webkit-scrollbar-thumb        { background: var(--accent-dim, rgba(217,82,15,0.25)); border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover  { background: var(--accent-glow, rgba(217,82,15,0.50)); }
+::-webkit-scrollbar-thumb        { background: var(--accent-dim, rgba(204,74,12,0.25)); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover  { background: var(--accent-glow, rgba(204,74,12,0.50)); }
 ::-webkit-scrollbar-corner       { background: transparent; }
 
 /* ── Focus ring ──────────────────────────────────────────────────── */
 :focus-visible {
-  outline: 2px solid var(--accent, rgba(217,82,15,0.65));
+  outline: 2px solid var(--accent, rgba(204,74,12,0.65));
   outline-offset: 2px;
   border-radius: var(--r-sm);
   opacity: 0.85;
@@ -423,8 +423,8 @@ svg         { display: block; }
 input::placeholder, textarea::placeholder { color: var(--t5); }
 input:focus, textarea:focus, select:focus {
   /* !important: must override inline style objects (S.*) — removable after the Golden-phase styling migration */
-  box-shadow: 0 0 0 2.5px var(--accent-dim, rgba(217,82,15,0.35)) !important;
-  border-color: var(--accent-border, rgba(217,82,15,0.55)) !important;
+  box-shadow: 0 0 0 2.5px var(--accent-dim, rgba(204,74,12,0.35)) !important;
+  border-color: var(--accent-border, rgba(204,74,12,0.55)) !important;
 }
 
 /* ── Animations ──────────────────────────────────────────────────── */
@@ -562,7 +562,7 @@ input:focus, textarea:focus, select:focus {
 .pill-tab.active {
   background: linear-gradient(135deg, var(--accent), var(--teal));
   color: #fff;
-  box-shadow: 0 2px 10px rgba(217,82,15,0.35);
+  box-shadow: 0 2px 10px rgba(204,74,12,0.35);
 }
 .pill-tab:not(.active):hover { background: var(--bg-hover); color: var(--t2); }
 
@@ -577,7 +577,7 @@ input:focus, textarea:focus, select:focus {
   transition: background var(--t-fast), color var(--t-fast);
   display: flex; align-items: center; justify-content: center; gap: 5px;
 }
-.seg-btn.active { background: rgba(217,82,15,0.20); color: var(--t1); }
+.seg-btn.active { background: rgba(204,74,12,0.20); color: var(--t1); }
 .seg-btn:not(.active):hover { background: var(--bg-hover); color: var(--t2); }
 
 /* ── Cards ───────────────────────────────────────────────────────── */
@@ -652,14 +652,14 @@ input:focus, textarea:focus, select:focus {
 .md-body pre {
   position: relative;
   background: rgba(0,0,0,0.48);
-  border: 1px solid rgba(217,82,15,0.18);
+  border: 1px solid rgba(204,74,12,0.18);
   border-radius: var(--r-lg);
   padding: 18px 20px;
   overflow-x: auto; margin: 14px 0;
   font-family: var(--font-mono);
 }
 .md-body code {
-  background: rgba(217,82,15,0.14);
+  background: rgba(204,74,12,0.14);
   padding: 2px 7px; border-radius: var(--r-sm);
   font-size: 13px; color: #c4b5fd;
   font-family: var(--font-mono);
@@ -675,14 +675,14 @@ input:focus, textarea:focus, select:focus {
 .md-body a   { color: #818cf8; text-decoration: none; border-bottom: 1px solid rgba(129,140,248,.3); transition: border-color .15s; }
 .md-body a:hover { border-bottom-color: #818cf8; }
 .md-body blockquote {
-  border-inline-start: 3px solid rgba(217,82,15,.5);
+  border-inline-start: 3px solid rgba(204,74,12,.5);
   padding-block: 4px; padding-inline: 16px 0; margin: 12px 0;
   color: var(--t3); font-style: italic;
 }
 .md-body hr  { border: none; border-top: 1px solid var(--b1); margin: 16px 0; }
 .md-body table { border-collapse: collapse; width: 100%; margin: 14px 0; border-radius: var(--r-md); overflow: hidden; }
 .md-body th, .md-body td { border: 1px solid rgba(255,255,255,.06); padding: 10px 16px; font-size: 14px; }
-.md-body th  { background: rgba(217,82,15,.14); color: var(--t2); font-weight: 600; }
+.md-body th  { background: rgba(204,74,12,.14); color: var(--t2); font-weight: 600; }
 .md-body tr:nth-child(even) td { background: rgba(255,255,255,.025); }
 
 /* ── Settings tabs ───────────────────────────────────────────────── */
@@ -714,7 +714,7 @@ input:focus, textarea:focus, select:focus {
 }
 .project-card:hover {
   border-color: var(--ba);
-  box-shadow: 0 0 20px rgba(217,82,15,0.10);
+  box-shadow: 0 0 20px rgba(204,74,12,0.10);
   transform: translateY(-2px);
 }
 
@@ -748,7 +748,7 @@ input:focus, textarea:focus, select:focus {
 .cmd-modal {
   width: 580px; max-width: calc(100vw - 32px);
   background: rgba(10,12,22,0.98);
-  border: 1px solid rgba(217,82,15,0.35);
+  border: 1px solid rgba(204,74,12,0.35);
   border-radius: var(--r-xl);
   box-shadow: 0 24px 64px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.04);
   overflow: hidden;
@@ -785,7 +785,7 @@ input:focus, textarea:focus, select:focus {
   color: var(--t3); font-size: 13px;
 }
 .cmd-item:hover, .cmd-item.active {
-  background: rgba(217,82,15,0.14);
+  background: rgba(204,74,12,0.14);
   color: var(--t1);
 }
 .cmd-item-icon {
@@ -816,14 +816,14 @@ input:focus, textarea:focus, select:focus {
 }
 .quick-action:hover {
   border-color: var(--ba);
-  box-shadow: 0 0 24px rgba(217,82,15,0.12);
+  box-shadow: 0 0 24px rgba(204,74,12,0.12);
   transform: translateY(-2px);
 }
 
 /* ── Welcome header ──────────────────────────────────────────────── */
 .welcome-header {
-  background: linear-gradient(135deg, rgba(217,82,15,0.08) 0%, rgba(255,179,138,0.06) 50%, transparent 100%);
-  border: 1px solid rgba(217,82,15,0.14);
+  background: linear-gradient(135deg, rgba(204,74,12,0.08) 0%, rgba(255,179,138,0.06) 50%, transparent 100%);
+  border: 1px solid rgba(204,74,12,0.14);
   border-radius: var(--r-xl);
   padding: 24px 28px;
   position: relative; overflow: hidden;
@@ -831,7 +831,7 @@ input:focus, textarea:focus, select:focus {
 .welcome-header::before {
   content: '';
   position: absolute; top: 0; inset-inline-end: 0; width: 300px; height: 100%;
-  background: radial-gradient(ellipse at right top, rgba(217,82,15,0.12), transparent 60%);
+  background: radial-gradient(ellipse at right top, rgba(204,74,12,0.12), transparent 60%);
   pointer-events: none;
 }
 
@@ -1317,7 +1317,7 @@ kbd {
   background: var(--bg-elevated);
   border: 1px solid var(--b2);
   border-radius: var(--r-2xl);
-  box-shadow: var(--shadow-xl), 0 0 40px rgba(217,82,15,0.06);
+  box-shadow: var(--shadow-xl), 0 0 40px rgba(204,74,12,0.06);
   outline: none;
 }
 .g-dialog__header {
@@ -1460,7 +1460,7 @@ kbd {
   border-radius: 4px;
   padding: 1px 5px;
   font-family: var(--font-sans);
-  color: var(--t5);
+  color: var(--t3);
   line-height: 1.6;
 }
 [data-theme="dark"] .flow-topbar__kbd {
@@ -1693,7 +1693,7 @@ kbd {
 }
 .wf-step__bubble:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(217,82,15,0.20);
+  box-shadow: 0 6px 20px rgba(204,74,12,0.20);
 }
 
 .wf-step__label {
@@ -1744,13 +1744,13 @@ kbd {
 .agent-card:hover::before { opacity: 1; }
 .agent-card:hover {
   border-color: var(--ba);
-  box-shadow: 0 4px 16px rgba(217,82,15,0.12);
+  box-shadow: 0 4px 16px rgba(204,74,12,0.12);
   transform: translateY(-1px);
 }
 .agent-card--running {
   border-color: var(--accent-border);
   background: linear-gradient(135deg, var(--bg-surface) 0%, var(--accent-dim) 100%);
-  box-shadow: 0 0 0 2px var(--accent-dim), 0 4px 20px rgba(217,82,15,0.15);
+  box-shadow: 0 0 0 2px var(--accent-dim), 0 4px 20px rgba(204,74,12,0.15);
 }
 .agent-card__header {
   display: flex;

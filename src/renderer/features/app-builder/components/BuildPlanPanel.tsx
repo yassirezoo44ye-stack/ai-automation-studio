@@ -224,7 +224,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
                 : "linear-gradient(135deg, var(--accent) 0%, var(--teal) 100%)",
               color: isRefining ? "var(--t5)" : "white",
               fontSize: 13, cursor: isRefining ? "not-allowed" : "pointer",
-              fontWeight: 700, boxShadow: isRefining ? "none" : "0 2px 12px rgba(217,82,15,0.35)",
+              fontWeight: 700, boxShadow: isRefining ? "none" : "0 2px 12px rgba(204,74,12,0.35)",
               transition: "all 0.12s",
             }}
           >
