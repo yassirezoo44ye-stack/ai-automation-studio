@@ -72,7 +72,7 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
     const pageLabel = PAGE_LABELS[page] ?? page;
     const contextLine = `[Context: the user is currently on the "${pageLabel}" page` +
       (currentOrg ? ` of the "${currentOrg.name}" organization` : "") +
-      ` inside Axon AI Automation Studio. Answer helpfully and concisely; you may suggest which page to visit but cannot take actions yourself.]`;
+      ` inside Flow AI Automation Studio. Answer helpfully and concisely; you may suggest which page to visit but cannot take actions yourself.]`;
     const promptWithContext = `${contextLine}\n\n${trimmed}`;
 
     const ctrl = new AbortController();

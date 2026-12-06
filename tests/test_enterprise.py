@@ -489,14 +489,14 @@ class TestApiKeys(unittest.TestCase):
             )
 
     def test_dev_key_never_touches_the_database(self):
-        """AXON_DEV_API_KEY must keep working with zero DB dependency so
+        """FLOW_DEV_API_KEY must keep working with zero DB dependency so
         local dev/CI can authenticate as the seeded admin key without a
         live Postgres pool — this is checked in-memory before any query."""
         import app.core.api_keys as ak
         from unittest.mock import patch
 
-        with patch.object(ak, "_DEV_KEY_RAW", "axon_devtestkey0000"):
-            rec = run(ak.lookup_key("axon_devtestkey0000"))
+        with patch.object(ak, "_DEV_KEY_RAW", "flow_devtestkey0000"):
+            rec = run(ak.lookup_key("flow_devtestkey0000"))
         self.assertIsNotNone(rec)
         self.assertEqual(rec.owner_id, "system")
         self.assertIsNone(rec.organization_id)
@@ -516,7 +516,7 @@ class TestApiKeys(unittest.TestCase):
         self.assertEqual(table_cols.get("api_keys"), "organization_id")
 
     def test_organization_id_nullable_for_system_keys(self):
-        """organization_id must be nullable so the legacy AXON_DEV_API_KEY /
+        """organization_id must be nullable so the legacy FLOW_DEV_API_KEY /
         personal keys (organization_id=None) keep working unchanged."""
         from app.core.api_keys import API_KEYS_SCHEMA
         start = API_KEYS_SCHEMA.index("organization_id")
@@ -573,9 +573,9 @@ class TestMfaTotp(unittest.TestCase):
     def test_provisioning_uri_shape(self):
         import pyotp
         secret = pyotp.random_base32()
-        uri = pyotp.TOTP(secret).provisioning_uri(name="user@example.com", issuer_name="Axon")
+        uri = pyotp.TOTP(secret).provisioning_uri(name="user@example.com", issuer_name="Flow")
         self.assertTrue(uri.startswith("otpauth://totp/"))
-        self.assertIn("issuer=Axon", uri)
+        self.assertIn("issuer=Flow", uri)
 
     def test_backup_code_generation(self):
         from app.routers.auth_users import _generate_backup_codes

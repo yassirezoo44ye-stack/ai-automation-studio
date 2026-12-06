@@ -630,14 +630,14 @@ Generated code goes through the full CodeGenPipeline and requires approval.
 # render.yaml
 services:
   - type: web
-    name: axon
+    name: flow
     env: python
     buildCommand: pip install -r requirements.txt && npm run build
     startCommand: uvicorn app_main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: DATABASE_URL
         fromDatabase:
-          name: axon-db
+          name: flow-db
           property: connectionString
       - key: SESSION_SECRET
         generateValue: true

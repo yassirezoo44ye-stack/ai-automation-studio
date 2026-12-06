@@ -728,7 +728,7 @@ async def mfa_setup(current: Annotated[dict, Depends(get_current_user)]):
     import pyotp
 
     secret = pyotp.random_base32()
-    uri = pyotp.TOTP(secret).provisioning_uri(name=current["email"], issuer_name="Axon")
+    uri = pyotp.TOTP(secret).provisioning_uri(name=current["email"], issuer_name="Flow")
     async with get_pool().acquire() as conn:
         await conn.execute(
             """INSERT INTO mfa_secrets (user_id, secret, enabled, backup_codes)

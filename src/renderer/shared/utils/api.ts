@@ -6,12 +6,12 @@ export const API = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
 export function getToken(): string { return localStorage.getItem("sub_token") ?? ""; }
 
 function getJwt(): string {
-  return (window as unknown as Record<string, string>).__axon_access_token ?? "";
+  return (window as unknown as Record<string, string>).__flow_access_token ?? "";
 }
 
 /** Set by OrgContext when the user switches organizations — read by apiFetch/authH. */
 function getOrgId(): string {
-  return (window as unknown as Record<string, string>).__axon_org_id ?? "";
+  return (window as unknown as Record<string, string>).__flow_org_id ?? "";
 }
 
 export function authH(extra?: Record<string, string>): Record<string, string> {
@@ -29,7 +29,7 @@ export function authH(extra?: Record<string, string>): Record<string, string> {
  * access token/org id above). */
 type RefreshFn = () => Promise<{ token: string | null; networkError?: string }>;
 function getRefreshFn(): RefreshFn | undefined {
-  return (window as unknown as Record<string, RefreshFn | undefined>).__axon_refresh_fn;
+  return (window as unknown as Record<string, RefreshFn | undefined>).__flow_refresh_fn;
 }
 
 function buildHeaders(init?: RequestInit): Record<string, string> {

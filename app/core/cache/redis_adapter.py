@@ -351,7 +351,7 @@ class RedisAdapter:
     Delegates to whichever backend was resolved at init time.
     """
 
-    def __init__(self, backend: CacheBackend, namespace: str = "axon") -> None:
+    def __init__(self, backend: CacheBackend, namespace: str = "flow") -> None:
         self._b  = backend
         self._ns = namespace
 
@@ -466,7 +466,7 @@ class RedisAdapter:
 _instance: RedisAdapter | None = None
 
 
-async def get_redis(namespace: str = "axon") -> RedisAdapter:
+async def get_redis(namespace: str = "flow") -> RedisAdapter:
     global _instance
     if _instance is not None:
         return _instance

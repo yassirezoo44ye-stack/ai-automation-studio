@@ -45,7 +45,7 @@ AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 DEFAULT_SCOPES = ["openid", "email", "profile"]
-_HEADERS = {"Accept": "application/json", "User-Agent": "axon-plugin-sdk/google-workspace"}
+_HEADERS = {"Accept": "application/json", "User-Agent": "flow-plugin-sdk/google-workspace"}
 
 
 def _http_post_form(url: str, data: dict) -> dict:

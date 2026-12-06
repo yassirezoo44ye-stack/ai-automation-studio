@@ -58,15 +58,15 @@ class TestApiKeyMiddlewarePassthrough(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_authorization_apikey_scheme_passes_middleware(self):
-        """Authorization: ApiKey axon_... must NOT be blocked by middleware."""
+        """Authorization: ApiKey flow_... must NOT be blocked by middleware."""
         await self._assert_not_subscription_required(
-            {"Authorization": "ApiKey axon_testkey00000000000000000000000000000000"}
+            {"Authorization": "ApiKey flow_testkey00000000000000000000000000000000"}
         )
 
     async def test_x_api_key_header_passes_middleware(self):
-        """X-API-Key: axon_... must NOT be blocked by middleware."""
+        """X-API-Key: flow_... must NOT be blocked by middleware."""
         await self._assert_not_subscription_required(
-            {"X-API-Key": "axon_testkey00000000000000000000000000000000"}
+            {"X-API-Key": "flow_testkey00000000000000000000000000000000"}
         )
 
     async def test_no_credentials_still_blocked_by_middleware(self):

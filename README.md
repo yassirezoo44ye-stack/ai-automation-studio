@@ -21,7 +21,7 @@ A production-grade SaaS platform for AI automation, developer tools, and social 
 ## Architecture
 
 ```
-axon/
+flow/
 ├── app/                    # FastAPI backend
 │   ├── core/               # Config, auth, DB pool, logging, security, middleware
 │   ├── execution/          # Runtime engine + pluggable drivers (Node, Python, static)
@@ -95,7 +95,7 @@ npm run dev     # http://localhost:3000 (proxied to :8000 for API)
 | `STRIPE_WEBHOOK_SECRET` | ✅ (billing) | Webhook endpoint secret from Stripe Dashboard |
 | `STRIPE_PRICE_ID` | ✅ (billing) | Stripe Price ID for the legacy flat subscription plan |
 | `STRIPE_PRICE_ID_STARTER/PRO/TEAM` | ✅ (org billing) | Stripe Price IDs for the org-scoped tiered plans |
-| `APP_URL` | ✅ (prod) | Public URL of the app e.g. `https://axon.example.com` |
+| `APP_URL` | ✅ (prod) | Public URL of the app e.g. `https://flow.example.com` |
 | `WORKSPACES_DIR` | Optional | Override workspace storage path (default: `./workspaces`) |
 | `PORT` | Optional | HTTP port (default: `8000`) |
 

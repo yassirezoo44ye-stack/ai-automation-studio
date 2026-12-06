@@ -44,7 +44,7 @@ AUTHORIZE_URL = "https://slack.com/openid/connect/authorize"
 TOKEN_URL = "https://slack.com/api/openid.connect.token"
 USERINFO_URL = "https://slack.com/api/openid.connect.userInfo"
 DEFAULT_SCOPES = ["openid", "email", "profile"]
-_HEADERS = {"Accept": "application/json", "User-Agent": "axon-plugin-sdk/slack"}
+_HEADERS = {"Accept": "application/json", "User-Agent": "flow-plugin-sdk/slack"}
 
 
 class SlackAPIError(RuntimeError):

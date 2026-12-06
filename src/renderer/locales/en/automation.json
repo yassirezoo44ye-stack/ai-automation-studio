@@ -118,5 +118,11 @@
     "close": "Close details",
     "loading": "Loading run…",
     "failed": "Could not load this run. Retry or check your access."
+  },
+  "noOrg": {
+    "title": "No organization selected",
+    "descriptionNoOrgs": "Automation runs belong to an organization. Create one first.",
+    "descriptionHasOrgs": "Pick an organization on the Organizations page to see its automation runs.",
+    "action": "Go to Organizations"
   }
 }

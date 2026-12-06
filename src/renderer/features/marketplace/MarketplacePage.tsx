@@ -1,7 +1,7 @@
 import { C } from "../../shared/lib/theme";
 /**
  * MarketplacePage — browse, search, and install agents, plugins, workflows,
- * themes, and datasets from the Axon marketplace.
+ * themes, and datasets from the Flow marketplace.
  *
  * Backed by:  GET  /marketplace/listings, /marketplace/categories, /marketplace/search
  *             POST /marketplace/listings/{id}/install, .../uninstall, .../rollback

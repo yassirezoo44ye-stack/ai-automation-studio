@@ -3,16 +3,31 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#090909" />
+  <meta name="theme-color" content="#0B1220" />
   <meta name="description" content="Flow — AI-powered automation studio" />
   <!-- Opt out of browser auto-translate (Chrome, Edge, Google Translate extension) -->
   <meta name="google" content="notranslate" />
   <meta http-equiv="content-language" content="ar,en" />
   <title>Flow</title>
   <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <!-- Link previews (WhatsApp, X, LinkedIn, Slack…) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Flow" />
+  <meta property="og:title" content="Flow — AI Automation Studio" />
+  <meta property="og:description" content="Design and run AI-powered workflows for your business." />
+  <meta property="og:url" content="https://ai-automation-studio-kohl.vercel.app/" />
+  <meta property="og:image" content="https://ai-automation-studio-kohl.vercel.app/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Flow — AI Automation Studio" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Flow — AI Automation Studio" />
+  <meta name="twitter:description" content="Design and run AI-powered workflows for your business." />
+  <meta name="twitter:image" content="https://ai-automation-studio-kohl.vercel.app/og-image.png" />
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body, #root { height: 100%; width: 100%; overflow: hidden; }
@@ -24,11 +39,30 @@
     // fallback order) so there's no flash of the wrong theme's background
     // while React and design-system.css's [data-theme] rules load, for
     // ANY of the three themes, not just dark.
+    // Pre-rename storage keys ("axon…") → "flow…", before anything reads them.
+    // Same list as src/renderer/legacyStorageMigration.ts.
     (function () {
-      var BG = { dark: "#090909", light: "#faf8f2", "high-contrast": "#000000" };
+      var pairs = [
+        ["axon_refresh_token", "flow_refresh_token"],
+        ["axon_current_org_id", "flow_current_org_id"],
+        ["axon-theme", "flow-theme"],
+        ["axon-lang", "flow-lang"],
+        ["axon-prefs", "flow-prefs"]
+      ];
+      try {
+        for (var i = 0; i < pairs.length; i++) {
+          var v = localStorage.getItem(pairs[i][0]);
+          if (v === null) continue;
+          if (localStorage.getItem(pairs[i][1]) === null) localStorage.setItem(pairs[i][1], v);
+          localStorage.removeItem(pairs[i][0]);
+        }
+      } catch (e) { /* storage unavailable */ }
+    })();
+    (function () {
+      var BG = { dark: "#0B1220", light: "#F4F6F9", "high-contrast": "#000000" };
       var t;
       try {
-        t = localStorage.getItem("axon-theme");
+        t = localStorage.getItem("flow-theme");
         if (t !== "light" && t !== "dark" && t !== "high-contrast") {
           t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
         }
@@ -44,7 +78,7 @@
     (function () {
       var l;
       try {
-        l = localStorage.getItem("axon-lang");
+        l = localStorage.getItem("flow-lang");
         if (l !== "en" && l !== "ar") {
           l = (navigator.language || "").toLowerCase().indexOf("ar") === 0 ? "ar" : "en";
         }

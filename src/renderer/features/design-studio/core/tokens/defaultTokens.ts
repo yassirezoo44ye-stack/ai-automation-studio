@@ -1,5 +1,5 @@
 /**
- * Default design token set — Axon Studio baseline.
+ * Default design token set — Flow Studio baseline.
  * Loaded into the TokenRegistry on startup.
  */
 import {

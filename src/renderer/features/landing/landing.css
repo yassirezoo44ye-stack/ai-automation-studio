@@ -27,7 +27,7 @@
   transition: background 0.25s, border-color 0.25s, backdrop-filter 0.25s;
 }
 .lp-nav--scrolled {
-  background: rgba(9, 9, 9, 0.82);
+  background: rgba(11, 18, 32, 0.82);
   border-bottom: 1px solid var(--b1);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -111,7 +111,7 @@
 .lp-nav__cta:hover {
   opacity: 0.9;
   transform: translateY(-1px);
-  box-shadow: 0 6px 24px rgba(255, 23, 68, 0.45);
+  box-shadow: 0 6px 24px rgba(255, 122, 47, 0.45);
 }
 .lp-nav__hamburger {
   display: none;
@@ -314,7 +314,7 @@
   inset-inline-start: -10%;
   width: 60%;
   height: 70%;
-  background: radial-gradient(ellipse at center, rgba(255, 23, 68, 0.12) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(255, 122, 47, 0.12) 0%, transparent 70%);
   filter: blur(40px);
 }
 .lp-hero__glow2 {
@@ -323,7 +323,7 @@
   inset-inline-end: -5%;
   width: 50%;
   height: 60%;
-  background: radial-gradient(ellipse at center, rgba(0, 230, 118, 0.08) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(255, 179, 138, 0.06) 0%, transparent 70%);
   filter: blur(50px);
 }
 .lp-hero__grid {
@@ -411,7 +411,7 @@
 .lp-btn-primary:hover {
   opacity: 0.92;
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(255, 23, 68, 0.50);
+  box-shadow: 0 8px 32px rgba(255, 122, 47, 0.50);
 }
 .lp-btn-primary:active { transform: translateY(0); }
 .lp-btn-ghost {
@@ -1020,7 +1020,7 @@
 .lp-final-cta__glow {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(255, 23, 68, 0.10) 0%, transparent 70%);
+  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(255, 122, 47, 0.10) 0%, transparent 70%);
   pointer-events: none;
 }
 .lp-final-cta__headline {
@@ -1189,11 +1189,11 @@
   background: rgba(255, 255, 255, 0.88);
 }
 [data-theme="light"] .lp-hero__glow1 {
-  background: radial-gradient(ellipse at center, rgba(110, 50, 224, 0.10) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(217, 82, 15, 0.10) 0%, transparent 70%);
 }
 [data-theme="light"] .lp-hero__glow2 {
-  background: radial-gradient(ellipse at center, rgba(11, 122, 112, 0.08) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(255, 179, 138, 0.08) 0%, transparent 70%);
 }
 [data-theme="light"] .lp-final-cta__glow {
-  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(110, 50, 224, 0.08) 0%, transparent 70%);
+  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(217, 82, 15, 0.08) 0%, transparent 70%);
 }

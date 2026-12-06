@@ -1,6 +1,8 @@
 import type { Asset, AssetType } from "../types/canvas.types";
 import { uid } from "../utils/geometryUtils";
 
+// Pre-rename IndexedDB name, kept on purpose: renaming it would orphan the
+// assets users already saved in their browser.
 const DB_NAME    = "axon_design_assets";
 const DB_VERSION = 1;
 const STORE_NAME = "assets";

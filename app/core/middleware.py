@@ -16,7 +16,7 @@ from starlette.requests import Request
 
 from app.core.logging import get_logger, set_request_id
 
-_log = get_logger("axon.access")
+_log = get_logger("flow.access")
 
 
 def _active_trace_id() -> str:

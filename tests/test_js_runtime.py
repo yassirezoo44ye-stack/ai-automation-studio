@@ -583,8 +583,8 @@ class TestNpmWritableEnv:
         expected_cache = os.path.join(_tmp, "npm-cache")
         expected_logs  = os.path.join(_tmp, "npm-logs")
         with patch.dict("os.environ", {
-            "npm_config_cache": "/home/axon/.npm",
-            "NPM_CONFIG_CACHE": "/home/axon/.npm",
+            "npm_config_cache": "/home/flow/.npm",
+            "NPM_CONFIG_CACHE": "/home/flow/.npm",
         }):
             env = _npm_writable_env()
         # Must override, not keep the broken value

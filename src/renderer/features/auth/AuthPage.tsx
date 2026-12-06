@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth, MfaRequiredError } from "../../contexts/AuthContext";
 import type { MfaChallenge } from "../../contexts/AuthContext";
 import { trackEvent } from "../../lib/utm";
-import AxonLogo from "../../AxonLogo";
+import FlowLogo from "../../FlowLogo";
 import { parseJSON } from "../../utils/api";
 import { useForm } from "../../shared/forms/useForm";
 import { useAsyncSubmit } from "../../shared/forms/useAsyncSubmit";
@@ -121,7 +121,7 @@ function BenefitItem({ text }: { text: string }) {
     <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
       <div style={{
         width: 22, height: 22, borderRadius: 6,
-        background: "rgba(11,122,112,0.15)",
+        background: "rgba(255,179,138,0.15)",
         display: "flex", alignItems: "center", justifyContent: "center",
         flexShrink: 0, marginTop: 1,
       }}>
@@ -325,8 +325,8 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           padding: 56px 52px;
           background: var(--bg-base);
           background-image:
-            radial-gradient(ellipse 140% 80% at 15% 65%, rgba(110,50,224,0.14) 0%, transparent 65%),
-            radial-gradient(ellipse 70% 55% at 85% 10%, rgba(11,122,112,0.10) 0%, transparent 55%);
+            radial-gradient(ellipse 140% 80% at 15% 65%, rgba(217,82,15,0.14) 0%, transparent 65%),
+            radial-gradient(ellipse 70% 55% at 85% 10%, rgba(255,179,138,0.10) 0%, transparent 55%);
           border-inline-end: 1px solid var(--b1);
           overflow: hidden;
         }
@@ -338,7 +338,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           padding: 40px 32px;
           overflow-y: auto;
           background: var(--bg-base);
-          background-image: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(110,50,224,0.06) 0%, transparent 70%);
+          background-image: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(217,82,15,0.06) 0%, transparent 70%);
         }
         .auth-card-logo {
           display: none;
@@ -357,7 +357,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
         {/* ── Left hero panel ── */}
         <div className="auth-left" aria-hidden="true">
           <div style={{ marginBottom: 40 }}>
-            <AxonLogo size={44} />
+            <FlowLogo size={44} />
           </div>
           <h2 style={{
             fontSize: 30, fontWeight: 800, lineHeight: 1.25, letterSpacing: "-0.02em",
@@ -383,7 +383,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           <div style={S.card}>
             {/* Logo — hidden on desktop (shown in left panel), visible on mobile */}
             <div className="auth-card-logo">
-              <AxonLogo size={48} />
+              <FlowLogo size={48} />
             </div>
 
             {onBack && (

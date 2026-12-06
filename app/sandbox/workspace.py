@@ -23,7 +23,7 @@ from app.execution.platform.sandbox import ExecutionSandbox, SandboxPaths
 # just build the empty directory tree — exactly what a worker needs. Uses
 # a random suffix under the OS temp dir so it can never collide with a
 # real directory regardless of CWD.
-_EMPTY_WORKSPACE = Path(tempfile.gettempdir()) / f"__axon_sandbox_no_project_{uuid.uuid4().hex}__"
+_EMPTY_WORKSPACE = Path(tempfile.gettempdir()) / f"__flow_sandbox_no_project_{uuid.uuid4().hex}__"
 
 
 class WorkerWorkspace:

@@ -4,7 +4,7 @@ import os
 
 log = logging.getLogger(__name__)
 
-_FROM = os.getenv("SMTP_FROM", "noreply@axon.app")
+_FROM = os.getenv("SMTP_FROM", "noreply@flow.app")
 _APP_URL = os.getenv("APP_URL", "http://localhost:3000").rstrip("/")
 
 
@@ -41,9 +41,9 @@ async def send_verification_email(to: str, token: str) -> None:
     url = f"{_APP_URL}/verify-email?token={token}"
     await send_email(
         to,
-        "Verify your Axon account",
+        "Verify your Flow account",
         f"""
-        <p>Welcome to Axon! Click the link below to verify your email address:</p>
+        <p>Welcome to Flow! Click the link below to verify your email address:</p>
         <p><a href="{url}">{url}</a></p>
         <p>This link expires in 24 hours.</p>
         """,
@@ -54,7 +54,7 @@ async def send_password_reset_email(to: str, token: str) -> None:
     url = f"{_APP_URL}/reset-password?token={token}"
     await send_email(
         to,
-        "Reset your Axon password",
+        "Reset your Flow password",
         f"""
         <p>You requested a password reset. Click the link below:</p>
         <p><a href="{url}">{url}</a></p>

@@ -12,6 +12,9 @@ import { apiFetch, parseJSON, authH } from "../../utils/api";
 import { relTime } from "../../utils/time";
 import { S, C } from "../../styles/theme";
 import { GoldButton, GlassCard } from "../../shared/ui/gold";
+import { EmptyState } from "../../shared/ui/EmptyState";
+import { useOrg } from "../../contexts/OrgContext";
+import { useAppContext } from "../../contexts/app";
 import type { Task, Agent } from "../../types";
 
 type AutoTab = "tasks" | "workflows";
@@ -126,6 +129,11 @@ export function AutomationPage() {
   // ── Workflow state ──────────────────────────────────────────────────────────
   type WfRun = { run_id: string; name: string; status: string; error?: string | null };
   const [wfRuns, setWfRuns]         = useState<WfRun[]>([]);
+  // Workflow runs are organization-scoped (the API requires X-Organization-Id).
+  // Without an organization, show the same "create/pick an organization" state
+  // the other org-scoped workspaces use instead of calling the API and failing.
+  const { currentOrgId, orgs } = useOrg();
+  const { setPage } = useAppContext();
   const [wfLoading, setWfLoading]   = useState(false);
   const [runningDemo, setRunningDemo] = useState<string | null>(null);
 
@@ -140,13 +148,14 @@ export function AutomationPage() {
   }, [toast, t]);
 
   const loadWorkflows = useCallback(async () => {
+    if (!currentOrgId) { setWfRuns([]); setWfLoading(false); return; }
     setWfLoading(true);
     try {
       const r = await apiFetch("/api/automation-runs?status=running&limit=20");
       const d = await parseJSON<{ items?: WfRun[] }>(r, "/api/automation-runs"); setWfRuns(d.items ?? []);
     } catch { toast(t("toast.loadWorkflowsFailed"), "err"); }
     finally { setWfLoading(false); }
-  }, [toast, t]);
+  }, [currentOrgId, toast, t]);
 
   const runDemoWorkflow = async (kind: string) => {
     setRunningDemo(kind);
@@ -233,7 +242,7 @@ export function AutomationPage() {
                 fontSize: 13, fontWeight: 500, transition: "all .18s",
                 background: tab === id ? "linear-gradient(135deg,var(--accent),var(--teal))" : "transparent",
                 color:      tab === id ? "#fff" : "var(--t4)",
-                boxShadow:  tab === id ? "0 2px 12px rgba(110,50,224,.35)" : "none",
+                boxShadow:  tab === id ? "0 2px 12px rgba(217,82,15,.35)" : "none",
               }}>{label}</button>
             ))}
           </div>
@@ -333,7 +342,7 @@ export function AutomationPage() {
             <div className="wf-pipeline">
               {[
                 { emoji: "⚡", label: t("workflows.steps.trigger", { defaultValue: "Trigger" }), sub: t("workflows.steps.triggerSub", { defaultValue: "Event / Schedule" }), bg: "var(--accent-dim)", border: "var(--accent-border)", color: "var(--accent)" },
-                { emoji: "🤖", label: t("workflows.steps.agent", { defaultValue: "AI Agent" }), sub: t("workflows.steps.agentSub", { defaultValue: "Reasoning" }), bg: "rgba(11,122,112,0.10)", border: "rgba(11,122,112,0.25)", color: "var(--teal)" },
+                { emoji: "🤖", label: t("workflows.steps.agent", { defaultValue: "AI Agent" }), sub: t("workflows.steps.agentSub", { defaultValue: "Reasoning" }), bg: "var(--teal-dim)", border: "var(--accent-border)", color: "var(--teal)" },
                 { emoji: "🔀", label: t("workflows.steps.condition", { defaultValue: "Condition" }), sub: t("workflows.steps.conditionSub", { defaultValue: "Branch Logic" }), bg: "var(--yellow-dim)", border: "rgba(161,98,7,0.25)", color: "var(--yellow)" },
                 { emoji: "⚙️", label: t("workflows.steps.action", { defaultValue: "Action" }), sub: t("workflows.steps.actionSub", { defaultValue: "Transform / Run" }), bg: "var(--blue-dim)", border: "rgba(37,99,235,0.25)", color: "var(--blue)" },
                 { emoji: "🔗", label: t("workflows.steps.integration", { defaultValue: "Integration" }), sub: t("workflows.steps.integrationSub", { defaultValue: "External App" }), bg: "var(--green-dim)", border: "rgba(22,163,74,0.25)", color: "var(--green)" },
@@ -361,90 +370,101 @@ export function AutomationPage() {
             </div>
           </GlassCard>
 
-          {/* Active runs */}
-          <GlassCard lift={false}>
-            <div style={{ ...S.cardTitle, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span>{t("workflows.activeRuns")}</span>
-              <GoldButton variant="ghost" onClick={loadWorkflows} disabled={wfLoading}>
-                {wfLoading ? "…" : t("workflows.refresh")}
-              </GoldButton>
-            </div>
-            <div style={{ padding: "0 0 4px" }}>
-              {wfLoading ? (
-                <div style={{ padding: "16px 18px" }}><div className="skeleton" style={{ height: 40, borderRadius: 8 }} /></div>
-              ) : wfRuns.length === 0 ? (
-                <div style={{ padding: "16px 18px", color: "var(--t4)", fontSize: 13 }}>{t("workflows.empty")}</div>
-              ) : wfRuns.map(run => {
-                const running = run.status === "running";
-                const statusColor: Record<string, string> = { running: "var(--accent-2)", completed: C.green, failed: C.red, pending: C.amber };
-                const color = statusColor[run.status] ?? "var(--t4)";
-                const statusLabel = t(`workflows.status.${run.status}`, { defaultValue: run.status });
-                return (
-                  <div key={run.run_id} style={{ padding: "12px 18px", borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--t1)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {run.name}
-                      </span>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700, color, background: color + "18", border: `1px solid ${color}33`, padding: "2px 8px", borderRadius: 99 }}>
-                        {running && (
-                          <motion.span
-                            style={{ width: 6, height: 6, borderRadius: "50%", background: color, display: "inline-block" }}
-                            animate={{ opacity: [1, 0.3, 1] }}
-                            transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
-                          />
-                        )}
-                        {statusLabel}
-                      </span>
-                    </div>
-                    {run.error && <div style={{ fontSize: 11, color: C.red }}>{run.error}</div>}
-                  </div>
-                );
-              })}
-            </div>
-          </GlassCard>
-
-          {/* Workflow templates → run via real API */}
-          <div>
-            <div className="section-label" style={{ marginBottom: 12 }}>{t("workflows.templatesLabel")}</div>
-            <motion.div
-              style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 12 }}
-              initial="hidden" animate="show"
-              variants={{ show: { transition: { staggerChildren: 0.05 } } }}
-            >
-              {([
-                { kind: "sequential", name: t("workflows.templates.sequential.name"), desc: t("workflows.templates.sequential.desc"), icon: "📋" },
-                { kind: "parallel",   name: t("workflows.templates.parallel.name"),   desc: t("workflows.templates.parallel.desc"),   icon: "⚡" },
-                { kind: "approval",   name: t("workflows.templates.approval.name"),   desc: t("workflows.templates.approval.desc"),   icon: "👤" },
-                { kind: "saga",       name: t("workflows.templates.saga.name"),       desc: t("workflows.templates.saga.desc"),       icon: "🔄" },
-              ] as const).map(wf => (
-                <motion.div key={wf.kind} variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}>
-                  <GlassCard style={{ cursor: runningDemo ? "wait" : "default" }}>
-                    <div style={{ display: "flex", gap: 12, alignItems: "flex-start", marginBottom: 10 }}>
-                      <div style={{ fontSize: 24, lineHeight: 1 }}>{wf.icon}</div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: "var(--t1)" }}>{wf.name}</div>
-                        <div style={{ fontSize: 11, color: "var(--t4)", marginTop: 3, lineHeight: 1.5 }}>{wf.desc}</div>
+          {!currentOrgId ? (
+            <EmptyState
+              icon={<span style={{ fontSize: 40 }}>🏢</span>}
+              title={t("noOrg.title")}
+              description={orgs.length === 0 ? t("noOrg.descriptionNoOrgs") : t("noOrg.descriptionHasOrgs")}
+              action={<GoldButton onClick={() => setPage("organizations")}>{t("noOrg.action")}</GoldButton>}
+            />
+          ) : (
+            <>
+            {/* Active runs */}
+            <GlassCard lift={false}>
+              <div style={{ ...S.cardTitle, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <span>{t("workflows.activeRuns")}</span>
+                <GoldButton variant="ghost" onClick={loadWorkflows} disabled={wfLoading}>
+                  {wfLoading ? "…" : t("workflows.refresh")}
+                </GoldButton>
+              </div>
+              <div style={{ padding: "0 0 4px" }}>
+                {wfLoading ? (
+                  <div style={{ padding: "16px 18px" }}><div className="skeleton" style={{ height: 40, borderRadius: 8 }} /></div>
+                ) : wfRuns.length === 0 ? (
+                  <div style={{ padding: "16px 18px", color: "var(--t4)", fontSize: 13 }}>{t("workflows.empty")}</div>
+                ) : wfRuns.map(run => {
+                  const running = run.status === "running";
+                  const statusColor: Record<string, string> = { running: "var(--accent-2)", completed: C.green, failed: C.red, pending: C.amber };
+                  const color = statusColor[run.status] ?? "var(--t4)";
+                  const statusLabel = t(`workflows.status.${run.status}`, { defaultValue: run.status });
+                  return (
+                    <div key={run.run_id} style={{ padding: "12px 18px", borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--t1)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {run.name}
+                        </span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700, color, background: color + "18", border: `1px solid ${color}33`, padding: "2px 8px", borderRadius: 99 }}>
+                          {running && (
+                            <motion.span
+                              style={{ width: 6, height: 6, borderRadius: "50%", background: color, display: "inline-block" }}
+                              animate={{ opacity: [1, 0.3, 1] }}
+                              transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
+                            />
+                          )}
+                          {statusLabel}
+                        </span>
                       </div>
+                      {run.error && <div style={{ fontSize: 11, color: C.red }}>{run.error}</div>}
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ fontSize: 10, color: "var(--accent-2)", fontWeight: 500, background: "var(--accent-dim)", border: "1px solid var(--accent-border)", borderRadius: 20, padding: "2px 8px" }}>
-                        {t("workflows.trigger")}
-                      </span>
-                      <GoldButton onClick={() => runDemoWorkflow(wf.kind)} disabled={!!runningDemo}>
-                        {runningDemo === wf.kind ? t("workflows.starting") : t("workflows.run")}
-                      </GoldButton>
-                    </div>
-                  </GlassCard>
-                </motion.div>
-              ))}
-            </motion.div>
-          </div>
+                  );
+                })}
+              </div>
+            </GlassCard>
 
-          {/* Pending approvals */}
-          <GlassCard lift={false}>
-            <div style={S.cardTitle}>{t("approvals.title")}</div>
-            <ApprovalsList />
-          </GlassCard>
+            {/* Workflow templates → run via real API */}
+            <div>
+              <div className="section-label" style={{ marginBottom: 12 }}>{t("workflows.templatesLabel")}</div>
+              <motion.div
+                style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 12 }}
+                initial="hidden" animate="show"
+                variants={{ show: { transition: { staggerChildren: 0.05 } } }}
+              >
+                {([
+                  { kind: "sequential", name: t("workflows.templates.sequential.name"), desc: t("workflows.templates.sequential.desc"), icon: "📋" },
+                  { kind: "parallel",   name: t("workflows.templates.parallel.name"),   desc: t("workflows.templates.parallel.desc"),   icon: "⚡" },
+                  { kind: "approval",   name: t("workflows.templates.approval.name"),   desc: t("workflows.templates.approval.desc"),   icon: "👤" },
+                  { kind: "saga",       name: t("workflows.templates.saga.name"),       desc: t("workflows.templates.saga.desc"),       icon: "🔄" },
+                ] as const).map(wf => (
+                  <motion.div key={wf.kind} variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}>
+                    <GlassCard style={{ cursor: runningDemo ? "wait" : "default" }}>
+                      <div style={{ display: "flex", gap: 12, alignItems: "flex-start", marginBottom: 10 }}>
+                        <div style={{ fontSize: 24, lineHeight: 1 }}>{wf.icon}</div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--t1)" }}>{wf.name}</div>
+                          <div style={{ fontSize: 11, color: "var(--t4)", marginTop: 3, lineHeight: 1.5 }}>{wf.desc}</div>
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                        <span style={{ fontSize: 10, color: "var(--accent-2)", fontWeight: 500, background: "var(--accent-dim)", border: "1px solid var(--accent-border)", borderRadius: 20, padding: "2px 8px" }}>
+                          {t("workflows.trigger")}
+                        </span>
+                        <GoldButton onClick={() => runDemoWorkflow(wf.kind)} disabled={!!runningDemo}>
+                          {runningDemo === wf.kind ? t("workflows.starting") : t("workflows.run")}
+                        </GoldButton>
+                      </div>
+                    </GlassCard>
+                  </motion.div>
+                ))}
+              </motion.div>
+            </div>
+
+            {/* Pending approvals */}
+            <GlassCard lift={false}>
+              <div style={S.cardTitle}>{t("approvals.title")}</div>
+              <ApprovalsList />
+            </GlassCard>
+            </>
+          )}
         </div>
       )}
     </>

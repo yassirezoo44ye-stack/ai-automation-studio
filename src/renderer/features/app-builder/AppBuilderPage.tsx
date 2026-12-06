@@ -85,7 +85,7 @@ function BuildingOverlay({ phases, onCancel, errorMsg }: {
         background: "var(--bg-surface)",
         borderRadius: 24, padding: "30px 32px",
         maxWidth: 420, width: "100%",
-        boxShadow: "var(--shadow-xl), 0 0 0 1px rgba(110,50,224,0.12)",
+        boxShadow: "var(--shadow-xl), 0 0 0 1px rgba(217,82,15,0.12)",
         border: `1px solid ${hasError ? "rgba(239,68,68,0.3)" : "var(--accent-border)"}`,
       }}>
         {/* Header */}
@@ -131,7 +131,7 @@ function BuildingOverlay({ phases, onCancel, errorMsg }: {
                 background: "linear-gradient(90deg, var(--accent) 0%, var(--teal) 100%)",
                 borderRadius: 99,
                 transition: "width 0.6s ease",
-                boxShadow: "0 0 8px rgba(110,50,224,0.5)",
+                boxShadow: "0 0 8px rgba(217,82,15,0.5)",
               }} />
             </div>
           </div>

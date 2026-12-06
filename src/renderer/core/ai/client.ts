@@ -32,7 +32,7 @@ export async function complete(req: InferenceRequest): Promise<CompletionRespons
  * Authorization: Bearer — the one call site in the app that didn't go
  * through apiFetch()/authH(). It "worked" in practice only because
  * main.tsx's global window.fetch patch happened to add the Bearer header
- * on top whenever window.__axon_access_token was set — a single point of
+ * on top whenever window.__flow_access_token was set — a single point of
  * failure with no redundancy, unlike every other call site (which builds
  * both headers directly and doesn't depend on that patch at all). Routing
  * through apiFetch() closes that gap and also picks up X-Organization-Id,

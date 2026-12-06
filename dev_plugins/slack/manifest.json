@@ -2,7 +2,7 @@
   "id": "slack",
   "name": "Slack",
   "version": "1.0.0",
-  "author": "Axon Team",
+  "author": "Flow Team",
   "description": "OAuth2 \"Sign in with Slack\" (OpenID Connect). Registers an AUTH_PROVIDER using the platform's existing OAuth2 mechanics. Ships with no credentials; requires client_id/client_secret/redirect_uri from a Slack app.",
   "category": "auth_provider",
   "dependencies": [],

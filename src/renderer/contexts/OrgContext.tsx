@@ -1,7 +1,7 @@
 /**
  * OrgContext — current organization selection for the multi-tenant SaaS.
  *
- * Mirrors AuthContext's pattern: a module-level `window.__axon_org_id`
+ * Mirrors AuthContext's pattern: a module-level `window.__flow_org_id`
  * accessor lets the plain apiFetch()/authH() functions in shared/utils/api.ts
  * read the current org without importing React context machinery.
  */
@@ -12,10 +12,10 @@ import type { ReactNode } from "react";
 import { apiFetch, parseJSON } from "../shared/utils/api";
 import { useAuth } from "./AuthContext";
 
-const CURRENT_ORG_KEY = "axon_current_org_id";
+const CURRENT_ORG_KEY = "flow_current_org_id";
 
 function setGlobalOrgId(id: string | null) {
-  (window as unknown as Record<string, string | null>).__axon_org_id = id;
+  (window as unknown as Record<string, string | null>).__flow_org_id = id;
 }
 
 export interface Org {
