@@ -44,6 +44,17 @@ RUN python -c "import migrations; print('migrations package:', migrations.__file
  && test -f /app/migrations/versions/app_builder_schema.py \
  && test -f /app/migrations/versions/app_builder_async_schema.py
 
+# Local narration is opt-in. Only public, checksum-pinned voice URLs belong in build args.
+ARG FLOW_PIPER_MODEL_URL=""
+ARG FLOW_PIPER_CONFIG_URL=""
+ARG FLOW_PIPER_MODEL_SHA256=""
+ARG FLOW_PIPER_CONFIG_SHA256=""
+COPY scripts/provision_piper_voice.py /tmp/provision_piper_voice.py
+RUN if [ -n "$FLOW_PIPER_MODEL_URL$FLOW_PIPER_CONFIG_URL$FLOW_PIPER_MODEL_SHA256$FLOW_PIPER_CONFIG_SHA256" ]; then \
+        python /tmp/provision_piper_voice.py \
+        && python -m pip install --no-cache-dir piper-tts==1.9.0; \
+    fi
+
 # Create runtime directories and a non-root user for security.
 # Running as root in production is a security risk — if the app is compromised,
 # the attacker has root inside the container.
@@ -53,6 +64,14 @@ RUN mkdir -p workspaces dist_packages \
     && chown -R axon:axon /app
 
 USER axon
+
+# Verify model loading and synthesis as the same non-root user as the service.
+RUN if [ -n "$FLOW_PIPER_MODEL_URL" ]; then \
+        printf '%s\n' 'مرحبًا، هذا اختبار للصوت.' \
+        | python -m piper -m /opt/flow-piper/voice.onnx -f /tmp/piper-check.wav \
+        && python -c "import wave; w = wave.open('/tmp/piper-check.wav'); assert w.getnframes() > 0" \
+        && rm /tmp/piper-check.wav; \
+    fi
 
 EXPOSE 8000
 
