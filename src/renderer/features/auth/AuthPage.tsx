@@ -468,7 +468,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
                       {t("login.forgotPassword")}
                     </button>
                   </div>
-                  <SubmitButton loading={loginSubmit.isSubmitting} loadingText={t("login.submitting")}>{t("login.submit")}</SubmitButton>
+                  <SubmitButton emoji="🔑" loading={loginSubmit.isSubmitting} loadingText={t("login.submitting")}>{t("login.submit")}</SubmitButton>
                 </form>
               </>
             )}
@@ -484,7 +484,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
                   <PasswordField {...registerForm.register("password")} label={t("register.password")} required autoComplete="new-password"
                     hint={!registerForm.errors.password ? t("register.passwordHint") : undefined} />
                   <PasswordField {...registerForm.register("confirmPassword")} label={t("register.confirmPassword")} required autoComplete="new-password" />
-                  <SubmitButton loading={registerSubmit.isSubmitting} loadingText={t("register.submitting")}>{t("register.submit")}</SubmitButton>
+                  <SubmitButton emoji="✨" loading={registerSubmit.isSubmitting} loadingText={t("register.submitting")}>{t("register.submit")}</SubmitButton>
                 </form>
               </>
             )}
