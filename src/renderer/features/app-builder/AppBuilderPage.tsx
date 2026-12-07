@@ -1,3 +1,5 @@
+import { BarrelButton } from "../../shared/ui/BarrelButton";
+import "./AppBuilderEntry.css";
 import { StorePreview } from "./components/StorePreview";
 import { StoreSetup } from "./components/StoreSetup";
 import { SecondaryActions } from "../../shared/ui/SecondaryActions";
@@ -390,6 +392,7 @@ export function AppBuilderPage() {
   // Keep the entry mode for this visit, including the switch to the created project's URL.
   const [startedFresh] = useState(() => !!freshProjectEntry);
   const freshCreatedProjectId = useRef<string | null>(null);
+  const [createdDuringVisit, setCreatedDuringVisit] = useState(false);
   const planningRef = useRef<AbortController | null>(null);
   const toast = useToast();
 
@@ -596,6 +599,7 @@ export function AppBuilderPage() {
           throw new Error(t("entry.projectMissing"));
         }
         freshCreatedProjectId.current = project.id;
+        if (startedFresh) setCreatedDuringVisit(true);
         if (controller.signal.aborted) return;
         setProjectName(project.name);
         setActiveProject(project.id, "build");
@@ -983,18 +987,14 @@ export function AppBuilderPage() {
 
   // ── View routing ─────────────────────────────────────────────────
   // Entry: idle, no active build, plan not in flight — includes error states
+  const uncommittedEntry = startedFresh && !createdDuringVisit;
   const showEntry    = !buildDone && !isBuilding && planState === "idle";
   // Building: SSE stream running or plan fetching/reviewing
   const showBuilding = !buildDone && (isBuilding || planState !== "idle");
 
   /* ── ENTRY SCREEN ──────────────────────────────────────────────── */
   if (showEntry) {
-    const SUGGESTIONS = [
-      "نظام إدارة علاقات العملاء للمبيعات",
-      "منصة إدارة الموارد البشرية",
-      "لوحة تحليلات الأعمال",
-      "متجر إلكتروني",
-    ];
+    const suggestions = ["crm", "hr", "dashboard", "store"].map(key => t(`entry.examples.${key}`));
 
     const canBuild = entryPrompt.trim().length > 0;
 
@@ -1014,34 +1014,31 @@ export function AppBuilderPage() {
           padding: "0 16px", flexShrink: 0,
         }}>
           <button
-            onClick={() => setPage(startedFresh ? "new-project" : "home")}
+            onClick={() => setPage(uncommittedEntry ? "new-project" : "home")}
+            className="ab-entry-back"
             style={{ background: "none", border: "none", cursor: "pointer", color: "var(--t4)", display: "flex", alignItems: "center", gap: 4, fontSize: 13 }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="15 18 9 12 15 6"/>
             </svg>
-            {t(startedFresh ? "entry.backToNewProject" : "topbar.back")}
+            {t(uncommittedEntry ? "entry.backToNewProject" : "topbar.back")}
           </button>
         </div>
 
-        {/* Centered entry card — ab-entry-scroll: CSS overrides align-items
-            to flex-start in landscape so the card is scrollable without the
-            centered content being clipped above the viewport top. */}
+        {/* Vertically center only when there is room, so short views can scroll. */}
         <div className="ab-entry-scroll" style={{
           flex: 1, overflowY: "auto",
-          display: "flex", alignItems: "center", justifyContent: "center",
-          padding: "32px 16px",
+          display: "flex", alignItems: "safe center", justifyContent: "center",
+          padding: "24px 16px",
         }}>
           <div style={{ maxWidth: 580, width: "100%" }}>
 
             {/* Main card */}
-            <div style={{
+            <div className="ab-entry-card" style={{
               background: "var(--bg-surface)",
               borderRadius: 20,
-              padding: "44px 40px 36px",
               border: "1px solid var(--b1)",
               boxShadow: "var(--shadow-lg)",
-              direction: "rtl",
             }}>
               {/* Title block */}
               <div style={{ marginBottom: 28, textAlign: "center" }}>
@@ -1050,10 +1047,10 @@ export function AppBuilderPage() {
                   color: "var(--t1)", margin: "0 0 8px",
                   lineHeight: 1.25, letterSpacing: "-0.01em",
                 }}>
-                  ماذا تريد أن تبني؟
+                  {t("entry.title")}
                 </h1>
                 <p style={{ fontSize: 14, color: "var(--t4)", margin: 0, lineHeight: 1.6 }}>
-                  صف فكرتك وسيقوم الذكاء الاصطناعي ببنائها لك في ثوانٍ
+                  {t(uncommittedEntry ? "entry.guidance" : "entry.legacyGuidance")}
                 </p>
               </div>
 
@@ -1062,12 +1059,14 @@ export function AppBuilderPage() {
                 value={entryPrompt}
                 onChange={e => setEntryPrompt(e.target.value)}
                 onKeyDown={e => {
-                  if (e.key === "Enter" && !e.shiftKey && canBuild) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && canBuild) {
                     e.preventDefault();
                     void handleStartBuild(entryPrompt.trim());
                   }
                 }}
-                placeholder="صف فكرتك وسأبنيها لك..."
+                placeholder={t("entry.placeholder")}
+                aria-label={t("entry.ideaLabel")}
+                aria-describedby={uncommittedEntry ? "app-builder-next-step" : undefined}
                 rows={4}
                 style={{
                   width: "100%", boxSizing: "border-box",
@@ -1080,8 +1079,7 @@ export function AppBuilderPage() {
                   resize: "vertical",
                   outline: "none",
                   fontFamily: "inherit",
-                  direction: "rtl",
-                  textAlign: "right",
+                  textAlign: "start",
                   display: "block",
                   marginBottom: buildError ? 12 : 16,
                   transition: "border-color 0.15s",
@@ -1112,61 +1110,46 @@ export function AppBuilderPage() {
                   <button
                     onClick={() => { setBuildError(null); setPhases(INITIAL_PHASES); }}
                     style={{ background: "none", border: "none", cursor: "pointer", color: "var(--t4)", fontSize: 18, lineHeight: 1, padding: "0 0 0 4px", flexShrink: 0 }}
-                    aria-label="Dismiss error"
+                    aria-label={t("entry.dismissError")}
                   >
                     ×
                   </button>
                 </div>
               )}
 
-              {/* Build button */}
-              <button
+              <BarrelButton
+                className="ab-entry-primary"
+                emoji="📝"
                 disabled={!canBuild}
                 onClick={() => { if (canBuild) void handleStartBuild(entryPrompt.trim()); }}
-                style={{
-                  width: "100%",
-                  padding: "14px 24px",
-                  borderRadius: 12,
-                  border: "none",
-                  background: canBuild
-                    ? "linear-gradient(135deg, var(--accent) 0%, var(--teal) 100%)"
-                    : "var(--bg-card)",
-                  color: canBuild ? "white" : "var(--t5)",
-                  fontSize: 15, fontWeight: 700,
-                  cursor: canBuild ? "pointer" : "not-allowed",
-                  transition: "opacity 0.15s, background 0.15s",
-                  boxShadow: canBuild ? "var(--shadow-btn)" : "none",
-                  opacity: canBuild ? 1 : 0.6,
-                  marginBottom: 10,
-                  letterSpacing: "0.01em",
-                }}
               >
-                بناء باستخدام الذكاء الاصطناعي →
-              </button>
+                {t(uncommittedEntry ? "entry.preparePlan" : "entry.start")}
+              </BarrelButton>
 
-              {/* Hint */}
-              <p style={{ textAlign: "center", fontSize: 12, color: "var(--t5)", margin: 0, lineHeight: 1.5 }}>
-                سيحوّل وصفك إلى تطبيق قابل للتشغيل.
-              </p>
+              {uncommittedEntry && (
+                <p id="app-builder-next-step" className="ab-entry-hint">
+                  {t("entry.nextStep")}
+                </p>
+              )}
             </div>
 
             {/* Suggestion chips */}
-            <div style={{ marginTop: 20, direction: "rtl" }}>
+            <div style={{ marginTop: 16 }}>
               <p style={{
                 fontSize: 11, fontWeight: 600,
                 color: "var(--t5)", textAlign: "center",
                 marginBottom: 10, letterSpacing: "0.04em",
                 textTransform: "uppercase",
               }}>
-                أو ابدأ بأحد الاقتراحات
+                {t("entry.suggestions")}
               </p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
-                {SUGGESTIONS.map(s => (
+                {suggestions.map(s => (
                   <button
                     key={s}
                     onClick={() => setEntryPrompt(s)}
                     style={{
-                      padding: "8px 16px",
+                      padding: "8px 16px", minHeight: 44,
                       borderRadius: 999,
                       border: "1px solid var(--b1)",
                       background: "var(--bg-surface)",
@@ -1234,13 +1217,14 @@ export function AppBuilderPage() {
           padding: "0 16px", flexShrink: 0,
         }}>
           <button
-            onClick={() => setPage("home")}
+            onClick={() => setPage(uncommittedEntry && !isBuilding ? "new-project" : "home")}
+            className="ab-entry-back"
             style={{ background: "none", border: "none", cursor: "pointer", color: "var(--t4)", display: "flex", alignItems: "center", gap: 4, fontSize: 13 }}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="15 18 9 12 15 6"/>
             </svg>
-            {t("topbar.back")}
+            {t(uncommittedEntry && !isBuilding ? "entry.backToNewProject" : "topbar.back")}
           </button>
         </div>
 
@@ -1264,8 +1248,8 @@ export function AppBuilderPage() {
                     }} />
                   ))}
                 </div>
-                <div style={{ fontSize: 15, color: "white", fontWeight: 700 }}>Generating build plan…</div>
-                <div style={{ fontSize: 13, color: "rgba(255,255,255,0.55)", marginTop: 6 }}>AI is analyzing your requirements</div>
+                <div style={{ fontSize: 15, color: "white", fontWeight: 700 }} role="status">{t("entry.preparing")}</div>
+                <div style={{ fontSize: 13, color: "rgba(255,255,255,0.55)", marginTop: 6 }}>{t("entry.preparingDetail")}</div>
               </div>
             </div>
           )}
@@ -1276,9 +1260,13 @@ export function AppBuilderPage() {
               plan={currentPlan}
               prompt={pendingPrompt}
               isRefining={false}
+              startedFresh={uncommittedEntry}
               onApprove={() => { setPlanState("idle"); void handleBuild(pendingPrompt, currentPlan); }}
-              onModify={newPrompt => { setPlanState("idle"); setCurrentPlan(null); void handleStartBuild(newPrompt); }}
-              onCancel={() => { setPlanState("idle"); setCurrentPlan(null); setPendingPrompt(""); }}
+              onModify={newPrompt => { if (startedFresh) setEntryPrompt(newPrompt); setPlanState("idle"); setCurrentPlan(null); void handleStartBuild(newPrompt); }}
+              onCancel={draft => {
+                if (draft !== undefined) setEntryPrompt(draft);
+                setPlanState("idle"); setCurrentPlan(null); setPendingPrompt("");
+              }}
             />
           )}
 

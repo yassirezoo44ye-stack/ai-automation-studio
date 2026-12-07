@@ -9,6 +9,8 @@
  * nothing here is mock or simulated.
  */
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { BarrelButton } from "../../../shared/ui/BarrelButton";
 
 export type BuildPlan = {
   name: string;
@@ -30,8 +32,9 @@ interface Props {
   prompt: string;
   onApprove: () => void;
   onModify: (newPrompt: string) => void;
-  onCancel: () => void;
+  onCancel: (draft?: string) => void;
   isRefining: boolean;
+  startedFresh?: boolean;
 }
 
 type PlanSection = {
@@ -48,7 +51,9 @@ const COMPLEXITY_COLOR = {
   complex: "var(--accent)",
 };
 
-export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, isRefining }: Props) {
+export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, isRefining, startedFresh = false }: Props) {
+  const { t } = useTranslation("appBuilder");
+  const label = (key: string, legacy: string) => startedFresh ? t(`review.${key}`) : legacy;
   const [editing, setEditing] = useState(false);
   const [editedPrompt, setEditedPrompt] = useState(prompt);
 
@@ -70,16 +75,16 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
     }}>
       <div style={{
         background: "var(--bg-surface)", borderRadius: 20, padding: "28px 32px",
-        maxWidth: 620, width: "100%", maxHeight: "85vh", overflowY: "auto",
+        maxWidth: 620, width: "100%", maxHeight: "100%", overflowY: "auto",
         boxShadow: "0 24px 64px rgba(0,0,0,0.4)",
-        border: "1px solid var(--b1)",
+        border: "1px solid var(--b1)", boxSizing: "border-box",
       }}>
 
         {/* Header */}
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 20 }}>
           <div>
             <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", color: "var(--accent)", textTransform: "uppercase", marginBottom: 6 }}>
-              ✦ AI Build Plan
+              {label("title", "✦ AI Build Plan")}
             </div>
             <div style={{ fontSize: 20, fontWeight: 800, color: "var(--t1)", letterSpacing: "-0.3px" }}>
               {plan.name}
@@ -155,7 +160,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
         {editing && (
           <div style={{ marginBottom: 16 }}>
             <div style={{ fontSize: 11, fontWeight: 600, color: "var(--t4)", marginBottom: 6 }}>
-              Modify your prompt — the plan will be regenerated
+              {label("modifyHint", "Modify your prompt — the plan will be regenerated")}
             </div>
             <textarea
               value={editedPrompt}
@@ -173,48 +178,59 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
         )}
 
         {/* Actions */}
-        <div style={{ display: "flex", gap: 8 }}>
+        {startedFresh && <p className="ab-entry-hint" style={{ marginBlock: "0 12px" }}>{t("review.approvalHint")}</p>}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button
-            onClick={onCancel}
+            onClick={() => onCancel(startedFresh && editing ? editedPrompt : undefined)}
             disabled={isRefining}
             style={{
-              padding: "9px 16px", borderRadius: 10, border: "1px solid var(--b1)",
+              minHeight: 44, padding: "9px 16px", borderRadius: 10, border: "1px solid var(--b1)",
               background: "transparent", color: "var(--t4)", fontSize: 13,
               cursor: "pointer", fontWeight: 500,
             }}
           >
-            Cancel
+            {label("cancel", "Cancel")}
           </button>
           {!editing ? (
             <button
               onClick={() => setEditing(true)}
               disabled={isRefining}
               style={{
-                flex: 1, padding: "9px 0", borderRadius: 10, border: "1px solid var(--b2)",
+                flex: 1, minHeight: 44, padding: "9px 10px", borderRadius: 10, border: "1px solid var(--b2)",
                 background: "transparent", color: "var(--t2)", fontSize: 13,
                 cursor: "pointer", fontWeight: 500, transition: "border-color 0.12s",
               }}
               onMouseEnter={e => (e.currentTarget.style.borderColor = "var(--accent)")}
               onMouseLeave={e => (e.currentTarget.style.borderColor = "var(--b2)")}
             >
-              Modify Plan
+              {label("modify", "Modify Plan")}
             </button>
           ) : (
             <button
               onClick={() => { setEditing(false); onModify(editedPrompt); }}
               disabled={isRefining || !editedPrompt.trim()}
               style={{
-                flex: 1, padding: "9px 0", borderRadius: 10,
+                flex: 1, minHeight: 44, padding: "9px 10px", borderRadius: 10,
                 border: "1px solid var(--b2)",
                 background: "var(--bg-card)",
                 color: isRefining ? "var(--t5)" : "var(--t2)", fontSize: 13,
                 cursor: isRefining ? "not-allowed" : "pointer", fontWeight: 500,
               }}
             >
-              {isRefining ? "Regenerating…" : "Regenerate Plan"}
+              {isRefining ? label("regenerating", "Regenerating…") : label("regenerate", "Regenerate Plan")}
             </button>
           )}
-          <button
+          {startedFresh ? (
+            <BarrelButton
+              className="ab-review-primary"
+              emoji="🚀"
+              onClick={onApprove}
+              disabled={isRefining || editing}
+              style={{ padding: "9px 16px", font: "inherit", fontWeight: 700, cursor: "pointer" }}
+            >
+              {t("review.approve")}
+            </BarrelButton>
+          ) : <button
             onClick={onApprove}
             disabled={isRefining}
             style={{
@@ -229,7 +245,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
             }}
           >
             ✓ Approve Plan
-          </button>
+          </button>}
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 {
   "shell": {
+    "freshHint": "Start with a shape or text, then choose Save when you are ready to keep the canvas.",
     "saveFailed": "Could not save the design. Your edits are still here. Choose Save to try again.",
     "panelTabsAriaLabel": "Design panels",
     "designSectionLabel": "Design",

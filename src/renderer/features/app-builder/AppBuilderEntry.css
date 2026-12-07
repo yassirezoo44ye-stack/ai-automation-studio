@@ -1,0 +1,33 @@
+.ab-entry-card {
+  padding: clamp(20px, 5vw, 40px);
+}
+
+.ab-entry-back {
+  min-height: 44px;
+}
+
+[dir="rtl"] .ab-entry-back svg {
+  transform: scaleX(-1);
+}
+
+button.ab-entry-primary {
+  width: 100%;
+  padding: 10px 20px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.ab-entry-primary:disabled,
+button.ab-review-primary:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.ab-entry-hint {
+  color: var(--t3);
+  margin: 12px 0 0;
+  text-align: center;
+  line-height: 1.6;
+  font-size: 13px;
+}

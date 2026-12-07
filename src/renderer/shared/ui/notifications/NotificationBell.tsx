@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useNotifications } from "../../../contexts/notifications";
 import { NotificationPanel } from "./NotificationPanel";
 
-export function NotificationBell({ collapsed = false }: { collapsed?: boolean }) {
+export function NotificationBell({ collapsed = false, triggerClassName = "sidebar__item" }: { collapsed?: boolean; triggerClassName?: string }) {
   const { t } = useTranslation("common");
   const { unreadCount, refetch } = useNotifications();
   const [open, setOpen] = useState(false);
@@ -14,7 +14,7 @@ export function NotificationBell({ collapsed = false }: { collapsed?: boolean })
       <button
         ref={triggerRef}
         type="button"
-        className="sidebar__item"
+        className={triggerClassName}
         onClick={() => { if (!open) refetch(); setOpen(v => !v); }}
         aria-label={unreadCount > 0 ? t("notifications.unreadAria", { count: unreadCount }) : t("notifications.title")}
         aria-expanded={open}
