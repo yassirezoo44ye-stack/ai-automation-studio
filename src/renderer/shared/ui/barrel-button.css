@@ -1,0 +1,69 @@
+/* Matte cylinder: broad lit crown, darker heel, and thin rounded side rims. */
+button.barrel-action,
+button.barrel-action:hover:not(:disabled) {
+  min-height: 44px;
+  border-radius: 999px;
+  color: var(--on-accent);
+  background-color: var(--accent);
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--accent) 90%, white),
+    var(--accent) 38%,
+    var(--accent) 62%,
+    color-mix(in srgb, var(--accent) 87%, black)
+  );
+  border: 1px solid color-mix(in srgb, var(--accent) 80%, var(--on-accent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .24),
+    inset 5px 0 7px -5px rgba(255, 255, 255, .4),
+    inset -5px 0 7px -5px rgba(0, 0, 0, .26),
+    inset 0 -2px 0 rgba(0, 0, 0, .10),
+    0 3px 5px rgba(0, 0, 0, .12);
+}
+
+button.barrel-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.barrel-action__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  max-width: 100%;
+  vertical-align: middle;
+  backface-visibility: hidden;
+  transform-origin: center;
+}
+
+[data-theme="high-contrast"] button.barrel-action,
+[data-theme="high-contrast"] button.barrel-action:hover:not(:disabled) {
+  background: var(--accent);
+  border: 1px solid var(--on-accent);
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  button.barrel-action,
+  button.barrel-action:hover:not(:disabled) {
+    background: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+    box-shadow: none;
+  }
+  button.barrel-action:focus-visible { outline-color: Highlight; }
+}
+
+.barrel-action__emoji {
+  display: inline-block;
+  flex: none;
+  line-height: 1;
+  vertical-align: middle;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+.barrel-action:not(.g-btn) > .barrel-action__emoji { margin-inline-end: .45em; }
+
+@media (prefers-reduced-motion: reduce) {
+  button.barrel-action { transition: none; }
+}

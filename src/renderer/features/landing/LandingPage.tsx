@@ -10,6 +10,7 @@ import BrandMark from "../../BrandMark";
 import { BrandWordmark } from "../../BrandWordmark";
 import { useLangContext } from "../../contexts/lang";
 import { captureUtm, trackEvent } from "../../lib/utm";
+import { BarrelButton } from "../../shared/ui/BarrelButton";
 import "./landing.css";
 
 // ── Props ─────────────────────────────────────────────────────────────────────
@@ -102,14 +103,6 @@ function IntegrationIcon() {
       <circle cx="6" cy="18" r="3"/>
       <circle cx="18" cy="18" r="3"/>
       <path d="M9 6h6M6 9v6M18 9v6M9 18h6"/>
-    </svg>
-  );
-}
-
-function ArrowIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 12h14M12 5l7 7-7 7"/>
     </svg>
   );
 }
@@ -273,9 +266,9 @@ function Nav({ onSignIn, onSignUp }: Props) {
           <button className="lp-nav__signin" onClick={onSignIn}>
             {t("nav.signIn")}
           </button>
-          <button className="lp-nav__cta" onClick={onSignUp}>
+          <BarrelButton emoji="🚀" className="lp-nav__cta" onClick={onSignUp}>
             {t("nav.startFree")}
-          </button>
+          </BarrelButton>
         </div>
 
         {/* Hamburger */}
@@ -333,9 +326,9 @@ function Nav({ onSignIn, onSignUp }: Props) {
           <button className="lp-nav__mobile-signin" onClick={() => { onSignIn(); setMenuOpen(false); }}>
             {t("nav.signIn")}
           </button>
-          <button className="lp-nav__mobile-cta" onClick={() => { onSignUp(); setMenuOpen(false); }}>
+          <BarrelButton emoji="🚀" className="lp-nav__mobile-cta" onClick={() => { onSignUp(); setMenuOpen(false); }}>
             {t("nav.startFree")}
-          </button>
+          </BarrelButton>
           <button
             style={{ background: "none", border: "none", color: "var(--t4)", fontSize: 13, cursor: "pointer", textAlign: "center", padding: 8, fontFamily: "var(--font-sans)" }}
             onClick={() => { toggleLang(); setMenuOpen(false); }}
@@ -408,14 +401,14 @@ function HeroSection({ onSignUp }: Pick<Props, "onSignUp">) {
           </motion.p>
 
           <motion.div className="lp-hero__actions" variants={item}>
-            <button
+            <BarrelButton
+              emoji="🚀"
               className="lp-btn-primary"
               onClick={onSignUp}
               aria-label={t("hero.ctaPrimary")}
             >
               {t("hero.ctaPrimary")}
-              <ArrowIcon />
-            </button>
+            </BarrelButton>
             <button
               className="lp-btn-ghost"
               onClick={() => document.getElementById("lp-how")?.scrollIntoView({ behavior: "smooth" })}
@@ -810,14 +803,14 @@ function FinalCtaSection({ onSignIn, onSignUp }: Props) {
           </h2>
           <p className="lp-final-cta__sub">{t("finalCta.sub")}</p>
           <div className="lp-final-cta__actions">
-            <button
+            <BarrelButton
+              emoji="🚀"
               className="lp-btn-primary"
               onClick={onSignUp}
               aria-label={t("finalCta.ctaPrimary")}
             >
               {t("finalCta.ctaPrimary")}
-              <ArrowIcon />
-            </button>
+            </BarrelButton>
             <button
               className="lp-btn-ghost"
               onClick={onSignIn}
