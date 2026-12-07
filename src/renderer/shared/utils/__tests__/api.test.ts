@@ -55,10 +55,10 @@ describe("apiFetch — 401 token_expired refresh-and-retry", () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, { detail: "Token expired" }))
       .mockResolvedValueOnce(jsonResponse(200, []));
-    (window as unknown as Record<string, unknown>).__axon_access_token = "stale-jwt";
-    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__axon_refresh_fn =
+    (window as unknown as Record<string, unknown>).__flow_access_token = "stale-jwt";
+    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__flow_refresh_fn =
       vi.fn(async () => {
-        (window as unknown as Record<string, string>).__axon_access_token = "fresh-jwt";
+        (window as unknown as Record<string, string>).__flow_access_token = "fresh-jwt";
         return { token: "fresh-jwt" };
       });
 
@@ -74,10 +74,10 @@ describe("apiFetch — 401 token_expired refresh-and-retry", () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, { detail: "Token expired" }))
       .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
-    (window as unknown as Record<string, unknown>).__axon_access_token = "stale-jwt";
-    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__axon_refresh_fn =
+    (window as unknown as Record<string, unknown>).__flow_access_token = "stale-jwt";
+    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__flow_refresh_fn =
       vi.fn(async () => {
-        (window as unknown as Record<string, string>).__axon_access_token = "fresh-jwt";
+        (window as unknown as Record<string, string>).__flow_access_token = "fresh-jwt";
         return { token: "fresh-jwt" };
       });
 
@@ -91,7 +91,7 @@ describe("apiFetch — 401 token_expired refresh-and-retry", () => {
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce(jsonResponse(401, { detail: "Invalid token" }));
     const refreshFn = vi.fn();
-    (window as unknown as Record<string, unknown>).__axon_refresh_fn = refreshFn;
+    (window as unknown as Record<string, unknown>).__flow_refresh_fn = refreshFn;
 
     const res = await apiFetch("/api/devices/");
 
