@@ -93,8 +93,12 @@ function TaskCard({ task, onStatusChange, onDelete }: {
   );
 }
 
+const RECENT_RUNS_LIMIT = 10;
+const RUN_POLL_MS = 1500;
+const ACTIVE_RUN_STATUSES = new Set(["pending", "running"]);
+
 export function AutomationPage() {
-  const { t } = useTranslation("automation");
+  const { t, i18n } = useTranslation("automation");
   const toast = useToast();
   const [selectedRunId, setSelectedRunId] = useState(() => new URLSearchParams(window.location.search).get("run"));
   const [tab, setTab] = useState<AutoTab>(() => new URLSearchParams(window.location.search).get("run") ? "workflows" : "tasks");
@@ -124,7 +128,7 @@ export function AutomationPage() {
   const [saving, setSaving]   = useState(false);
 
   // ── Workflow state ──────────────────────────────────────────────────────────
-  type WfRun = { run_id: string; name: string; status: string; error?: string | null };
+  type WfRun = { run_id: string; name: string; status: string; error?: string | null; created_at?: string | null };
   const [wfRuns, setWfRuns]         = useState<WfRun[]>([]);
   const [wfLoading, setWfLoading]   = useState(false);
   const [runningDemo, setRunningDemo] = useState<string | null>(null);
@@ -139,33 +143,49 @@ export function AutomationPage() {
     finally { setLoading(false); }
   }, [toast, t]);
 
-  const loadWorkflows = useCallback(async () => {
-    setWfLoading(true);
+  const [approvalsKey, setApprovalsKey] = useState(0);
+
+  // Recent runs of every status: demo runs finish in a few seconds, so a
+  // "running only" list would almost always look empty.
+  const loadWorkflows = useCallback(async (silent = false) => {
+    if (!silent) setWfLoading(true);
     try {
-      const r = await apiFetch("/api/automation-runs?status=running&limit=20");
+      const r = await apiFetch(`/api/automation-runs?limit=${RECENT_RUNS_LIMIT}`);
       const d = await parseJSON<{ items?: WfRun[] }>(r, "/api/automation-runs"); setWfRuns(d.items ?? []);
-    } catch { toast(t("toast.loadWorkflowsFailed"), "err"); }
-    finally { setWfLoading(false); }
+    } catch { if (!silent) toast(t("toast.loadWorkflowsFailed"), "err"); }
+    finally { if (!silent) setWfLoading(false); }
   }, [toast, t]);
+
+  // While a run is still pending/running, refresh quietly so its status
+  // moves on screen, and refresh approvals so a waiting gate shows up.
+  const hasActiveRun = wfRuns.some(run => ACTIVE_RUN_STATUSES.has(run.status));
+  useEffect(() => {
+    if (!hasActiveRun) return;
+    const id = setTimeout(() => {
+      void loadWorkflows(true);
+      setApprovalsKey(k => k + 1);
+    }, RUN_POLL_MS);
+    return () => clearTimeout(id);
+  }, [hasActiveRun, wfRuns, loadWorkflows]);
 
   const runDemoWorkflow = async (kind: string) => {
     setRunningDemo(kind);
     try {
       const r = await apiFetch("/api/automation-runs", {
         method: "POST",
-        body: JSON.stringify({ name: kind, triggered_by: "manual" }),
+        body: JSON.stringify({ name: kind, template: kind, triggered_by: "manual" }),
       });
       if (!r.ok) throw new Error();
       const d = await r.json();
-      toast(t("toast.workflowStarted", { runId: d.run_id }), "ok");
-      setTimeout(loadWorkflows, 800);
+      toast(t("toast.workflowStarted", { runId: String(d.run_id).slice(0, 8) }), "ok");
+      void loadWorkflows(true);
     } catch { toast(t("toast.workflowStartFailed"), "err"); }
     finally { setRunningDemo(null); }
   };
 
   useEffect(() => {
     void Promise.resolve().then(loadTasks);
-    void Promise.resolve().then(loadWorkflows);
+    void Promise.resolve().then(() => loadWorkflows());
     apiFetch("/api/agents")
       .then(r => parseJSON<Agent[]>(r, "/api/agents"))
       .then(setAgents)
@@ -364,8 +384,8 @@ export function AutomationPage() {
           {/* Active runs */}
           <GlassCard lift={false}>
             <div style={{ ...S.cardTitle, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span>{t("workflows.activeRuns")}</span>
-              <GoldButton variant="ghost" onClick={loadWorkflows} disabled={wfLoading}>
+              <span>{t("workflows.recentRuns")}</span>
+              <GoldButton variant="ghost" onClick={() => loadWorkflows()} disabled={wfLoading}>
                 {wfLoading ? "…" : t("workflows.refresh")}
               </GoldButton>
             </div>
@@ -375,16 +395,21 @@ export function AutomationPage() {
               ) : wfRuns.length === 0 ? (
                 <div style={{ padding: "16px 18px", color: "var(--t4)", fontSize: 13 }}>{t("workflows.empty")}</div>
               ) : wfRuns.map(run => {
-                const running = run.status === "running";
-                const statusColor: Record<string, string> = { running: "var(--accent-2)", completed: C.green, failed: C.red, pending: C.amber };
+                const running = ACTIVE_RUN_STATUSES.has(run.status);
+                const statusColor: Record<string, string> = { running: "var(--accent-2)", completed: C.green, failed: C.red, pending: C.amber, cancelled: "var(--t4)" };
                 const color = statusColor[run.status] ?? "var(--t4)";
                 const statusLabel = t(`workflows.status.${run.status}`, { defaultValue: run.status });
                 return (
                   <div key={run.run_id} style={{ padding: "12px 18px", borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 6 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <span style={{ fontSize: 12, fontWeight: 600, color: "var(--t1)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {run.name}
+                        {t(`workflows.templates.${run.name}.name`, { defaultValue: run.name })}
                       </span>
+                      {run.created_at && (
+                        <span style={{ fontSize: 11, color: "var(--t4)" }}>
+                          {new Date(run.created_at).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                        </span>
+                      )}
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700, color, background: color + "18", border: `1px solid ${color}33`, padding: "2px 8px", borderRadius: 99 }}>
                         {running && (
                           <motion.span
@@ -443,7 +468,7 @@ export function AutomationPage() {
           {/* Pending approvals */}
           <GlassCard lift={false}>
             <div style={S.cardTitle}>{t("approvals.title")}</div>
-            <ApprovalsList />
+            <ApprovalsList refreshKey={approvalsKey} onDecided={() => void loadWorkflows(true)} />
           </GlassCard>
         </div>
       )}
@@ -451,7 +476,7 @@ export function AutomationPage() {
   );
 }
 
-function ApprovalsList() {
+function ApprovalsList({ refreshKey = 0, onDecided }: { refreshKey?: number; onDecided?: () => void }) {
   type Approval = { run_id: string; step_id: string; step_name: string };
   const { t } = useTranslation("automation");
   const toast = useToast();
@@ -465,7 +490,7 @@ function ApprovalsList() {
     } catch {}
   }, []);
 
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load, refreshKey]);
 
   const decide = async (run_id: string, step_id: string, action: "approve" | "reject") => {
     setBusy(`${run_id}:${step_id}`);
@@ -477,6 +502,7 @@ function ApprovalsList() {
       if (!r.ok) throw new Error();
       toast(action === "approve" ? t("approvals.toast.approved") : t("approvals.toast.rejected"), "ok");
       setApprovals(p => p.filter(a => !(a.run_id === run_id && a.step_id === step_id)));
+      onDecided?.();
     } catch { toast(action === "approve" ? t("approvals.toast.approveFailed") : t("approvals.toast.rejectFailed"), "err"); }
     finally { setBusy(null); }
   };

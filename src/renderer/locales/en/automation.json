@@ -43,15 +43,15 @@
     "description": "Create a task or extract them from an AI conversation."
   },
   "workflows": {
-    "activeRuns": "Active Workflow Runs",
     "refresh": "↻ Refresh",
-    "empty": "No active runs — start a workflow below.",
+    "empty": "No runs yet — start a workflow below.",
     "stepsProgress": "{{done}}/{{total}} steps",
     "status": {
       "running": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "pending": "Pending"
+      "pending": "Pending",
+      "cancelled": "Cancelled"
     },
     "templatesLabel": "WORKFLOW TEMPLATES",
     "run": "▶ Run",
@@ -88,7 +88,8 @@
       "actionSub": "Transform / Run",
       "integration": "Integration",
       "integrationSub": "External App"
-    }
+    },
+    "recentRuns": "Recent workflow runs"
   },
   "approvals": {
     "title": "Pending Approvals",

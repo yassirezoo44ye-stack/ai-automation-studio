@@ -99,6 +99,19 @@ async def _handle_automation_run(job: Any) -> None:
             # 'completed'.
             final_status = run.status.value
             error = run.error[:1000] if run.error else None
+        elif payload.get("template"):
+            from app.core.workflow.builtin_templates import get_builtin_template
+            defn = get_builtin_template(str(payload["template"]))
+            if defn is None:
+                raise ValueError(f"Unknown workflow template: {payload['template']!r}")
+            run = await _execute_spec(
+                org_id, run_id, defn, payload.get("context", {}),
+                definition_id=None,
+                triggered_by=payload.get("triggered_by"),
+                triggered_by_user=payload.get("triggered_by_user"),
+            )
+            final_status = run.status.value
+            error = run.error[:1000] if run.error else None
         else:
             # Bare run without a saved definition — no steps to execute.
             log.info("automation: bare run (no definition) run_id=%s", run_id)
@@ -185,7 +198,6 @@ async def _execute_definition(
     Returns the finished WorkflowRun so the caller can persist its real status.
     """
     from app.core.db import get_pool
-    from app.core.workflow.engine import WorkflowRun, WorkflowStep, get_workflow_engine
     from app.core.workflow.persistence import decode_jsonb
 
     pool = get_pool()
@@ -198,6 +210,30 @@ async def _execute_definition(
         raise ValueError(f"Definition {definition_id} not found for org {org_id[:8]}")
 
     defn: dict = decode_jsonb(row["definition"], dict, {})
+    return await _execute_spec(
+        org_id, run_id, defn, context,
+        definition_id=definition_id,
+        triggered_by=triggered_by,
+        triggered_by_user=triggered_by_user,
+    )
+
+
+async def _execute_spec(
+    org_id: str,
+    run_id: str,
+    defn: dict,
+    context: dict,
+    *,
+    definition_id: str | None,
+    triggered_by: str | None = None,
+    triggered_by_user: str | None = None,
+):
+    """Build a WorkflowRun from a definition dict and execute it.
+
+    Shared by saved definitions and the built-in demo templates.
+    """
+    from app.core.workflow.engine import WorkflowRun, WorkflowStep, get_workflow_engine
+
     steps_spec: list = defn.get("steps", [])
 
     engine = get_workflow_engine()
@@ -216,6 +252,7 @@ async def _execute_definition(
             args             = spec.get("args", {}),
             depends_on       = spec.get("depends_on", []),
             requires_approval= bool(spec.get("requires_approval", False)),
+            compensation_fn  = _make_compensation_fn(spec) if spec.get("compensate") else None,
         )
         steps_dict[step_id] = step
 
@@ -256,6 +293,8 @@ def _make_step_fn(kind: str, spec: dict):
         return _make_approval_step_fn(spec)
     if kind == "email":
         return _make_email_step_fn(spec)
+    if kind == "delay":
+        return _make_delay_step_fn(spec)
     if kind != "noop":
         async def _unsupported(**kwargs):
             raise ValueError(f"Unsupported automation step kind: {kind}. No action was executed.")
@@ -265,6 +304,32 @@ def _make_step_fn(kind: str, spec: dict):
         log.debug("automation step noop kind=%s id=%s", kind, spec.get("id"))
         return {"kind": kind, "status": "noop"}
     return _noop
+
+
+MAX_DELAY_SECONDS = 5.0
+
+
+def _make_delay_step_fn(spec: dict):
+    """A step that only waits — used by the demo templates so a run is
+    visibly 'running' for a moment.  Capped at MAX_DELAY_SECONDS."""
+    try:
+        seconds = float(spec.get("args", {}).get("seconds", 1))
+    except (TypeError, ValueError):
+        seconds = 1.0
+    seconds = max(0.0, min(seconds, MAX_DELAY_SECONDS))
+
+    async def _delay(**kwargs):
+        await asyncio.sleep(seconds)
+        return {"kind": "delay", "status": "done", "seconds": seconds}
+    return _delay
+
+
+def _make_compensation_fn(spec: dict):
+    """Saga compensation for side-effect-free steps: records the rollback."""
+    async def _compensate(**kwargs):
+        log.info("automation step compensated id=%s", spec.get("id"))
+        return {"kind": "compensation", "step": spec.get("id")}
+    return _compensate
 
 
 _LEAD_CLASSIFICATION_INSTRUCTIONS = (
