@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { useToast } from "../../contexts/toast";
 import { apiFetch, parseJSON, authH } from "../../utils/api";
+import { runTemplate, type RunnableTemplateKind } from "./workflowTemplates";
 import { relTime } from "../../utils/time";
 import { S, C } from "../../styles/theme";
 import { GoldButton, GlassCard } from "../../shared/ui/gold";
@@ -147,27 +148,31 @@ export function AutomationPage() {
     finally { setLoading(false); }
   }, [toast, t]);
 
+  // Bumped on every runs reload so "Pending approvals" refreshes with it —
+  // an approval template's gate appears without reopening the page.
+  const [approvalsKey, setApprovalsKey] = useState(0);
   const loadWorkflows = useCallback(async () => {
+    setApprovalsKey(k => k + 1);
     if (!currentOrgId) { setWfRuns([]); setWfLoading(false); return; }
     setWfLoading(true);
     try {
-      const r = await apiFetch("/api/automation-runs?status=running&limit=20");
+      // Recent runs of any status, so a run that finishes quickly (or fails) stays visible.
+      const r = await apiFetch("/api/automation-runs?limit=10");
       const d = await parseJSON<{ items?: WfRun[] }>(r, "/api/automation-runs"); setWfRuns(d.items ?? []);
     } catch { toast(t("toast.loadWorkflowsFailed"), "err"); }
     finally { setWfLoading(false); }
   }, [currentOrgId, toast, t]);
 
-  const runDemoWorkflow = async (kind: string) => {
+  const runDemoWorkflow = async (kind: RunnableTemplateKind) => {
     setRunningDemo(kind);
     try {
-      const r = await apiFetch("/api/automation-runs", {
-        method: "POST",
-        body: JSON.stringify({ name: kind, triggered_by: "manual" }),
-      });
-      if (!r.ok) throw new Error();
-      const d = await r.json();
-      toast(t("toast.workflowStarted", { runId: d.run_id }), "ok");
+      // Saves the template as a real definition in this organization (once)
+      // and runs it — never a definition-less run that "completes" with no steps.
+      const runId = await runTemplate(kind);
+      toast(t("toast.workflowStarted"), "ok");
+      setSelectedRunId(runId);  // show the run's steps right away
       setTimeout(loadWorkflows, 800);
+      setTimeout(loadWorkflows, 3000);
     } catch { toast(t("toast.workflowStartFailed"), "err"); }
     finally { setRunningDemo(null); }
   };
@@ -429,7 +434,8 @@ export function AutomationPage() {
 
             {/* Workflow templates → run via real API */}
             <div>
-              <div className="section-label" style={{ marginBottom: 12 }}>{t("workflows.templatesLabel")}</div>
+              <div className="section-label" style={{ marginBottom: 4 }}>{t("workflows.templatesLabel")}</div>
+              <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--t3)" }}>{t("workflows.templatesNote")}</p>
               <motion.div
                 style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 12 }}
                 initial="hidden" animate="show"
@@ -439,7 +445,7 @@ export function AutomationPage() {
                   { kind: "sequential", name: t("workflows.templates.sequential.name"), desc: t("workflows.templates.sequential.desc"), icon: "📋" },
                   { kind: "parallel",   name: t("workflows.templates.parallel.name"),   desc: t("workflows.templates.parallel.desc"),   icon: "⚡" },
                   { kind: "approval",   name: t("workflows.templates.approval.name"),   desc: t("workflows.templates.approval.desc"),   icon: "👤" },
-                  { kind: "saga",       name: t("workflows.templates.saga.name"),       desc: t("workflows.templates.saga.desc"),       icon: "🔄" },
+
                 ] as const).map(wf => (
                   <motion.div key={wf.kind} variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}>
                     <GlassCard style={{ cursor: runningDemo ? "wait" : "default" }}>
@@ -467,7 +473,7 @@ export function AutomationPage() {
             {/* Pending approvals */}
             <GlassCard lift={false}>
               <div style={S.cardTitle}>{t("approvals.title")}</div>
-              <ApprovalsList />
+              <ApprovalsList reloadKey={approvalsKey} />
             </GlassCard>
             </>
           )}
@@ -477,7 +483,7 @@ export function AutomationPage() {
   );
 }
 
-function ApprovalsList() {
+function ApprovalsList({ reloadKey = 0 }: { reloadKey?: number }) {
   type Approval = { run_id: string; step_id: string; step_name: string };
   const { t } = useTranslation("automation");
   const toast = useToast();
@@ -491,7 +497,7 @@ function ApprovalsList() {
     } catch {}
   }, []);
 
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load, reloadKey]);
 
   const decide = async (run_id: string, step_id: string, action: "approve" | "reject") => {
     setBusy(`${run_id}:${step_id}`);

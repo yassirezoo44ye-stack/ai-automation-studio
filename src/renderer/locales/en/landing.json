@@ -14,6 +14,11 @@
     "ctaPrimary": "Start Free",
     "ctaSecondary": "See How It Works",
     "pipeline": {
+      "detail1": "Natural language input",
+      "detail2": "Specialized AI worker",
+      "detail3": "Sequential + parallel",
+      "detail4": "Scheduled & triggered",
+      "detail5": "Delivered & monitored",
       "step1": "Task",
       "step2": "Agent",
       "step3": "Workflow",
@@ -30,6 +35,7 @@
     "steps": ["Collect Data", "Analyze", "Generate Report", "Send to Client", "Flag Issues"]
   },
   "features": {
+  "eyebrow": "Capabilities",
   "headline": "From a clear idea to work you can run.",
   "sub": "Practical capabilities, with a clear boundary between local functionality and external services.",
   "agents": {

@@ -1541,7 +1541,7 @@ export function AppBuilderPage() {
             onClose={() => setShowPublishModal(false)}
             onSuccess={() => {
               setShowPublishModal(false);
-              toast(t("publish.success", { ns: "discover", defaultValue: "Added to Discover" }));
+              toast(t("publish.modal.success", { ns: "discover", defaultValue: "Added to Discover" }));
             }}
           />
         );
