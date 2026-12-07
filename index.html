@@ -18,6 +18,27 @@
     html, body, #root { height: 100%; width: 100%; overflow: hidden; }
   </style>
   <script>
+    // Pre-rename storage keys ("axon…") → "flow…", before anything reads them.
+    // Same list as src/renderer/legacyStorageMigration.ts.
+    (function () {
+      var pairs = [
+        ["axon_refresh_token", "flow_refresh_token"],
+        ["axon_current_org_id", "flow_current_org_id"],
+        ["axon-theme", "flow-theme"],
+        ["axon-lang", "flow-lang"],
+        ["axon-prefs", "flow-prefs"]
+      ];
+      try {
+        for (var i = 0; i < pairs.length; i++) {
+          var v = localStorage.getItem(pairs[i][0]);
+          if (v === null) continue;
+          if (localStorage.getItem(pairs[i][1]) === null) localStorage.setItem(pairs[i][1], v);
+          localStorage.removeItem(pairs[i][0]);
+        }
+      } catch (e) { /* storage unavailable */ }
+    })();
+  </script>
+  <script>
     // Sets data-theme (and a matching fallback background) synchronously,
     // before first paint — mirrors AppContext.tsx's getStoredTheme()/
     // applyTheme() exactly (same localStorage key, same OS-preference
@@ -28,7 +49,7 @@
       var BG = { dark: "#10192D", light: "#F2F7F8", "high-contrast": "#000000" };
       var t;
       try {
-        t = localStorage.getItem("axon-theme");
+        t = localStorage.getItem("flow-theme");
         if (t !== "light" && t !== "dark" && t !== "high-contrast") {
           t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
         }
@@ -45,7 +66,7 @@
     (function () {
       var l;
       try {
-        l = localStorage.getItem("axon-lang");
+        l = localStorage.getItem("flow-lang");
         if (l !== "en" && l !== "ar") {
           l = (navigator.language || "").toLowerCase().indexOf("ar") === 0 ? "ar" : "en";
         }

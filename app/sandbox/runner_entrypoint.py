@@ -9,7 +9,7 @@ by SandboxManager before the worker starts — see app/sandbox/manager.py):
   plugin_base.py   — a byte-identical copy of app/plugins/base.py
   plugin_code.py   — the plugin's own source (the marketplace bundle's "code")
 and one environment variable:
-  AXON_ENTRY_POINT — "module:ClassName", e.g. "plugin_code:ExampleToolPlugin"
+  FLOW_ENTRY_POINT — "module:ClassName", e.g. "plugin_code:ExampleToolPlugin"
                       (matches the manifest's entry_point, module part
                       always rewritten to "plugin_code" by the manager)
 
@@ -75,9 +75,9 @@ _registrations: list[dict] = []
 # ── PluginBase / PluginContext (real module, RPC-shimmed I/O) ──────────────
 
 def _load_plugin_base_module():
-    spec = importlib.util.spec_from_file_location("_axon_plugin_base", _WORKDIR / "plugin_base.py")
+    spec = importlib.util.spec_from_file_location("_flow_plugin_base", _WORKDIR / "plugin_base.py")
     module = importlib.util.module_from_spec(spec)
-    sys.modules["_axon_plugin_base"] = module
+    sys.modules["_flow_plugin_base"] = module
     spec.loader.exec_module(module)
 
     ctx_cls = module.PluginContext
@@ -264,7 +264,7 @@ def _load_plugin_code(base_module):
     sys.modules["app.plugins.base"] = base_module
     spec.loader.exec_module(module)
 
-    entry_point = os.environ["AXON_ENTRY_POINT"]
+    entry_point = os.environ["FLOW_ENTRY_POINT"]
     _, class_name = entry_point.split(":", 1)
     cls = getattr(module, class_name, None)
     if cls is None:
@@ -327,10 +327,10 @@ async def main() -> None:
     except Exception as exc:  # noqa: BLE001 — must report, never crash before responding
         load_error = f"{type(exc).__name__}: {exc}"
 
-    installation_id = os.environ.get("AXON_INSTALLATION_ID", "")
-    plugin_id = os.environ.get("AXON_PLUGIN_ID", "")
-    org_id = os.environ.get("AXON_ORG_ID") or None
-    config = json.loads(os.environ.get("AXON_PLUGIN_CONFIG", "{}"))
+    installation_id = os.environ.get("FLOW_INSTALLATION_ID", "")
+    plugin_id = os.environ.get("FLOW_PLUGIN_ID", "")
+    org_id = os.environ.get("FLOW_ORG_ID") or None
+    config = json.loads(os.environ.get("FLOW_PLUGIN_CONFIG", "{}"))
 
     import logging
     ctx = None

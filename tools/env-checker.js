@@ -48,7 +48,7 @@ function pmVersion(pm) {
 
 function canWrite(dir) {
   try {
-    const probe = path.join(dir, ".axon_write_probe_" + Date.now());
+    const probe = path.join(dir, ".flow_write_probe_" + Date.now());
     fs.mkdirSync(path.dirname(probe), { recursive: true });
     fs.writeFileSync(probe, "1");
     fs.unlinkSync(probe);

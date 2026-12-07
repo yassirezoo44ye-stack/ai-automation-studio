@@ -46,7 +46,7 @@ export function exportProjectJSON(project: DesignProject): void {
   const json = JSON.stringify(project, null, 2);
   downloadBlob(
     new Blob([json], { type: "application/json" }),
-    `${project.name.replace(/\s+/g, "_")}.axon.json`,
+    `${project.name.replace(/\s+/g, "_")}.flow.json`,
   );
 }
 

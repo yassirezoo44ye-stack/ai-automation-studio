@@ -44,7 +44,7 @@ AUTHORIZE_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
 TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
 USERINFO_URL = "https://graph.microsoft.com/v1.0/me"
 DEFAULT_SCOPES = ["openid", "email", "profile", "offline_access", "User.Read"]
-_HEADERS = {"Accept": "application/json", "User-Agent": "axon-plugin-sdk/microsoft-365"}
+_HEADERS = {"Accept": "application/json", "User-Agent": "flow-plugin-sdk/microsoft-365"}
 
 
 def _http_post_form(url: str, data: dict) -> dict:

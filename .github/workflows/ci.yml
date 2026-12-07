@@ -25,8 +25,8 @@ jobs:
     # kept in sync with this DATABASE_URL by hand (job-level env is not
     # visible to `services:` configuration).
     env:
-      DATABASE_URL: postgresql://test:test@localhost:5432/test_axon
-      STUDY_TEST_DATABASE_URL: postgresql://test:test@localhost:5432/test_axon
+      DATABASE_URL: postgresql://test:test@localhost:5432/test_flow
+      STUDY_TEST_DATABASE_URL: postgresql://test:test@localhost:5432/test_flow
       SESSION_SECRET: ci-test-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
     services:
@@ -35,7 +35,7 @@ jobs:
         env:
           POSTGRES_USER: test
           POSTGRES_PASSWORD: test
-          POSTGRES_DB: test_axon
+          POSTGRES_DB: test_flow
         ports:
           - 5432:5432
         options: >-
@@ -188,7 +188,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build image (no push)
-        run: docker build -t axon:ci-${{ github.sha }} .
+        run: docker build -t flow:ci-${{ github.sha }} .
 
   # ── Deploy: trigger Render only after CI passes on main ─────────────────────
   # Intended configuration: render.yaml has autoDeploy: false and CI owns

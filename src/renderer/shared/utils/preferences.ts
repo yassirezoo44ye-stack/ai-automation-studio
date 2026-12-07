@@ -6,7 +6,7 @@ export interface UserPrefs {
   buildModel: string;
   sidebarMode: "expanded" | "collapsed";
 }
-const PREFS_KEY = "axon-prefs";
+const PREFS_KEY = "flow-prefs";
 const DEFAULT_PREFS: UserPrefs = { chatModel: CHAT_MODELS[0], buildModel: BUILD_MODELS[0], sidebarMode: "expanded" };
 export function loadPrefs(): UserPrefs {
   try {

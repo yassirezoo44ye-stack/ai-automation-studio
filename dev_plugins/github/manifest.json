@@ -2,7 +2,7 @@
   "id": "github",
   "name": "GitHub",
   "version": "1.0.0",
-  "author": "Axon Team",
+  "author": "Flow Team",
   "description": "OAuth2 sign-in with GitHub. Registers an AUTH_PROVIDER using the platform's existing OAuth2 mechanics. Ships with no credentials; requires client_id/client_secret/redirect_uri from a GitHub OAuth App.",
   "category": "auth_provider",
   "dependencies": [],

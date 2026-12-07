@@ -1,5 +1,5 @@
 """
-app.core.ai — AI Platform for Axon AI Automation Studio.
+app.core.ai — AI Platform for Flow AI Automation Studio.
 
 The canonical entry point for all AI functionality.
 

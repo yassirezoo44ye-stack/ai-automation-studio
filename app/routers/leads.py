@@ -162,7 +162,7 @@ async def capture_lead(
     """
     Public lead capture endpoint for external sources (website forms, landing pages).
 
-    Authentication: X-API-Key: axon_<token>  OR  Authorization: ApiKey axon_<token>
+    Authentication: X-API-Key: flow_<token>  OR  Authorization: ApiKey flow_<token>
     The org is derived from the API key's organization_id — never from the body.
     Returns only safe, non-internal fields.
     """

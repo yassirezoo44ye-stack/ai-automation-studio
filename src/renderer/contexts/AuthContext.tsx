@@ -10,10 +10,10 @@ import type { ReactNode } from "react";
 import { parseJSON } from "../utils/api";
 
 const API = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
-const REFRESH_KEY = "axon_refresh_token";
+const REFRESH_KEY = "flow_refresh_token";
 
 function setGlobalToken(token: string | null) {
-  (window as unknown as Record<string, string | null>).__axon_access_token = token;
+  (window as unknown as Record<string, string | null>).__flow_access_token = token;
 }
 
 export interface AuthUser {
@@ -166,8 +166,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // readable.
           localStorage.removeItem(REFRESH_KEY);
           localStorage.removeItem("sub_token");
-          localStorage.removeItem("axon_current_org_id");
-          delete (window as unknown as Record<string, unknown>).__axon_org_id;
+          localStorage.removeItem("flow_current_org_id");
+          delete (window as unknown as Record<string, unknown>).__flow_org_id;
           setGlobalToken(null);
           setUser(null);
           setAccessToken(null);
@@ -208,9 +208,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // 401, without this module importing React context machinery — same
   // window-global-bridge pattern OrgContext already uses for org id.
   useEffect(() => {
-    (window as unknown as Record<string, typeof doRefresh>).__axon_refresh_fn = doRefresh;
+    (window as unknown as Record<string, typeof doRefresh>).__flow_refresh_fn = doRefresh;
     return () => {
-      delete (window as unknown as Record<string, unknown>).__axon_refresh_fn;
+      delete (window as unknown as Record<string, unknown>).__flow_refresh_fn;
     };
   }, [doRefresh]);
 
@@ -222,8 +222,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // and logout() below — see that comment for the full rationale.
       localStorage.removeItem(REFRESH_KEY);
       localStorage.removeItem("sub_token");
-      localStorage.removeItem("axon_current_org_id");
-      delete (window as unknown as Record<string, unknown>).__axon_org_id;
+      localStorage.removeItem("flow_current_org_id");
+      delete (window as unknown as Record<string, unknown>).__flow_org_id;
       setGlobalToken(null);
       setUser(null);
       setAccessToken(null);
@@ -379,8 +379,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // different user on the same device can't inherit the previous user's
     // org context for the brief window before OrgProvider re-fetches.
     localStorage.removeItem("sub_token");
-    localStorage.removeItem("axon_current_org_id");
-    delete (window as unknown as Record<string, unknown>).__axon_org_id;
+    localStorage.removeItem("flow_current_org_id");
+    delete (window as unknown as Record<string, unknown>).__flow_org_id;
     setGlobalToken(null);
     setUser(null);
     setAccessToken(null);

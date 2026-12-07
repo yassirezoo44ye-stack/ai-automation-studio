@@ -102,11 +102,11 @@ class TestJobQueueDispatch(unittest.IsolatedAsyncioTestCase):
 class TestLocalCacheBackendKeys(unittest.IsolatedAsyncioTestCase):
     async def test_keys_include_hashes(self):
         backend = LocalCacheBackend()
-        await backend.set("axon:plain", "1")
-        await backend.hset("axon:job:abc", {"id": "abc"})
+        await backend.set("flow:plain", "1")
+        await backend.hset("flow:job:abc", {"id": "abc"})
         await backend.hset("other:job:xyz", {"id": "xyz"})
-        self.assertEqual(sorted(await backend.keys("axon:*")), ["axon:job:abc", "axon:plain"])
-        self.assertEqual(await backend.keys("axon:job:*"), ["axon:job:abc"])
+        self.assertEqual(sorted(await backend.keys("flow:*")), ["flow:job:abc", "flow:plain"])
+        self.assertEqual(await backend.keys("flow:job:*"), ["flow:job:abc"])
 
 
 if __name__ == "__main__":
