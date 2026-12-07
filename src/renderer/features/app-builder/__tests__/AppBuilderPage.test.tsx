@@ -54,10 +54,11 @@ const routeContext = vi.hoisted(() => ({
   fresh: false,
   projectId: null as string | null,
   setActiveProject: vi.fn(),
+  setPage: vi.fn(),
 }));
 vi.mock("../../../contexts/app", () => ({
   useAppContext: () => ({
-    setPage: vi.fn(),
+    setPage: routeContext.setPage,
     freshProjectEntry: routeContext.fresh,
     activeProjectId: routeContext.projectId,
     setActiveProject: routeContext.setActiveProject,
@@ -1079,6 +1080,37 @@ describe("entry from New Project", () => {
     integrations: [], estimated_files: 1, complexity: "simple",
   } satisfies BuildPlan;
 
+  it("labels the next step as planning and lets the user return without a write", () => {
+    routeContext.fresh = true;
+    vi.mocked(apiFetch).mockClear();
+    routeContext.setPage.mockClear();
+    render(<AppBuilderPage />);
+    const prepare = screen.getByRole("button", { name: "entry.preparePlan" });
+    expect(prepare).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "entry.ideaLabel" })).toHaveAccessibleDescription("entry.nextStep");
+    fireEvent.click(screen.getByRole("button", { name: "entry.backToNewProject" }));
+    expect(routeContext.setPage).toHaveBeenCalledExactlyOnceWith("new-project");
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the revised idea if a fresh plan cannot be regenerated", async () => {
+    routeContext.fresh = true;
+    vi.mocked(apiFetch)
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.mocked(parseJSON).mockResolvedValue({ plan });
+    render(<AppBuilderPage />);
+    submitPrompt("Count stock");
+    fireEvent.click(await screen.findByRole("button", { name: "review.modify" }));
+    expect(screen.getByRole("button", { name: "review.approve" })).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Count stock with alerts" } });
+    fireEvent.click(screen.getByRole("button", { name: "review.regenerate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("entry.planUnavailable");
+    expect(screen.getByRole("textbox", { name: "entry.ideaLabel" })).toHaveValue("Count stock with alerts");
+    expect(_createProjectSpy).not.toHaveBeenCalled();
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+  });
+
   it("ignores the previous project and draft, and does not create anything on planning failure", async () => {
     routeContext.fresh = true;
     sessionStorage.setItem("flow_active_project", "previous-project");
@@ -1104,7 +1136,7 @@ describe("entry from New Project", () => {
     streamBuildSpy.mockImplementation(() => makeEventStream([]));
     render(<AppBuilderPage />);
     submitPrompt("Count the available stock");
-    const approve = await screen.findByRole("button", { name: /Approve Plan/ });
+    const approve = await screen.findByRole("button", { name: "review.approve" });
     expect(_createProjectSpy).not.toHaveBeenCalled();
     expect(streamBuildSpy).not.toHaveBeenCalled();
     fireEvent.click(approve);

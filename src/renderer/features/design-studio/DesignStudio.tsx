@@ -296,6 +296,10 @@ function DesignStudioInner() {
         onBuildWithAI={() => setShowAICommandBar(true)}
       />
 
+      {freshProjectEntry && (
+        <p className={styles.freshHint}>{t("shell.freshHint")}</p>
+      )}
+
       <div className={styles.body}>
         {/* ── Left column: drawing tools + unified sidebar ─────────────────── */}
         <LeftToolbar activeTool={state.tool} onToolChange={handleToolChange} />

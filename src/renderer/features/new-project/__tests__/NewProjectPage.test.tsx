@@ -26,14 +26,18 @@ describe("New Project opens workspaces without creating general projects", () =>
     render(<NewProjectPage />);
     expect(screen.getByRole("heading", { name: "newProject.pageTitle" })).toBeInTheDocument();
     expect(screen.getByText("newProject.subtitle")).toBeInTheDocument();
-    expect(screen.getAllByRole("button")).toHaveLength(5);
+    const choices = screen.getAllByRole("button");
+    expect(choices).toHaveLength(5);
+    expect(choices[0]).toHaveAccessibleName("newProject.types.application.title");
+    expect(screen.getByRole("region", { name: "newProject.otherTitle" })).toContainElement(choices[4]);
+    expect(screen.getByText("newProject.hint")).toBeVisible();
     expect(createProject).not.toHaveBeenCalled();
   });
 
   it.each(destinations)("%s opens %s without a project write", (type, page) => {
     render(<NewProjectPage />);
     const card = screen.getByRole("button", { name: `newProject.types.${type}.title` });
-    expect(card).toHaveAccessibleDescription(`newProject.types.${type}.desc`);
+    expect(card).toHaveAccessibleDescription(`newProject.types.${type}.desc newProject.types.${type}.action`);
     fireEvent.click(card);
     expect(setPage).toHaveBeenCalledExactlyOnceWith(page, { freshProject: true });
     expect(createProject).not.toHaveBeenCalled();

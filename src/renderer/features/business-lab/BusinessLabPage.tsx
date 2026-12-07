@@ -13,6 +13,9 @@
  */
 import { useState, useEffect, useRef, useCallback } from "react";
 import { businessService, type Plan, type PlanDetail, type Section } from "./services/businessService";
+import { useTranslation } from "react-i18next";
+import { useAppContext } from "../../contexts/app";
+import { GoldButton } from "../../shared/ui/gold";
 import "./business-lab.css";
 
 // ── Status badge colours ──────────────────────────────────────────────────────
@@ -114,6 +117,7 @@ function Timeline({ sections }: { sections: Section[] }) {
 
 // ── New Plan form ─────────────────────────────────────────────────────────────
 function NewPlanForm({ onCreated }: { onCreated: (plan: Plan) => void }) {
+  const { t } = useTranslation("common");
   const [idea, setIdea]       = useState("");
   const [industry, setIndustry] = useState("");
   const [stage, setStage]     = useState("IDEA");
@@ -121,7 +125,7 @@ function NewPlanForm({ onCreated }: { onCreated: (plan: Plan) => void }) {
   const [err, setErr]         = useState<string | null>(null);
 
   const submit = async () => {
-    if (idea.trim().length < 10) { setErr("صف فكرتك بجملتين على الأقل"); return; }
+    if (idea.trim().length < 10) { setErr(t("newProject.businessForm.tooShort", { defaultValue: "صف فكرتك بجملتين على الأقل" })); return; }
     setLoading(true); setErr(null);
     try {
       const plan = await businessService.createPlan({
@@ -143,13 +147,13 @@ function NewPlanForm({ onCreated }: { onCreated: (plan: Plan) => void }) {
       background: "var(--bg-card,#fff)", border: "1px solid var(--b1,#e5e7eb)",
       borderRadius: 12, padding: 20, display: "flex", flexDirection: "column", gap: 12,
     }}>
-      <div style={{ fontSize: 15, fontWeight: 700, color: "var(--t1,#111)" }}>خطة عمل جديدة ✨</div>
+      <div style={{ fontSize: 15, fontWeight: 700, color: "var(--t1,#111)" }}><span aria-hidden="true">✨ </span>{t("newProject.businessForm.title", { defaultValue: "خطة عمل جديدة" })}</div>
 
       <textarea
-        aria-label="وصف فكرة العمل"
+        aria-label={t("newProject.businessForm.idea", { defaultValue: "وصف فكرة العمل" })}
         maxLength={4000}
         value={idea} onChange={e => setIdea(e.target.value)}
-        placeholder="صف فكرتك بحرية… ماذا تريد أن تبني؟ من هم عملاؤك؟ ما المشكلة التي تحلها؟"
+        placeholder={t("newProject.businessForm.ideaPlaceholder", { defaultValue: "ماذا تريد أن تبني؟ من هم عملاؤك؟ ما المشكلة التي تحلها؟" })}
         rows={4} style={{
           width: "100%", resize: "vertical", padding: "10px 12px",
           border: "1px solid var(--b1,#e5e7eb)", borderRadius: 8,
@@ -158,33 +162,29 @@ function NewPlanForm({ onCreated }: { onCreated: (plan: Plan) => void }) {
         }}
       />
 
-      <div style={{ display: "flex", gap: 10 }}>
-        <input value={industry} onChange={e => setIndustry(e.target.value)}
-          placeholder="القطاع (اختياري)" style={{
-            flex: 1, padding: "8px 12px", border: "1px solid var(--b1,#e5e7eb)",
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+        <input aria-label={t("newProject.businessForm.industry", { defaultValue: "القطاع (اختياري)" })} value={industry} onChange={e => setIndustry(e.target.value)}
+          placeholder={t("newProject.businessForm.industry", { defaultValue: "القطاع (اختياري)" })} style={{
+            flex: "1 1 9rem", minWidth: 0, padding: "8px 12px", border: "1px solid var(--b1,#e5e7eb)",
             borderRadius: 8, fontSize: 13, background: "var(--bg-input,#f9fafb)", color: "var(--t1,#111)",
           }} />
 
-        <select value={stage} onChange={e => setStage(e.target.value)} style={{
+        <select aria-label={t("newProject.businessForm.stage", { defaultValue: "مرحلة المشروع" })} value={stage} onChange={e => setStage(e.target.value)} style={{
           padding: "8px 12px", border: "1px solid var(--b1,#e5e7eb)", borderRadius: 8,
           fontSize: 13, background: "var(--bg-input,#f9fafb)", color: "var(--t1,#111)",
         }}>
-          <option value="IDEA">فكرة</option>
-          <option value="MVP">نموذج أولي</option>
-          <option value="GROWTH">نمو</option>
-          <option value="SCALE">توسع</option>
+          <option value="IDEA">{t("newProject.businessForm.stageIdea", { defaultValue: "فكرة" })}</option>
+          <option value="MVP">{t("newProject.businessForm.mvp", { defaultValue: "نموذج أولي" })}</option>
+          <option value="GROWTH">{t("newProject.businessForm.growth", { defaultValue: "نمو" })}</option>
+          <option value="SCALE">{t("newProject.businessForm.scale", { defaultValue: "توسع" })}</option>
         </select>
       </div>
 
-      {err && <div style={{ fontSize: 12, color: "#dc2626" }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: 12, color: "var(--red)" }}>{err}</div>}
 
-      <button onClick={submit} disabled={loading} style={{
-        padding: "9px 18px", borderRadius: 8, border: "none",
-        background: loading ? "var(--b2,#e5e7eb)" : "var(--accent,#8b5cf6)",
-        color: "#fff", fontWeight: 700, fontSize: 13, cursor: loading ? "default" : "pointer",
-      }}>
-        {loading ? "جارٍ الإنشاء…" : "ابدأ التحليل 🚀"}
-      </button>
+      <GoldButton onClick={submit} disabled={loading}>
+        {loading ? t("newProject.businessForm.creating", { defaultValue: "جارٍ الإنشاء…" }) : t("newProject.businessForm.start", { defaultValue: "ابدأ التحليل" })}
+      </GoldButton>
     </div>
   );
 }
@@ -241,11 +241,13 @@ function SectionCard({ section }: { section: Section }) {
 type Tab = "overview" | "sections" | "facts" | "competitors" | "score" | "export";
 
 export function BusinessLabPage() {
+  const { t } = useTranslation("common");
+  const { freshProjectEntry } = useAppContext();
   const [plans, setPlans]         = useState<Plan[]>([]);
   const [selected, setSelected]   = useState<string | null>(null);
   const [detail, setDetail]       = useState<PlanDetail | null>(null);
   const [tab, setTab]             = useState<Tab>("overview");
-  const [showNew, setShowNew]     = useState(false);
+  const [showNew, setShowNew]     = useState(freshProjectEntry);
   const [loading, setLoading]     = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -358,24 +360,15 @@ export function BusinessLabPage() {
           <div style={{ fontSize: 15, fontWeight: 800, color: "var(--t1,#111)", marginBottom: 10 }}>
             🧪 مختبر الأعمال
           </div>
-          <button onClick={() => setShowNew(v => !v)} style={{
-            width: "100%", padding: "8px", borderRadius: 8, border: "none",
-            background: "var(--accent,#8b5cf6)", color: "#fff",
+          <button aria-expanded={showNew} aria-controls="business-plan-form" onClick={() => setShowNew(v => !v)} style={{
+            width: "100%", minHeight: 44, padding: "8px", borderRadius: 8, border: "1px solid var(--accent)",
+            background: "var(--accent-dim)", color: "var(--accent)",
             fontWeight: 700, fontSize: 12, cursor: "pointer",
           }}>
-            + خطة جديدة
+            {showNew ? t("newProject.businessForm.hide", { defaultValue: "إخفاء نموذج الخطة" }) : t("newProject.businessForm.show", { defaultValue: "+ خطة جديدة" })}
           </button>
         </div>
 
-        {showNew && (
-          <div style={{ padding: 12, borderBottom: "1px solid var(--b1,#e5e7eb)" }}>
-            <NewPlanForm onCreated={async (plan) => {
-              setShowNew(false);
-              await loadPlans();
-              await selectPlan(plan.id);
-            }} />
-          </div>
-        )}
 
         <div style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}>
           {listError && <div role="alert" style={{ padding: 16 }}>
@@ -419,7 +412,14 @@ export function BusinessLabPage() {
       <div className="business-lab-content" style={{ flex: 1, display: "flex", flexDirection: "column", overflowY: "auto" }}>
         {actionError && <div role="alert" style={{ padding: 20 }}>{actionError}</div>}
         {detailError && <div role="alert" style={{ padding: 20 }}><p>{detailError}</p><button onClick={() => selected && void selectPlan(selected)}>إعادة تحميل الخطة</button></div>}
-        {!selected && (
+        <div id="business-plan-form" hidden={!showNew} className="business-plan-form">
+          <NewPlanForm onCreated={async (plan) => {
+            setShowNew(false);
+            await loadPlans();
+            await selectPlan(plan.id);
+          }} />
+        </div>
+        {!selected && !showNew && (
           <div style={{
             flex: 1, display: "flex", flexDirection: "column",
             alignItems: "center", justifyContent: "center", gap: 12, color: "var(--t4,#9ca3af)",

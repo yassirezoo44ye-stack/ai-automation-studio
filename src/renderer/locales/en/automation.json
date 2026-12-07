@@ -43,6 +43,7 @@
     "description": "Create a task or extract them from an AI conversation."
   },
   "workflows": {
+    "freshHint": "Nothing is running yet as a result of opening this page. Browse the templates below before starting a demo.",
     "activeRuns": "Active Workflow Runs",
     "refresh": "↻ Refresh",
     "empty": "No active runs — start a workflow below.",

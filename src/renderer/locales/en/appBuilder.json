@@ -1,9 +1,37 @@
 {
   "entry": {
+    "title": "What app do you want to build?",
+    "guidance": "Describe who will use it, what they need to do, and the main screens.",
+    "legacyGuidance": "Describe the app and what you want it to do.",
+    "placeholder": "For example: a stock tracker with a products list and low-stock alerts.",
+    "ideaLabel": "Describe your app",
+    "preparePlan": "Prepare a build plan",
+    "start": "Continue to build",
+    "nextStep": "Review the plan first. No project is created and no build starts until you approve.",
+    "suggestions": "Try an example",
+    "dismissError": "Dismiss error",
+    "preparing": "Preparing your build plan…",
+    "preparingDetail": "Nothing has been built yet.",
+    "examples": {
+      "crm": "Sales CRM",
+      "hr": "HR platform",
+      "dashboard": "Business analytics dashboard",
+      "store": "Online store"
+    },
     "planApprovalRequired": "Approve the plan before creating the project.",
     "planUnavailable": "Could not prepare a plan. Your idea is still here. Try again to review a plan before creating anything.",
     "projectMissing": "Could not confirm the project. No build was started.",
     "backToNewProject": "Back to New Project"
+  },
+  "review": {
+    "title": "Review the build plan",
+    "modifyHint": "Edit your idea, then prepare a revised plan.",
+    "approvalHint": "Approval creates this project and starts the build. It does not publish your app.",
+    "cancel": "Back to idea",
+    "modify": "Modify idea",
+    "regenerate": "Prepare revised plan",
+    "regenerating": "Preparing revised plan…",
+    "approve": "Approve Plan and Build"
   },
   "commerce": {
     "customClient": "This storefront client differs from the verified preview version. Export the project to run the modified client on its own host.",

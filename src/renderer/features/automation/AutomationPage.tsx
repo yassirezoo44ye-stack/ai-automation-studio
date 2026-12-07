@@ -325,6 +325,12 @@ export function AutomationPage() {
         <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
           {selectedRunId && <NotificationRunDetails key={selectedRunId} runId={selectedRunId} onClose={closeRun} />}
 
+          {freshProjectEntry && !selectedRunId && (
+            <p style={{ margin: 0, color: "var(--t2)", fontSize: 14, lineHeight: 1.6 }}>
+              {t("workflows.freshHint")}
+            </p>
+          )}
+
           {/* Visual workflow pipeline diagram */}
           <GlassCard lift={false}>
             <div style={{ fontSize: 13, fontWeight: 700, color: "var(--t2)", marginBottom: 4 }}>
