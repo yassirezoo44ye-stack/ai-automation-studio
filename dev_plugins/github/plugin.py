@@ -45,7 +45,7 @@ USERINFO_URL = "https://api.github.com/user"
 EMAILS_URL = "https://api.github.com/user/emails"
 DEFAULT_SCOPES = ["read:user", "user:email"]
 # GitHub's API rejects requests with no User-Agent header — required, not optional.
-_HEADERS = {"Accept": "application/vnd.github+json", "User-Agent": "axon-plugin-sdk/github"}
+_HEADERS = {"Accept": "application/vnd.github+json", "User-Agent": "flow-plugin-sdk/github"}
 
 
 def _http_post_form(url: str, data: dict) -> dict:

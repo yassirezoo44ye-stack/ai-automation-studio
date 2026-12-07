@@ -149,7 +149,7 @@ class TestPluginLoaderIsolation(unittest.TestCase):
     def _write_workspace(self, code: str) -> str:
         import shutil
         import tempfile
-        workspace = tempfile.mkdtemp(prefix="axon_loader_iso_test_")
+        workspace = tempfile.mkdtemp(prefix="flow_loader_iso_test_")
         shutil.copy(
             os.path.join(os.path.dirname(os.path.dirname(__file__)), "app", "plugins", "base.py"),
             os.path.join(workspace, "plugin_base.py"),
@@ -173,14 +173,14 @@ class TestPluginLoaderIsolation(unittest.TestCase):
             "        pass\n"
         )
         workspace = self._write_workspace(code)
-        os.environ["AXON_ENTRY_POINT"] = "plugin_code:GoodPlugin"
+        os.environ["FLOW_ENTRY_POINT"] = "plugin_code:GoodPlugin"
         try:
             with self._patched_workdir(workspace):
                 base_module = runner._load_plugin_base_module()
                 instance = runner._load_plugin_code(base_module)
             self.assertIsNotNone(instance)
         finally:
-            del os.environ["AXON_ENTRY_POINT"]
+            del os.environ["FLOW_ENTRY_POINT"]
 
     def test_broken_plugin_code_raises_catchable_error_not_crash(self):
         """The syntax error must not propagate as a raw, arbitrary
@@ -193,14 +193,14 @@ class TestPluginLoaderIsolation(unittest.TestCase):
         import app.sandbox.runner_entrypoint as runner
         code = "this is not valid python syntax :::: ("
         workspace = self._write_workspace(code)
-        os.environ["AXON_ENTRY_POINT"] = "plugin_code:GoodPlugin"
+        os.environ["FLOW_ENTRY_POINT"] = "plugin_code:GoodPlugin"
         try:
             with self._patched_workdir(workspace):
                 base_module = runner._load_plugin_base_module()
                 with self.assertRaises(SyntaxError):
                     runner._load_plugin_code(base_module)
         finally:
-            del os.environ["AXON_ENTRY_POINT"]
+            del os.environ["FLOW_ENTRY_POINT"]
 
     def test_missing_entry_point_class_raises(self):
         import app.sandbox.runner_entrypoint as runner
@@ -209,14 +209,14 @@ class TestPluginLoaderIsolation(unittest.TestCase):
             "class SomeOtherClass:\n    pass\n"
         )
         workspace = self._write_workspace(code)
-        os.environ["AXON_ENTRY_POINT"] = "plugin_code:DoesNotExist"
+        os.environ["FLOW_ENTRY_POINT"] = "plugin_code:DoesNotExist"
         try:
             with self._patched_workdir(workspace):
                 base_module = runner._load_plugin_base_module()
                 with self.assertRaises(AttributeError):
                     runner._load_plugin_code(base_module)
         finally:
-            del os.environ["AXON_ENTRY_POINT"]
+            del os.environ["FLOW_ENTRY_POINT"]
 
     def test_non_pluginbase_entry_point_class_raises(self):
         """entry_point must resolve to an actual PluginBase subclass — a
@@ -225,14 +225,14 @@ class TestPluginLoaderIsolation(unittest.TestCase):
         import app.sandbox.runner_entrypoint as runner
         code = "class GoodPlugin:\n    pass\n"
         workspace = self._write_workspace(code)
-        os.environ["AXON_ENTRY_POINT"] = "plugin_code:GoodPlugin"
+        os.environ["FLOW_ENTRY_POINT"] = "plugin_code:GoodPlugin"
         try:
             with self._patched_workdir(workspace):
                 base_module = runner._load_plugin_base_module()
                 with self.assertRaises(TypeError):
                     runner._load_plugin_code(base_module)
         finally:
-            del os.environ["AXON_ENTRY_POINT"]
+            del os.environ["FLOW_ENTRY_POINT"]
 
     def test_worker_survives_a_bad_request_and_serves_the_next_one(self):
         """The real isolation guarantee that matters end-to-end: main()'s

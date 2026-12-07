@@ -6,6 +6,8 @@
  */
 import type { FullBrandKit } from "./BrandKit";
 
+// Pre-rename IndexedDB name, kept on purpose: renaming it would orphan the
+// assets users already saved in their browser.
 const DB_NAME    = "axon_brand_kits";
 const STORE_NAME = "kits";
 const DB_VERSION = 1;

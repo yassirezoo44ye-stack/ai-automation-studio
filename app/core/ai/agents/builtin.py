@@ -1,5 +1,5 @@
 """
-Built-in agents for the AXON multi-agent system.
+Built-in agents for the FLOW multi-agent system.
 
 8 specialized agents, each extending AgentRuntime with a focused system prompt,
 preferred provider/model, tool set, and execution policy.

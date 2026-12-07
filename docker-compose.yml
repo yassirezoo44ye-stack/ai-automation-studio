@@ -13,7 +13,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://axon:axon@db:5432/axon
+      DATABASE_URL: postgresql://flow:flow@db:5432/flow
       SESSION_SECRET: dev-secret-not-for-production-use-change-me
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
@@ -39,15 +39,15 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: axon
-      POSTGRES_PASSWORD: axon
-      POSTGRES_DB: axon
+      POSTGRES_USER: flow
+      POSTGRES_PASSWORD: flow
+      POSTGRES_DB: flow
     ports:
       - "5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U axon -d axon"]
+      test: ["CMD-SHELL", "pg_isready -U flow -d flow"]
       interval: 5s
       timeout: 3s
       retries: 10

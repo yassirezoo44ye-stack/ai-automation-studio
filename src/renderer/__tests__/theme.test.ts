@@ -7,13 +7,13 @@ describe("Theme persistence helpers", () => {
   });
 
   it("defaults to dark when no stored preference", () => {
-    const stored = localStorage.getItem("axon-theme");
+    const stored = localStorage.getItem("flow-theme");
     expect(stored).toBeNull();
   });
 
   it("persists theme to localStorage", () => {
-    localStorage.setItem("axon-theme", "light");
-    expect(localStorage.getItem("axon-theme")).toBe("light");
+    localStorage.setItem("flow-theme", "light");
+    expect(localStorage.getItem("flow-theme")).toBe("light");
   });
 
   it("applies data-theme attribute", () => {
@@ -30,9 +30,9 @@ describe("Theme persistence helpers", () => {
   });
 
   it("persists high-contrast to localStorage and applies the attribute", () => {
-    localStorage.setItem("axon-theme", "high-contrast");
+    localStorage.setItem("flow-theme", "high-contrast");
     document.documentElement.setAttribute("data-theme", "high-contrast");
-    expect(localStorage.getItem("axon-theme")).toBe("high-contrast");
+    expect(localStorage.getItem("flow-theme")).toBe("high-contrast");
     expect(document.documentElement.getAttribute("data-theme")).toBe("high-contrast");
   });
 

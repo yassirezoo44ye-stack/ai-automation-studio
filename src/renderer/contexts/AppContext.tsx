@@ -86,7 +86,7 @@ function parseCurrentPath(): ParsedRoute {
 
 function getStoredTheme(): Theme {
   try {
-    const stored = localStorage.getItem("axon-theme");
+    const stored = localStorage.getItem("flow-theme");
     if (stored === "light" || stored === "dark" || stored === "high-contrast") return stored;
     // FLOW is dark-first: new visitors always start in dark mode.
     // Light mode is available via Settings — this is not a regression,
@@ -102,7 +102,7 @@ function applyTheme(t: Theme) {
   document.documentElement.setAttribute("data-theme", t);
   const background = getComputedStyle(document.documentElement).getPropertyValue("--bg-base").trim();
   if (background) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", background);
-  try { localStorage.setItem("axon-theme", t); } catch { /* ignore */ }
+  try { localStorage.setItem("flow-theme", t); } catch { /* ignore */ }
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {

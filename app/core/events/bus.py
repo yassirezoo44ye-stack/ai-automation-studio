@@ -52,8 +52,8 @@ EVENT_TYPES = frozenset({
 
 Handler = Callable[["Event"], Awaitable[None]]
 
-_STREAM = "axon:events"
-_DLQ    = "axon:events:dlq"
+_STREAM = "flow:events"
+_DLQ    = "flow:events:dlq"
 _MAXLEN = 10_000
 
 # Sentinel distinguishing "org_id not specified at all" (unscoped,

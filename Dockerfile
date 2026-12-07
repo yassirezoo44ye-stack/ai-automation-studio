@@ -48,11 +48,11 @@ RUN python -c "import migrations; print('migrations package:', migrations.__file
 # Running as root in production is a security risk — if the app is compromised,
 # the attacker has root inside the container.
 RUN mkdir -p workspaces dist_packages \
-    && groupadd -r axon \
-    && useradd -r -g axon -u 1001 --no-create-home axon \
-    && chown -R axon:axon /app
+    && groupadd -r flow \
+    && useradd -r -g flow -u 1001 --no-create-home flow \
+    && chown -R flow:flow /app
 
-USER axon
+USER flow
 
 EXPOSE 8000
 
