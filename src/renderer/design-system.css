@@ -2413,3 +2413,15 @@ button, [role="button"], input, textarea, select, a,
   .flow-settings-nav .settings-nav-item { flex-shrink: 0; white-space: nowrap; }
   .flow-settings-content { padding: 16px; }
 }
+
+/* Stacked wordmark; the inline product name stays "flow tk" in prose. */
+.brand-wordmark {
+  display: inline-grid;
+  justify-items: start;
+  gap: 1px;
+  line-height: 1;
+  vertical-align: middle;
+  text-transform: none;
+}
+.brand-wordmark__suffix { font-size: .72em; color: var(--accent); }
+.auth-brand-lockup { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; color: var(--t1); }

@@ -1,6 +1,6 @@
 {
-  "name": "Flow",
-  "short_name": "Flow",
+  "name": "flow tk",
+  "short_name": "flow tk",
   "description": "Platform powered by Claude — Chat, Build, Design, Package",
   "start_url": "/",
   "display": "standalone",
@@ -8,8 +8,8 @@
   "theme_color": "#10192D",
   "orientation": "any",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "/flow-tk-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/flow-tk-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ],
   "screenshots": [
     { "src": "/icon-512.png", "sizes": "512x512", "form_factor": "wide" }
