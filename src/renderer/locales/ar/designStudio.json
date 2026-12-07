@@ -1,5 +1,6 @@
 {
   "shell": {
+    "saveFailed": "تعذّر حفظ التصميم. تغييراتك ما زالت هنا. اضغط حفظ لإعادة المحاولة.",
     "panelTabsAriaLabel": "لوحات التصميم",
     "designSectionLabel": "التصميم",
     "sidePanels": {

@@ -14,6 +14,8 @@ import { S, C } from "../../styles/theme";
 import { GoldButton, GlassCard } from "../../shared/ui/gold";
 import type { Task, Agent } from "../../types";
 
+import { useAppContext } from "../../contexts/app";
+
 type AutoTab = "tasks" | "workflows";
 type TaskStatus = Task["status"];
 type TaskPriority = Task["priority"];
@@ -96,8 +98,9 @@ function TaskCard({ task, onStatusChange, onDelete }: {
 export function AutomationPage() {
   const { t } = useTranslation("automation");
   const toast = useToast();
+  const { freshProjectEntry } = useAppContext();
   const [selectedRunId, setSelectedRunId] = useState(() => new URLSearchParams(window.location.search).get("run"));
-  const [tab, setTab] = useState<AutoTab>(() => new URLSearchParams(window.location.search).get("run") ? "workflows" : "tasks");
+  const [tab, setTab] = useState<AutoTab>(() => freshProjectEntry || new URLSearchParams(window.location.search).get("run") ? "workflows" : "tasks");
   useEffect(() => {
     const sync = () => {
       const runId = new URLSearchParams(window.location.search).get("run");

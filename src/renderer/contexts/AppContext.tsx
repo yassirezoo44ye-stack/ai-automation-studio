@@ -58,7 +58,10 @@ const PAGE_TO_WORKSPACE: Partial<Record<Page, ProjectWorkspace>> = {
   integrations:  "integrations",
 };
 
-type ParsedRoute = { page: Page; projectId: string | null };
+type ParsedRoute = { page: Page; projectId: string | null; freshProject: boolean };
+
+const FRESH_PROJECT_PAGES = new Set<Page>(["app-builder", "business-lab", "saas-factory", "design", "automation"]);
+const NEW_PROJECT_PARAM = "new";
 
 function parseCurrentPath(): ParsedRoute {
   const path = window.location.pathname;
@@ -70,13 +73,15 @@ function parseCurrentPath(): ParsedRoute {
     const page = WORKSPACE_TO_PAGE[workspaceSegment];
     if (page) {
       // Keep projectId as-is — backend validates ownership; never silently remap to Demo.
-      return { page, projectId };
+      return { page, projectId, freshProject: false };
     }
     // Unknown workspace segment — fall through to flat-path resolution with no projectId.
   }
   // Strip /feed/:id suffix — feed page handles its own ID state
   const base = path.startsWith("/feed/") ? "/feed" : path;
-  return { page: PATH_TO_PAGE[base] ?? "app-builder", projectId: null };
+  const page = PATH_TO_PAGE[base] ?? "app-builder";
+  const freshProject = FRESH_PROJECT_PAGES.has(page) && new URLSearchParams(window.location.search).get(NEW_PROJECT_PARAM) === "1";
+  return { page, projectId: null, freshProject };
 }
 
 function getStoredTheme(): Theme {
@@ -104,6 +109,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [initialRoute] = useState<ParsedRoute>(parseCurrentPath);
   const [page, setPageState] = useState<Page>(initialRoute.page);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(initialRoute.projectId);
+  const [freshProjectEntry, setFreshProjectEntry] = useState(initialRoute.freshProject);
 
   // Page switches run as a transition so a lazy chunk that hasn't loaded yet
   // never interrupts an in-flight commit: React keeps the current page fully
@@ -114,15 +120,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // leaving the sidebar's active item pointing at a page whose content
   // never actually finished mounting.
   const [isPageTransitioning, startPageTransition] = useTransition();
-  const setPage = useCallback((p: Page) => {
-    startPageTransition(() => setPageState(p));
+  const setPage = useCallback((p: Page, options?: { freshProject?: boolean }) => {
+    const fresh = !!options?.freshProject && FRESH_PROJECT_PAGES.has(p);
+    startPageTransition(() => {
+      if (fresh) setActiveProjectId(null);
+      setFreshProjectEntry(fresh);
+      setPageState(p);
+    });
   }, []);
 
   /** Navigate to /project/:projectId/:workspace — URL is the source of truth. */
   const setActiveProject = useCallback((projectId: string, workspace: ProjectWorkspace = "build") => {
     const newPage = WORKSPACE_TO_PAGE[workspace];
-    setActiveProjectId(projectId);
-    startPageTransition(() => setPageState(newPage));
+    startPageTransition(() => {
+      setActiveProjectId(projectId);
+      setFreshProjectEntry(false);
+      setPageState(newPage);
+    });
   }, []);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => loadPrefs().sidebarMode === "collapsed");
@@ -150,27 +164,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const path = workspace && activeProjectId
       ? `/project/${activeProjectId}/${workspace}`
       : PAGE_TO_PATH[page] ?? "/";
-    if (window.location.pathname === path) {
-      // Already at the right URL: initial load landed here, or popstate synced us.
+    const current = new URL(window.location.href);
+    const samePath = current.pathname === path;
+    if (samePath && (current.searchParams.get(NEW_PROJECT_PARAM) === "1") === freshProjectEntry) {
       isHydrated.current = true;
       return;
     }
+    const target = samePath ? current : new URL(path, current.origin);
+    if (freshProjectEntry) target.searchParams.set(NEW_PROJECT_PARAM, "1");
+    else target.searchParams.delete(NEW_PROJECT_PARAM);
+    const url = target.pathname + target.search + target.hash;
     if (!isHydrated.current) {
       // First render: silently correct the URL without a history entry.
       isHydrated.current = true;
-      window.history.replaceState(null, "", path);
+      window.history.replaceState(null, "", url);
     } else {
       // User navigated via UI — create a history entry for Back/Forward.
-      window.history.pushState(null, "", path);
+      window.history.pushState(null, "", url);
     }
-  }, [page, activeProjectId]);
+  }, [page, activeProjectId, freshProjectEntry]);
 
   // Sync React state with browser Back / Forward.
   useEffect(() => {
     const handlePopState = () => {
-      const { page: newPage, projectId } = parseCurrentPath();
-      setActiveProjectId(projectId);
-      startPageTransition(() => setPageState(newPage));
+      const { page: newPage, projectId, freshProject } = parseCurrentPath();
+      startPageTransition(() => {
+        setActiveProjectId(projectId);
+        setFreshProjectEntry(freshProject);
+        setPageState(newPage);
+      });
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -180,7 +202,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => setThemeState(prev => prev === "dark" ? "light" : "dark"), []);
 
   return (
-    <AppContext.Provider value={{ page, setPage, isPageTransitioning, sidebarCollapsed, setSidebarCollapsed, theme, setTheme, toggleTheme, feedIntent, setFeedIntent, activeProjectId, setActiveProject }}>
+    <AppContext.Provider value={{ page, setPage, freshProjectEntry, isPageTransitioning, sidebarCollapsed, setSidebarCollapsed, theme, setTheme, toggleTheme, feedIntent, setFeedIntent, activeProjectId, setActiveProject }}>
       {children}
     </AppContext.Provider>
   );

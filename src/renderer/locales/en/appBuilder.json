@@ -1,4 +1,10 @@
 {
+  "entry": {
+    "planApprovalRequired": "Approve the plan before creating the project.",
+    "planUnavailable": "Could not prepare a plan. Your idea is still here. Try again to review a plan before creating anything.",
+    "projectMissing": "Could not confirm the project. No build was started.",
+    "backToNewProject": "Back to New Project"
+  },
   "commerce": {
     "customClient": "This storefront client differs from the verified preview version. Export the project to run the modified client on its own host.",
     "preview": "Running store preview",
