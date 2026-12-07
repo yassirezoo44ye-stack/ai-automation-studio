@@ -1,3 +1,4 @@
+import { VerifyEmailPage } from "./features/auth/VerifyEmailPage";
 import { lazy, Suspense, useState } from "react";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { OrgProvider }   from "./contexts/OrgContext";
@@ -23,6 +24,13 @@ const StudyLibraryPage = lazy(() => import("./features/study-library/StudyLibrar
 function AppInner() {
   const { user, loading, bootstrapError, pendingMfaChallenge } = useAuth();
   const [authView, setAuthView] = useState<AuthView>("landing");
+
+  if (window.location.pathname === "/verify-email") {
+    return <VerifyEmailPage onSignIn={() => {
+      window.history.replaceState(null, "", "/");
+      setAuthView("login");
+    }} />;
+  }
 
   // Deep-link routing is handled by AppContext (URL ↔ page sync).
   // The OAuth callback and reset-password paths are handled by AuthContext

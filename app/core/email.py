@@ -6,6 +6,7 @@ log = logging.getLogger(__name__)
 
 _FROM = os.getenv("SMTP_FROM", "noreply@axon.app")
 _APP_URL = os.getenv("APP_URL", "http://localhost:3000").rstrip("/")
+_FRONTEND_URL = (os.getenv("FRONTEND_URL") or _APP_URL).rstrip("/")
 
 
 async def send_email(to: str, subject: str, html: str) -> None:
@@ -38,7 +39,7 @@ async def send_email(to: str, subject: str, html: str) -> None:
 
 
 async def send_verification_email(to: str, token: str) -> None:
-    url = f"{_APP_URL}/verify-email?token={token}"
+    url = f"{_FRONTEND_URL}/verify-email?token={token}"
     await send_email(
         to,
         "Verify your Axon account",

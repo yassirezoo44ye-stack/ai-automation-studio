@@ -241,3 +241,25 @@ describe("AuthPage — MFA challenge flow", () => {
     expect(clearMfaChallenge).toHaveBeenCalled();
   });
 });
+
+describe("email verification recovery at sign-in", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("offers resend without retrying the failed login or sending the password", async () => {
+    login.mockRejectedValueOnce(new Error("email_not_verified"));
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ message: "accepted" }), {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
+    vi.stubGlobal("fetch", request);
+    render(<AuthPage />);
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "fixture@example.com" } });
+    fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: "fixture123" } });
+    fireEvent.click(screen.getByRole("button", { name: /sign in$/i }));
+    expect(await screen.findByText(/your email is unverified/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /resend verification/i }));
+    expect(await screen.findByText(/a new link was requested/i)).toBeInTheDocument();
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("/api/auth/resend-verification"),
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "fixture@example.com" }) }));
+  });
+});
