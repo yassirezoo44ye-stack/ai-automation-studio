@@ -397,6 +397,8 @@ export function AppBuilderPage() {
   const toast = useToast();
 
   const [commerceProject, setCommerceProject] = useState<string | null>(null);
+  // Distributor order stores reuse the owner setup card but are previewed through the normal runtime panel.
+  const [distributorProject, setDistributorProject] = useState<string | null>(null);
   const [isBuilding, setIsBuilding] = useState(false);
   const [buildDone, setBuildDone]   = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
@@ -471,14 +473,16 @@ export function AppBuilderPage() {
       .then(data => {
         if (!active) return;
         const commerce = data?.delivery_contract === "flow-commerce-cod-v1";
+        const distributor = data?.delivery_contract === "flow-distributor-orders-v1";
         setCommerceProject(commerce ? pid : null);
-        if (commerce && !isBuildingRef.current) {
+        setDistributorProject(distributor ? pid : null);
+        if ((commerce || distributor) && !isBuildingRef.current) {
           setBuildDone(true); setBuildLanguage("python"); setBuildFileCount(data.files);
           setRuntimeState(data.running ? "running" : "ready_to_run");
           if (data.running) { setPreviewUrl(data.preview_url); setPreviewType("proxy"); }
         }
       })
-      .catch(() => { if (active) setCommerceProject(null); });
+      .catch(() => { if (active) { setCommerceProject(null); setDistributorProject(null); } });
     getProject(pid)
       .then(p => { if (p.name) setProjectName(p.name); })
       .catch(() => {}); // project may have been deleted; silently ignore
@@ -1412,7 +1416,7 @@ export function AppBuilderPage() {
         )}
       </div>
 
-      {runtimeState === "running" && (currentPlan?.delivery_contract === "flow-commerce-cod-v1" || commerceProject === (activeProjectId ?? sessionStorage.getItem("flow_active_project"))) && (activeProjectId ?? sessionStorage.getItem("flow_active_project")) && <StoreSetup key={activeProjectId ?? sessionStorage.getItem("flow_active_project")} projectId={(activeProjectId ?? sessionStorage.getItem("flow_active_project"))!} />}
+      {runtimeState === "running" && (currentPlan?.delivery_contract === "flow-commerce-cod-v1" || currentPlan?.delivery_contract === "flow-distributor-orders-v1" || commerceProject === (activeProjectId ?? sessionStorage.getItem("flow_active_project")) || distributorProject === (activeProjectId ?? sessionStorage.getItem("flow_active_project"))) && (activeProjectId ?? sessionStorage.getItem("flow_active_project")) && <StoreSetup key={activeProjectId ?? sessionStorage.getItem("flow_active_project")} projectId={(activeProjectId ?? sessionStorage.getItem("flow_active_project"))!} />}
 
       {/* ── 3-panel workspace ─────────────────────────────────── */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f5132">
+<title>Order</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/i18n.js" defer></script>
+<script src="assets/order.js" defer></script>
+</head>
+<body class="shop">
+<header class="bar">
+  <div><h1 id="store-name">…</h1><p class="muted" data-i18n="tagline"></p></div>
+  <button id="lang" type="button" class="ghost" aria-label="Language">EN</button>
+</header>
+<main>
+  <p id="demo-banner" class="demo" data-i18n="demo_banner" hidden></p>
+  <p id="notice" role="status" aria-live="polite"></p>
+
+  <section id="catalog">
+    <input id="search" type="search" data-i18n-placeholder="search" autocomplete="off">
+    <div id="categories" class="chips" role="tablist"></div>
+    <div id="products"></div>
+  </section>
+
+  <section id="checkout" hidden>
+    <button type="button" class="ghost back" data-go="catalog" data-i18n="back_to_catalog"></button>
+    <h2 data-i18n="your_order"></h2>
+    <div id="lines"></div>
+    <p class="total"><span data-i18n="total"></span> <strong id="checkout-total"></strong></p>
+    <form id="order-form" novalidate>
+      <label><span data-i18n="customer_name"></span><input name="customer_name" autocomplete="name" minlength="2" maxlength="120" required></label>
+      <label><span data-i18n="business_name"></span><input name="business_name" autocomplete="organization" minlength="2" maxlength="160" required></label>
+      <label><span data-i18n="phone"></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="05X XXX XXXX" dir="ltr" required></label>
+      <label><span data-i18n="emirate"></span><select name="emirate" id="emirate" required></select></label>
+      <label><span data-i18n="area"></span><input name="area" minlength="2" maxlength="120" required data-i18n-placeholder="area_hint"></label>
+      <label><span data-i18n="address"></span><textarea name="address" minlength="5" maxlength="1000" rows="2" required data-i18n-placeholder="address_hint"></textarea></label>
+      <label><span data-i18n="notes"></span><textarea name="notes" maxlength="1000" rows="2" data-i18n-placeholder="notes_hint"></textarea></label>
+      <p class="muted" data-i18n="payment_note"></p>
+      <button id="submit" class="primary wide" data-i18n="send_order"></button>
+    </form>
+  </section>
+
+  <section id="done" hidden>
+    <div class="card success">
+      <h2 data-i18n="order_received"></h2>
+      <p><span data-i18n="order_number"></span> <strong id="done-ref" dir="ltr"></strong></p>
+      <p><span data-i18n="status"></span> <strong id="done-status"></strong></p>
+      <p class="muted" data-i18n="next_steps"></p>
+      <div id="done-lines"></div>
+      <p class="total"><span data-i18n="total"></span> <strong id="done-total"></strong></p>
+      <button type="button" id="refresh-status" class="ghost" data-i18n="refresh_status"></button>
+      <button type="button" class="primary" data-go="catalog" data-i18n="new_order"></button>
+    </div>
+    <h3 data-i18n="recent_orders"></h3>
+    <div id="recent"></div>
+  </section>
+</main>
+<footer id="cart-bar" hidden>
+  <div><strong id="cart-count"></strong> · <strong id="cart-total"></strong></div>
+  <button type="button" class="primary" data-go="checkout" data-i18n="review_order"></button>
+</footer>
+</body>
+</html>
