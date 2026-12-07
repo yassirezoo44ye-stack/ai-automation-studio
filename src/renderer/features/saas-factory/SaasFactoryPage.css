@@ -386,7 +386,7 @@
 
 .sf-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-.sf-btn--primary  { background: var(--accent); color: #fff; }
+.sf-btn--primary  { background: var(--accent); color: var(--on-accent); }
 .sf-btn--primary:hover:not(:disabled) { opacity: 0.88; }
 
 .sf-btn--ghost    { background: transparent; border: 1px solid var(--b1); color: var(--t3); }
@@ -405,4 +405,37 @@
 @media (max-width: 600px) {
   .sf-page { padding: 16px; }
   .sf-idea-input__title { font-size: 22px; }
+}
+
+.sf-page__back {
+  align-self: flex-start;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--b1);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--t2);
+  cursor: pointer;
+  font: inherit;
+}
+
+.sf-page__back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.sf-idea-input__hint {
+  color: var(--t3);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 8px 0;
+}
+
+.sf-idea-input__footer { flex-wrap: wrap; }
+
+.sf-page__history-details > summary {
+  min-height: 44px;
+  color: var(--t2);
+  cursor: pointer;
+  padding: 10px 12px;
 }

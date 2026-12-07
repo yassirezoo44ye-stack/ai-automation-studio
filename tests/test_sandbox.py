@@ -232,7 +232,7 @@ _SLEEPY_PLUGIN_CODE = (
 
 class TestProcessBackendIsolation(unittest.TestCase):
     def _make_workspace(self, code: str) -> Path:
-        workspace = Path(tempfile.mkdtemp(prefix="axon_sandbox_test_"))
+        workspace = Path(tempfile.mkdtemp(prefix="flow_sandbox_test_"))
         shutil.copy(
             Path(__file__).parent.parent / "app" / "plugins" / "base.py",
             workspace / "plugin_base.py",
@@ -463,7 +463,7 @@ class TestWorkerDefaultTimeout(unittest.TestCase):
             return None
 
         async def run():
-            ws = Path(tempfile.mkdtemp(prefix="axon_sandbox_test_"))
+            ws = Path(tempfile.mkdtemp(prefix="flow_sandbox_test_"))
             shutil.copy(
                 Path(__file__).parent.parent / "app" / "plugins" / "base.py",
                 ws / "plugin_base.py",
@@ -495,7 +495,7 @@ class TestWorkerDefaultTimeout(unittest.TestCase):
             return None
 
         async def run():
-            ws = Path(tempfile.mkdtemp(prefix="axon_sandbox_test_"))
+            ws = Path(tempfile.mkdtemp(prefix="flow_sandbox_test_"))
             shutil.copy(
                 Path(__file__).parent.parent / "app" / "plugins" / "base.py",
                 ws / "plugin_base.py",

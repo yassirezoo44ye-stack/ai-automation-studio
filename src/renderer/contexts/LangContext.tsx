@@ -4,7 +4,7 @@ import { LangContext, type Lang } from "./lang";
 
 function getStoredLang(): Lang {
   try {
-    const stored = localStorage.getItem("axon-lang");
+    const stored = localStorage.getItem("flow-lang");
     if (stored === "en" || stored === "ar") return stored;
     if (navigator.language?.toLowerCase().startsWith("ar")) return "ar";
   } catch {
@@ -16,7 +16,7 @@ function getStoredLang(): Lang {
 function applyLang(l: Lang) {
   document.documentElement.lang = l;
   document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
-  try { localStorage.setItem("axon-lang", l); } catch { /* ignore */ }
+  try { localStorage.setItem("flow-lang", l); } catch { /* ignore */ }
   void i18n.changeLanguage(l);
 }
 

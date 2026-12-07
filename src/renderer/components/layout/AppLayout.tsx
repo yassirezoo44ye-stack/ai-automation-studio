@@ -1,8 +1,7 @@
-import { lazy, Suspense, useState, useCallback, useEffect } from "react";
+import { lazy, Suspense, useState, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppContext } from "../../contexts/app";
-import { useAuth } from "../../contexts/AuthContext";
-import { useOrg } from "../../contexts/OrgContext";
+import { BrandWordmark } from "../../BrandWordmark";
 import { PageTransition } from "../../shared/ui/gold";
 import { ErrorBoundary } from "../../shared/ui/ErrorBoundary";
 import { LoadingSpinner } from "../../shared/ui/LoadingSpinner";
@@ -11,6 +10,7 @@ import { CommandPalette } from "./CommandPalette";
 import { CopilotButton } from "../../shared/ui/copilot";
 import { NotificationBell } from "../../shared/ui/notifications";
 import type { Page } from "../../types";
+import "./WorkspaceShell.css";
 
 // When a deploy replaces a lazy chunk the old in-memory bundle references the
 // old hash, which 404s.  Catch only genuine stale-chunk TypeErrors (identified
@@ -136,47 +136,32 @@ function SearchIcon() {
   );
 }
 
-/** Global top bar — breadcrumb + search shortcut + theme + notifications + user */
+/** Global top bar — page name and utilities; workspace identity stays in the sidebar. */
 function PageTopBar({ onOpenCmd }: { onOpenCmd: () => void }) {
   const { t } = useTranslation("common");
   const { page, theme, toggleTheme } = useAppContext();
 
-  const { user }       = useAuth();
-  const { currentOrg } = useOrg();
-
   const navKey = PAGE_NAV_KEY[page];
   const pageTitle = navKey ? t(`sidebar.nav.${navKey}`) : page;
-
-  const initials = user?.email
-    ? user.email.substring(0, 2).toUpperCase()
-    : "FL";
+  const macShortcut = /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
-    <div className="flow-topbar">
+    <header className="flow-topbar">
       <div className="flow-topbar__left">
-        {/* Org name when available */}
-        {currentOrg && (
-          <>
-            <span style={{ fontSize: 12, color: "var(--t3)", flexShrink: 0, maxWidth: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {currentOrg.name}
-            </span>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ color: "var(--b2)", flexShrink: 0 }}>
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
-          </>
-        )}
+        <BrandWordmark className="flow-topbar__brand" />
         <span className="flow-topbar__crumb">{pageTitle}</span>
       </div>
       <div className="flow-topbar__right">
         {/* Search shortcut */}
-        <button className="flow-topbar__search" onClick={onOpenCmd} aria-label={t("appLayout.openCommandPalette", { defaultValue: "Open command palette" })}>
+        <button type="button" className="flow-topbar__search" onClick={onOpenCmd} aria-label={t("appLayout.openCommandPalette")} aria-keyshortcuts={macShortcut ? "Meta+K" : "Control+K"}>
           <SearchIcon />
-          <span style={{ color: "var(--t4)", fontSize: 12 }}>{t("appLayout.search", { defaultValue: "Search…" })}</span>
-          <span className="flow-topbar__kbd">⌘K</span>
+          <span>{t("appLayout.search")}</span>
+          <kbd className="flow-topbar__kbd" dir="ltr" aria-hidden="true">{macShortcut ? "⌘K" : "Ctrl+K"}</kbd>
         </button>
 
         {/* Theme toggle */}
         <button
+          type="button"
           className="flow-topbar__btn"
           onClick={toggleTheme}
           title={theme === "dark" ? t("sidebar.switchToLight") : t("sidebar.switchToDark")}
@@ -186,26 +171,9 @@ function PageTopBar({ onOpenCmd }: { onOpenCmd: () => void }) {
         </button>
 
         {/* Notification bell */}
-        <NotificationBell collapsed />
-
-        {/* User avatar chip */}
-        {user && (
-          <div
-            title={user.email}
-            aria-label={user.email}
-            style={{
-              width: 28, height: 28, borderRadius: "50%", flexShrink: 0,
-              background: "linear-gradient(135deg, var(--accent), var(--teal))",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 10, fontWeight: 700, color: "#fff",
-              cursor: "default", userSelect: "none",
-            }}
-          >
-            {initials}
-          </div>
-        )}
+        <NotificationBell collapsed triggerClassName="flow-topbar__btn" />
       </div>
-    </div>
+    </header>
   );
 }
 
@@ -276,7 +244,15 @@ export function AppLayout() {
   const { setPage, isPageTransitioning } = useAppContext();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cmdOpen,    setCmdOpen]    = useState(false);
-  const closeMobile = useCallback(() => setMobileOpen(false), []);
+  const mobileTrigger = useRef<HTMLButtonElement>(null);
+  const closeMobile = useCallback(() => {
+    setMobileOpen(false);
+    mobileTrigger.current?.focus();
+  }, []);
+  const closeMobileAfterNavigation = useCallback(() => {
+    setMobileOpen(false);
+    if (mobileOpen) document.getElementById("main-content")?.focus();
+  }, [mobileOpen]);
 
   useEffect(() => {
     function handler(e: KeyboardEvent) {
@@ -284,11 +260,14 @@ export function AppLayout() {
         e.preventDefault();
         setCmdOpen(v => !v);
       }
-      if (e.key === "Escape") setCmdOpen(false);
+      if (e.key === "Escape") {
+        if (cmdOpen) setCmdOpen(false);
+        else if (mobileOpen && !e.defaultPrevented) closeMobile();
+      }
     }
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [closeMobile, cmdOpen, mobileOpen]);
 
   const handleCmdNavigate = useCallback((p: Page) => {
     setPage(p);
@@ -302,9 +281,12 @@ export function AppLayout() {
 
       {/* Mobile hamburger */}
       <button
+        ref={mobileTrigger}
+        type="button"
         className="mobile-menu-btn"
         onClick={() => setMobileOpen(v => !v)}
         aria-label={t("appLayout.openNavMenu")}
+        aria-controls="workspace-sidebar"
         aria-expanded={mobileOpen}
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -313,8 +295,8 @@ export function AppLayout() {
       </button>
 
       <div className="app-layout">
-        <Sidebar mobileOpen={mobileOpen} onMobileClose={closeMobile} />
-        <main id="main-content" className="app-main">
+        <Sidebar mobileOpen={mobileOpen} onMobileClose={closeMobile} onMobileNavigate={closeMobileAfterNavigation} />
+        <main id="main-content" className="app-main" tabIndex={-1}>
           {/* Global top bar */}
           <PageTopBar onOpenCmd={() => setCmdOpen(v => !v)} />
 

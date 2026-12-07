@@ -43,6 +43,7 @@
     "description": "Create a task or extract them from an AI conversation."
   },
   "workflows": {
+    "freshHint": "Nothing is running yet as a result of opening this page. Browse the templates below before starting a demo.",
     "activeRuns": "Active Workflow Runs",
     "refresh": "↻ Refresh",
     "empty": "No active runs — start a workflow below.",
@@ -118,5 +119,11 @@
     "close": "Close details",
     "loading": "Loading run…",
     "failed": "Could not load this run. Retry or check your access."
+  },
+  "noOrg": {
+    "title": "No organization selected",
+    "descriptionNoOrgs": "Automation runs belong to an organization. Create one first.",
+    "descriptionHasOrgs": "Pick an organization on the Organizations page to see its automation runs.",
+    "action": "Go to Organizations"
   }
 }

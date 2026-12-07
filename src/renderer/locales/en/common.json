@@ -7,6 +7,7 @@
   "activity": "Activity history"
 },
   "sidebar": {
+    "tagline": "Your AI assistant",
     "groups": {
       "main": "Main",
       "workspace": "Workspace",
@@ -65,7 +66,10 @@
   "appLayout": {
     "skipToContent": "Skip to main content",
     "loadingWorkspace": "Loading workspace…",
-    "openNavMenu": "Open navigation menu"
+    "openNavMenu": "Open navigation menu",
+    "closeNavMenu": "Close navigation menu",
+    "openCommandPalette": "Open command palette",
+    "search": "Search…"
   },
   "cmdPalette": {
     "searchPlaceholder": "Search pages, actions…",
@@ -103,14 +107,52 @@
   },
   "newProject": {
     "pageTitle": "New Project",
-    "subtitle": "What would you like to build today?",
+    "subtitle": "Choose what you want to make. The next screen is where you start.",
     "types": {
-      "business":    { "title": "Business Lab",    "desc": "Market analysis, plans & strategies" },
-      "application": { "title": "Application",     "desc": "Build web & mobile apps with AI" },
-      "saas":        { "title": "SaaS Product",    "desc": "Launch with billing, auth & teams" },
-      "design":      { "title": "Design Studio",   "desc": "Visual prototypes & UI design" },
-      "automation":  { "title": "Automation",      "desc": "Workflows & trigger-action flows" }
-    }
+      "business": {
+        "title": "Business Lab",
+        "desc": "Describe a business idea and work through a plan.",
+        "action": "Open Business Lab"
+      },
+      "application": {
+        "title": "Application",
+        "desc": "Describe an app, then review its plan before building.",
+        "action": "Describe your app"
+      },
+      "saas": {
+        "title": "SaaS Product",
+        "desc": "Start a product for multiple customers, with accounts and billing.",
+        "action": "Open SaaS Factory"
+      },
+      "design": {
+        "title": "Design Studio",
+        "desc": "Start with a blank canvas for a screen or prototype.",
+        "action": "Open a blank canvas"
+      },
+      "automation": {
+        "title": "Automation",
+        "desc": "Explore workflow templates and track their runs.",
+        "action": "Open Workflows"
+      }
+    },
+    "businessForm": {
+      "title": "New business plan",
+      "idea": "Describe the business idea",
+      "ideaPlaceholder": "What do you want to build? Who is the customer? What problem does it solve?",
+      "industry": "Industry (optional)",
+      "stage": "Project stage",
+      "stageIdea": "Idea",
+      "mvp": "Prototype",
+      "growth": "Growth",
+      "scale": "Scale",
+      "tooShort": "Describe your idea in at least two sentences",
+      "start": "Start analysis",
+      "creating": "Creating…",
+      "hide": "Hide plan form",
+      "show": "+ New plan"
+    },
+    "otherTitle": "Other ways to start",
+    "hint": "Opening a workspace doesn’t create a project."
   },
   "actions": {
     "more": "More",

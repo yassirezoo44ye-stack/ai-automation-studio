@@ -45,7 +45,7 @@ import { AIPanel }                   from "./components/Panels/AIPanel";
 import { PropertiesPanel }           from "./components/Panels/PropertiesPanel";
 import { ExportModal }               from "./components/Modals/ExportModal";
 import { AICommandBar }              from "./components/Modals/AICommandBar";
-import type { PanelId, Tool }        from "./types/canvas.types";
+import type { DesignProject, PanelId, Tool }        from "./types/canvas.types";
 import type { Template }             from "./types/canvas.types";
 import { findById, loadJSONToCanvas } from "./utils/fabricUtils";
 import styles                        from "./DesignStudio.module.css";
@@ -55,9 +55,9 @@ function DesignStudioInner() {
   const { t } = useTranslation("designStudio");
   const toast = useToast();
   const { state, dispatch, setTool, setSelectedIds, setPanel } = useDesign();
-  const { feedIntent, setFeedIntent } = useAppContext();
+  const { feedIntent, setFeedIntent, freshProjectEntry } = useAppContext();
   // Capture feedIntent at mount time to avoid re-running the effect on context changes
-  const mountFeedIntentRef = useRef(feedIntent);
+  const mountFeedIntentRef = useRef(freshProjectEntry ? null : feedIntent);
 
   // ── App Builder state ─────────────────────────────────────────────────────
   const [studioMode,       setStudioMode]       = useState<StudioMode>("design");
@@ -89,7 +89,7 @@ function DesignStudioInner() {
   // Resume last design on mount
   const hasLoadedSavedDesignRef = useRef(false);
   useEffect(() => {
-    if (hasLoadedSavedDesignRef.current) return;
+    if (freshProjectEntry || hasLoadedSavedDesignRef.current) return;
     hasLoadedSavedDesignRef.current = true;
     void (async () => {
       try {
@@ -109,7 +109,7 @@ function DesignStudioInner() {
         designIdRef.current = d.id;
       } catch { /* network unavailable — start blank */ }
     })();
-  }, [getCanvas]);
+  }, [freshProjectEntry, getCanvas]);
 
   // History
   const { saveSnapshot, undo, redo, canUndo, canRedo } = useHistory(
@@ -127,34 +127,36 @@ function DesignStudioInner() {
     return () => { fc.off("object:modified", handler); };
   }, [getCanvas, saveSnapshot]);
 
-  // Auto-save
-  useAutoSave({
+  // Manual and automatic saves share one queue and the same server acknowledgement.
+  const persistDesign = useCallback(async (proj: DesignProject) => {
+    const page = proj.pages.find(p => p.id === proj.currentPageId);
+    if (!page) throw new Error("Missing canvas page");
+    const response = await apiFetch("/api/design/canvases", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        design_id: designIdRef.current,
+        name: proj.name,
+        canvas_json: page.json ?? {},
+        thumbnail: getThumbnail(),
+        width: page.width,
+        height: page.height,
+      }),
+    });
+    if (!response.ok) throw new Error("Design save failed");
+    const data = await response.json() as { id?: string };
+    if (!data.id) throw new Error("Missing saved canvas ID");
+    designIdRef.current = data.id;
+  }, [getThumbnail]);
+
+  const markSaved = useCallback(() => dispatch({ type: "MARK_SAVED" }), [dispatch]);
+  const reportSaveError = useCallback(() => toast(t("shell.saveFailed"), "err"), [toast, t]);
+  const handleSave = useAutoSave({
     project: state.project,
     unsaved: state.unsaved,
-    onSave:  useCallback(async (proj) => {
-      const page = proj.pages.find(p => p.id === proj.currentPageId);
-      if (!page) return;
-      try {
-        const r = await apiFetch("/api/design/canvases", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            design_id:   designIdRef.current,
-            name:        proj.name,
-            canvas_json: page.json ?? {},
-            thumbnail:   getThumbnail(),
-            width:       page.width,
-            height:      page.height,
-          }),
-        });
-        if (r.ok) {
-          const data = await r.json() as { id: string };
-          designIdRef.current = data.id;
-        }
-      } catch { /* non-fatal */ }
-    }, [getThumbnail]),
-    onSaved: () => dispatch({ type: "MARK_SAVED" }),
-    enabled: true,
+    onSave: persistDesign,
+    onSaved: markSaved,
+    onError: reportSaveError,
   });
 
   // Tool change handler (unchanged from original)
@@ -244,33 +246,6 @@ function DesignStudioInner() {
     if (obj) { fc.setActiveObject(obj); fc.renderAll(); }
   }, [getCanvas]);
 
-  const handleSave = useCallback(async () => {
-    const thumb = getThumbnail();
-    dispatch({ type: "UPDATE_PAGE_THUMB", pageId: state.project.currentPageId, thumbnail: thumb });
-    const page = state.project.pages.find(p => p.id === state.project.currentPageId);
-    if (page) {
-      try {
-        const r = await apiFetch("/api/design/canvases", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            design_id:   designIdRef.current,
-            name:        state.project.name,
-            canvas_json: page.json ?? {},
-            thumbnail:   thumb,
-            width:       page.width,
-            height:      page.height,
-          }),
-        });
-        if (r.ok) {
-          const data = await r.json() as { id: string };
-          designIdRef.current = data.id;
-        }
-      } catch { /* non-fatal */ }
-    }
-    dispatch({ type: "MARK_SAVED" });
-  }, [dispatch, getThumbnail, state.project]);
-
   // AI app ready: store the canvas_id so we can open it
   const handleAppReady = useCallback((_appId: string, canvasId: string | null) => {
     // Phase 1: just close the modal and note the canvas_id.
@@ -320,6 +295,10 @@ function DesignStudioInner() {
         onModeChange={setStudioMode}
         onBuildWithAI={() => setShowAICommandBar(true)}
       />
+
+      {freshProjectEntry && (
+        <p className={styles.freshHint}>{t("shell.freshHint")}</p>
+      )}
 
       <div className={styles.body}>
         {/* ── Left column: drawing tools + unified sidebar ─────────────────── */}

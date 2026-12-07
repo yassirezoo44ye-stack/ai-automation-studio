@@ -1,3 +1,4 @@
+import { ShortsExport } from "./ShortsExport";
 import { WorkspaceDetails } from "../../shared/ui/WorkspaceDetails";
 /**
  * Training Studio — Phase 1 Production UI
@@ -1061,6 +1062,7 @@ function VideoStudioSection() {
         </div>
 
         <div style={{ padding: "20px 24px" }}>
+          <ShortsExport />
           {!selLesson ? (
             <EmptyState icon={<VideoIconLg />} title={t("videoStudio.selectLesson")} description="" />
           ) : videos.length === 0 ? (

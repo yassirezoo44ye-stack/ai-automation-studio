@@ -6,6 +6,13 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { BusinessLabPage } from "../BusinessLabPage";
 
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key }),
+}));
+
+const state = vi.hoisted(() => ({ freshProjectEntry: false }));
+vi.mock("../../../contexts/app", () => ({ useAppContext: () => state }));
+
 // Mock the service
 vi.mock("../services/businessService", () => ({
   businessService: {
@@ -69,6 +76,22 @@ describe("BusinessLabPage", () => {
   });
   beforeEach(() => {
     vi.clearAllMocks();
+    state.freshProjectEntry = false;
+  });
+
+  it("shows the fresh-entry form without creating a plan and keeps writing when collapsed", async () => {
+    const { businessService } = await import("../services/businessService");
+    state.freshProjectEntry = true;
+    render(<BusinessLabPage />);
+    const idea = screen.getByRole("textbox", { name: "وصف فكرة العمل" });
+    fireEvent.change(idea, { target: { value: "فكرة لتحسين متابعة الطلبات" } });
+    fireEvent.click(screen.getByRole("button", { name: "إخفاء نموذج الخطة" }));
+    expect(idea).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "+ خطة جديدة" }));
+    expect(idea).toBeVisible();
+    expect(idea).toHaveValue("فكرة لتحسين متابعة الطلبات");
+    expect(businessService.createPlan).not.toHaveBeenCalled();
+    await waitFor(() => expect(businessService.listPlans).toHaveBeenCalledOnce());
   });
 
   it("renders the empty state", async () => {

@@ -25,7 +25,9 @@ export interface FeedIntent {
 
 export interface AppContextType {
   page: Page;
-  setPage: (p: Page) => void;
+  setPage: (p: Page, options?: { freshProject?: boolean }) => void;
+  /** Entered from a new-project card: do not resume a previous project. */
+  freshProjectEntry: boolean;
   /** True while a page switch that suspended on an uncached lazy chunk is still resolving. */
   isPageTransitioning: boolean;
   sidebarCollapsed: boolean;
@@ -52,6 +54,7 @@ export interface AppContextType {
 export const AppContext = createContext<AppContextType>({
   page: "home",
   setPage: () => {},
+  freshProjectEntry: false,
   isPageTransitioning: false,
   sidebarCollapsed: false,
   setSidebarCollapsed: () => {},

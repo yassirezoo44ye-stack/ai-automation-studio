@@ -342,7 +342,7 @@ function FacebookPage({ toast }: { toast: (m: string, k?: "ok"|"err"|"info") => 
           <GlassCard key={i} style={{ display: "flex", flexDirection: "column", gap: 14, animation: "slideIn .25s ease" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ width: 28, height: 28, borderRadius: 8, background: "linear-gradient(135deg, var(--accent), var(--accent-2))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, color: "#fff" }}>{i + 1}</span>
+                <span style={{ width: 28, height: 28, borderRadius: 8, background: "linear-gradient(135deg, var(--accent), var(--accent-2))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, color: "var(--on-accent)" }}>{i + 1}</span>
                 <span style={{ fontSize: 13, fontWeight: 600, color: "var(--t1)" }}>{t("facebook.variation", { n: i + 1 })}</span>
               </div>
               <GoldButton variant="ghost" onClick={() => copy(v.text + (v.hashtags?.length ? "\n\n" + v.hashtags.join(" ") : ""), i)} style={{ fontSize: 12, padding: "5px 12px" }}>

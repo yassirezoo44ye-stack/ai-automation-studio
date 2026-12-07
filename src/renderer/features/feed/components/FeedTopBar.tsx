@@ -1,3 +1,4 @@
+import BrandMark from "../../../BrandMark";
 import { useTranslation } from "react-i18next";
 import type { FeedTab } from "../types/feed.types";
 
@@ -19,7 +20,7 @@ export function FeedTopBar({ activeTab, onTabChange }: FeedTopBarProps) {
     <div className="feed-topbar" role="tablist" aria-label={t("topBar.ariaLabel")}>
       {/* Flow logo mark */}
       <span className="feed-topbar__logo" aria-hidden>
-        ⚡
+        <BrandMark size={23} />
       </span>
 
       {/* Tab pills */}

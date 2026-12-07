@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useAuth, MfaRequiredError } from "../../contexts/AuthContext";
 import type { MfaChallenge } from "../../contexts/AuthContext";
 import { trackEvent } from "../../lib/utm";
-import AxonLogo from "../../AxonLogo";
+import BrandMark from "../../BrandMark";
+import { BrandWordmark } from "../../BrandWordmark";
 import { parseJSON } from "../../utils/api";
 import { useForm } from "../../shared/forms/useForm";
 import { useAsyncSubmit } from "../../shared/forms/useAsyncSubmit";
@@ -34,7 +35,7 @@ const S = {
     flex: 1, padding: "8px 0", borderRadius: 8, border: "none", cursor: "pointer",
     fontSize: 13, fontWeight: 600, transition: "all .15s",
     background: active ? "var(--accent)" : "transparent",
-    color: active ? "#fff" : "var(--t3)",
+    color: active ? "var(--on-accent)" : "var(--t3)",
   }),
   divider: {
     display: "flex", alignItems: "center", gap: 10,
@@ -98,7 +99,7 @@ function OAuthRow({ onSelect, disabled = false }: { onSelect: (provider: "google
   const { t } = useTranslation("auth");
   return (
     <>
-      <div style={S.oauthRow}>
+      <div style={S.oauthRow} className="auth-oauth-row">
         <button disabled={disabled} style={S.oauthBtn("#4285F4")} onClick={() => onSelect("google")} type="button">
           <GoogleIcon /> {t("oauth.google")}
         </button>
@@ -121,7 +122,7 @@ function BenefitItem({ text }: { text: string }) {
     <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
       <div style={{
         width: 22, height: 22, borderRadius: 6,
-        background: "rgba(11,122,112,0.15)",
+        background: "rgba(var(--teal-rgb),0.15)",
         display: "flex", alignItems: "center", justifyContent: "center",
         flexShrink: 0, marginTop: 1,
       }}>
@@ -194,6 +195,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
 
   // ── Login ──────────────────────────────────────────────────────────────────
   const loginSubmit = useAsyncSubmit<void>();
+  const [unverifiedEmail, setUnverifiedEmail] = useState("");
   const loginForm = useForm<LoginValues>({
     initialValues: { email: "", password: "", remember: false },
     validators: {
@@ -209,6 +211,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           setLocalMfaChallenge({ token: err.challengeToken, remember: err.remember });
           return;
         }
+        setUnverifiedEmail(err instanceof Error && err.message === "email_not_verified" ? values.email : "");
         throw err;
       }
     }),
@@ -269,12 +272,12 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
 
   // ── Resend verification (button action, no fields) ────────────────────────
   const resendSubmit = useAsyncSubmit<{ message: string }>();
-  function handleResend() {
-    if (!registeredEmail) return;
+  function handleResend(email = registeredEmail) {
+    if (!email) return;
     resendSubmit.run(async signal => {
       const res = await fetch(`${API}/api/auth/resend-verification`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: registeredEmail }),
+        body: JSON.stringify({ email }),
         signal,
       });
       return parseJSON<{ message: string }>(res, "/api/auth/resend-verification");
@@ -314,7 +317,9 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
       <style>{`
         .auth-split {
           display: flex;
-          min-height: 100vh;
+          height: 100%;
+          height: 100dvh;
+          min-height: 0;
           font-family: var(--font-sans);
         }
         .auth-left {
@@ -325,21 +330,29 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           padding: 56px 52px;
           background: var(--bg-base);
           background-image:
-            radial-gradient(ellipse 140% 80% at 15% 65%, rgba(110,50,224,0.14) 0%, transparent 65%),
-            radial-gradient(ellipse 70% 55% at 85% 10%, rgba(11,122,112,0.10) 0%, transparent 55%);
+            radial-gradient(ellipse 140% 80% at 15% 65%, rgba(var(--accent-rgb),0.14) 0%, transparent 65%),
+            radial-gradient(ellipse 70% 55% at 85% 10%, rgba(var(--teal-rgb),0.10) 0%, transparent 55%);
           border-inline-end: 1px solid var(--b1);
           overflow: hidden;
         }
         .auth-right {
           flex: 1;
+          min-height: 0;
+          min-width: 0;
           display: flex;
+          flex-direction: column;
           align-items: center;
-          justify-content: center;
           padding: 40px 32px;
           overflow-y: auto;
+          overscroll-behavior-y: contain;
           background: var(--bg-base);
-          background-image: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(110,50,224,0.06) 0%, transparent 70%);
+          background-image: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(var(--accent-rgb),0.06) 0%, transparent 70%);
         }
+        .auth-card {
+          flex: 0 0 auto;
+          margin-block: auto;
+        }
+        .auth-oauth-row { flex-wrap: wrap; }
         .auth-card-logo {
           display: none;
           justify-content: center;
@@ -348,7 +361,8 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
         @media (max-width: 768px) {
           .auth-split { flex-direction: column; }
           .auth-left  { display: none; }
-          .auth-right { padding: 16px; min-height: 100vh; align-items: flex-start; padding-top: 40px; }
+          .auth-right { padding: 16px 16px max(16px, env(safe-area-inset-bottom)); }
+          .auth-right .auth-card { padding: 24px 16px !important; }
           .auth-card-logo { display: flex; }
         }
       `}</style>
@@ -357,7 +371,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
         {/* ── Left hero panel ── */}
         <div className="auth-left" aria-hidden="true">
           <div style={{ marginBottom: 40 }}>
-            <AxonLogo size={44} />
+            <div className="auth-brand-lockup"><BrandMark size={44} /><BrandWordmark /></div>
           </div>
           <h2 style={{
             fontSize: 30, fontWeight: 800, lineHeight: 1.25, letterSpacing: "-0.02em",
@@ -380,10 +394,10 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
 
         {/* ── Right panel (auth card) ── */}
         <div className="auth-right">
-          <div style={S.card}>
+          <div style={S.card} className="auth-card">
             {/* Logo — hidden on desktop (shown in left panel), visible on mobile */}
             <div className="auth-card-logo">
-              <AxonLogo size={48} />
+              <div className="auth-brand-lockup"><BrandMark size={48} /><BrandWordmark /></div>
             </div>
 
             {onBack && (
@@ -429,7 +443,21 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
             {effectiveTab === "login" && (
               <>
                 <OAuthRow onSelect={handleOAuth} disabled={oauthStarting} />
-                {loginSubmit.error && <ErrorBanner message={loginSubmit.error} suggestedFix={loginSubmit.suggestedFix} onRetry={loginForm.isValid ? loginSubmit.retry : undefined} />}
+                {loginSubmit.error === "email_not_verified" ? (
+                  <>
+                    <ErrorBanner message={t("verify.loginUnverified")} />
+                    {unverifiedEmail === loginForm.values.email && (
+                      <>
+                        <button type="button" style={S.btnText} disabled={resendSubmit.isSubmitting || resendSubmit.success}
+                          onClick={() => handleResend(unverifiedEmail)}>
+                          {resendSubmit.isSubmitting ? t("verify.sending") : t("verify.resend")}
+                        </button>
+                        {resendSubmit.error && <ErrorBanner message={t("verify.resendFailed")} />}
+                        {resendSubmit.success && <SuccessBanner message={t("verify.resendRequested")} />}
+                      </>
+                    )}
+                  </>
+                ) : loginSubmit.error && <ErrorBanner message={loginSubmit.error} suggestedFix={loginSubmit.suggestedFix} onRetry={loginForm.isValid ? loginSubmit.retry : undefined} />}
                 <form onSubmit={loginForm.handleSubmit} noValidate>
                   <EmailField {...loginForm.register("email")} label={t("login.email")} required autoFocus autoComplete="email" />
                   <PasswordField {...loginForm.register("password")} label={t("login.password")} required autoComplete="current-password" />
@@ -440,7 +468,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
                       {t("login.forgotPassword")}
                     </button>
                   </div>
-                  <SubmitButton loading={loginSubmit.isSubmitting} loadingText={t("login.submitting")}>{t("login.submit")}</SubmitButton>
+                  <SubmitButton emoji="🔑" loading={loginSubmit.isSubmitting} loadingText={t("login.submitting")}>{t("login.submit")}</SubmitButton>
                 </form>
               </>
             )}
@@ -456,7 +484,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
                   <PasswordField {...registerForm.register("password")} label={t("register.password")} required autoComplete="new-password"
                     hint={!registerForm.errors.password ? t("register.passwordHint") : undefined} />
                   <PasswordField {...registerForm.register("confirmPassword")} label={t("register.confirmPassword")} required autoComplete="new-password" />
-                  <SubmitButton loading={registerSubmit.isSubmitting} loadingText={t("register.submitting")}>{t("register.submit")}</SubmitButton>
+                  <SubmitButton emoji="✨" loading={registerSubmit.isSubmitting} loadingText={t("register.submitting")}>{t("register.submit")}</SubmitButton>
                 </form>
               </>
             )}
@@ -474,7 +502,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
                 <GoldButton disabled={resendSubmit.isSubmitting} onClick={() => switchTab("login")} style={{ width: "100%" }}>
                   {t("verify.goToSignIn")}
                 </GoldButton>
-                <button type="button" style={S.btnText} disabled={resendSubmit.isSubmitting} onClick={handleResend}>
+                <button type="button" style={S.btnText} disabled={resendSubmit.isSubmitting} onClick={() => handleResend()}>
                   {resendSubmit.isSubmitting ? t("verify.sending") : t("verify.resend")}
                 </button>
               </div>

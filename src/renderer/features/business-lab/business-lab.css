@@ -6,3 +6,8 @@
   .business-lab-content { flex: none !important; overflow: visible !important; }
   .business-lab-content > div { flex-wrap: wrap; }
 }
+
+.business-plan-form { width: min(100%, 680px); box-sizing: border-box; padding: 14px; margin-inline: auto; }
+@media (max-width: 767px) {
+  .business-lab:has(.business-plan-form:not([hidden])) .business-lab-sidebar { max-height: 21dvh; }
+}

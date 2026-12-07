@@ -18,9 +18,9 @@ function jsonResponse(status: number, body: unknown): Response {
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
-  delete (window as unknown as Record<string, unknown>).__axon_access_token;
-  delete (window as unknown as Record<string, unknown>).__axon_refresh_fn;
-  delete (window as unknown as Record<string, unknown>).__axon_org_id;
+  delete (window as unknown as Record<string, unknown>).__flow_access_token;
+  delete (window as unknown as Record<string, unknown>).__flow_refresh_fn;
+  delete (window as unknown as Record<string, unknown>).__flow_org_id;
   localStorage.clear();
 });
 
@@ -35,10 +35,10 @@ describe("apiFetch — 401 token_expired refresh-and-retry", () => {
       .mockResolvedValueOnce(jsonResponse(401, { detail: "Token expired", error: "token_expired" }))
       .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
 
-    (window as unknown as Record<string, unknown>).__axon_access_token = "stale-jwt";
-    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__axon_refresh_fn =
+    (window as unknown as Record<string, unknown>).__flow_access_token = "stale-jwt";
+    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__flow_refresh_fn =
       vi.fn(async () => {
-        (window as unknown as Record<string, string>).__axon_access_token = "fresh-jwt";
+        (window as unknown as Record<string, string>).__flow_access_token = "fresh-jwt";
         return { token: "fresh-jwt" };
       });
 
@@ -103,7 +103,7 @@ describe("apiFetch — 401 token_expired refresh-and-retry", () => {
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce(jsonResponse(401, { detail: "Token expired", error: "token_expired" }));
 
-    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__axon_refresh_fn =
+    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__flow_refresh_fn =
       vi.fn(async () => ({ token: null }));
 
     const res = await apiFetch("/api/projects");
@@ -116,7 +116,7 @@ describe("apiFetch — 401 token_expired refresh-and-retry", () => {
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce(jsonResponse(401, { detail: "Subscription required" }));
     const refreshFn = vi.fn();
-    (window as unknown as Record<string, unknown>).__axon_refresh_fn = refreshFn;
+    (window as unknown as Record<string, unknown>).__flow_refresh_fn = refreshFn;
 
     const res = await apiFetch("/api/projects");
 
@@ -129,7 +129,7 @@ describe("apiFetch — 401 token_expired refresh-and-retry", () => {
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce(jsonResponse(401, { detail: "Token expired", error: "token_expired" }));
     const refreshFn = vi.fn();
-    (window as unknown as Record<string, unknown>).__axon_refresh_fn = refreshFn;
+    (window as unknown as Record<string, unknown>).__flow_refresh_fn = refreshFn;
 
     const res = await apiFetch("/api/auth/me");
 
@@ -142,7 +142,7 @@ describe("apiFetch — 401 token_expired refresh-and-retry", () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(401, { detail: "Token expired", error: "token_expired" }))
       .mockResolvedValueOnce(jsonResponse(401, { detail: "Token expired", error: "token_expired" }));
-    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__axon_refresh_fn =
+    (window as unknown as Record<string, () => Promise<{ token: string | null }>>).__flow_refresh_fn =
       vi.fn(async () => ({ token: "fresh-jwt" }));
 
     const res = await apiFetch("/api/projects");
@@ -166,7 +166,7 @@ describe("authH — always sends both credential headers when available", () => 
   it("lets the browser set the multipart boundary while preserving bearer authentication", async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { created: true }));
-    (window as unknown as Record<string, string>).__axon_access_token = "publisher-jwt";
+    (window as unknown as Record<string, string>).__flow_access_token = "publisher-jwt";
     const data = new FormData();
     data.set("title", "Reviewed lesson");
     await apiFetch("/api/study-library/lessons", { method: "POST", body: data });
@@ -178,8 +178,8 @@ describe("authH — always sends both credential headers when available", () => 
 
   it("includes X-Sub-Token, Authorization, and X-Organization-Id when all three are set", () => {
     localStorage.setItem("sub_token", "sub-tok");
-    (window as unknown as Record<string, string>).__axon_access_token = "jwt-tok";
-    (window as unknown as Record<string, string>).__axon_org_id = "org-1";
+    (window as unknown as Record<string, string>).__flow_access_token = "jwt-tok";
+    (window as unknown as Record<string, string>).__flow_org_id = "org-1";
 
     const headers = authH();
 
@@ -192,13 +192,13 @@ describe("authH — always sends both credential headers when available", () => 
 describe("session recovery boundaries", () => {
   const globals = window as unknown as Record<string, unknown>;
   it("rotates captured auth headers while preserving the original organization and body", async () => {
-    globals.__axon_access_token = "old";
-    globals.__axon_org_id = "original-org";
+    globals.__flow_access_token = "old";
+    globals.__flow_org_id = "original-org";
     localStorage.setItem("sub_token", "old-sub");
     const headers = authH();
-    globals.__axon_refresh_fn = async () => {
-      globals.__axon_access_token = "fresh";
-      globals.__axon_org_id = "different-org";
+    globals.__flow_refresh_fn = async () => {
+      globals.__flow_access_token = "fresh";
+      globals.__flow_org_id = "different-org";
       localStorage.setItem("sub_token", "fresh-sub");
       return { token: "fresh" };
     };
@@ -218,8 +218,8 @@ describe("session recovery boundaries", () => {
   });
 
   it.each(["", "another-account"])("does not replay after logout or an account switch (%s)", async currentToken => {
-    globals.__axon_access_token = "old";
-    globals.__axon_refresh_fn = async () => { globals.__axon_access_token = currentToken; return { token: "fresh" }; };
+    globals.__flow_access_token = "old";
+    globals.__flow_refresh_fn = async () => { globals.__flow_access_token = currentToken; return { token: "fresh" }; };
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401, { error: "token_expired" }));
     expect((await apiFetch("/api/projects")).status).toBe(401);
     expect(fetch).toHaveBeenCalledOnce();
@@ -227,17 +227,17 @@ describe("session recovery boundaries", () => {
 
   it("does not replay an aborted operation after refresh", async () => {
     const controller = new AbortController();
-    globals.__axon_access_token = "old";
-    globals.__axon_refresh_fn = async () => { controller.abort(); return { token: "fresh" }; };
+    globals.__flow_access_token = "old";
+    globals.__flow_refresh_fn = async () => { controller.abort(); return { token: "fresh" }; };
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401, { error: "token_expired" }));
     await expect(apiFetch("/api/projects", { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
     expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("does not replace explicitly supplied credentials for another identity", async () => {
-    globals.__axon_access_token = "browser-user";
+    globals.__flow_access_token = "browser-user";
     const refresh = vi.fn();
-    globals.__axon_refresh_fn = refresh;
+    globals.__flow_refresh_fn = refresh;
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(401, { error: "token_expired" }));
     await apiFetch("/api/projects", { headers: { authorization: "Bearer explicit-other-user" } });
     expect(refresh).not.toHaveBeenCalled();

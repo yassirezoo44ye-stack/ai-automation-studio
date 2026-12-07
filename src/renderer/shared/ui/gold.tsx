@@ -7,11 +7,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { BarrelEmoji, BarrelLabel, rollButtonLabel } from "./BarrelButton";
 
 /* ── Button ─────────────────────────────────────────────────────────────── */
 
 export function GoldButton({
-  children, onClick, variant = "primary", disabled, type = "button", title, style,
+  children, onClick, variant = "primary", disabled, type = "button", title, style, emoji,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -19,22 +20,28 @@ export function GoldButton({
   disabled?: boolean;
   type?: "button" | "submit";
   title?: string;
+  emoji?: string;
   /** Escape hatch for layout only (e.g. width: "100%") — visual styling stays in the g-btn* classes. */
   style?: CSSProperties;
 }) {
   const reduce = useReducedMotion();
+  const barrel = variant === "primary";
   return (
     <motion.button
       type={type}
       title={title}
-      className={`g-btn g-btn--${variant}`}
-      onClick={onClick}
+      className={`g-btn g-btn--${variant}${barrel ? " barrel-action" : ""}`}
+      onClick={event => {
+        if (barrel) rollButtonLabel(event.currentTarget);
+        onClick?.();
+      }}
       disabled={disabled}
       style={style}
       whileTap={reduce || disabled ? undefined : { scale: 0.97 }}
       whileHover={reduce || disabled ? undefined : { y: -1 }}
     >
-      {children}
+      {barrel && emoji && <BarrelEmoji emoji={emoji} />}
+      {barrel ? <BarrelLabel>{children}</BarrelLabel> : children}
     </motion.button>
   );
 }

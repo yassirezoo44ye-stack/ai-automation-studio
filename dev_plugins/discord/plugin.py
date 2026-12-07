@@ -43,7 +43,7 @@ AUTHORIZE_URL = "https://discord.com/oauth2/authorize"
 TOKEN_URL = "https://discord.com/api/oauth2/token"
 USERINFO_URL = "https://discord.com/api/users/@me"
 DEFAULT_SCOPES = ["identify", "email"]
-_HEADERS = {"Accept": "application/json", "User-Agent": "axon-plugin-sdk/discord"}
+_HEADERS = {"Accept": "application/json", "User-Agent": "flow-plugin-sdk/discord"}
 
 
 def _http_post_form(url: str, data: dict) -> dict:

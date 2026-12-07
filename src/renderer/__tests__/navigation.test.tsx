@@ -27,7 +27,7 @@
  * admin/platform pages) are intentionally hidden from the sidebar; they
  * remain in the app and are still reachable via direct URL or command palette.
  */
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { AppProvider } from "../contexts/AppContext";
 import { AppLayout } from "../components/layout/AppLayout";
@@ -35,8 +35,9 @@ import { AppLayout } from "../components/layout/AppLayout";
 vi.mock("../contexts/AuthContext", () => ({
   useAuth: () => ({ user: { email: "qa@example.com" }, logout: vi.fn() }),
 }));
+let currentOrg: { id: string; name: string } | null = null;
 vi.mock("../contexts/OrgContext", () => ({
-  useOrg: () => ({ orgs: [], currentOrgId: null, currentOrg: null, loading: false, setCurrentOrgId: vi.fn(), refreshOrgs: vi.fn(), createOrg: vi.fn() }),
+  useOrg: () => ({ orgs: currentOrg ? [currentOrg] : [], currentOrgId: currentOrg?.id ?? null, currentOrg, loading: false, setCurrentOrgId: vi.fn(), refreshOrgs: vi.fn(), createOrg: vi.fn() }),
 }));
 
 // Toggled per-test to exercise the ErrorBoundary-reset regression guard.
@@ -106,6 +107,7 @@ describe("navigation", () => {
 
   afterEach(() => {
     newProjectShouldThrow = false;
+    currentOrg = null;
   });
 
   it.each([
@@ -176,6 +178,35 @@ describe("navigation", () => {
       expect(screen.getByTitle(label)).toHaveAttribute("aria-current", "page");
     }
   }, 60000);
+
+  it("keeps organization and account details out of the shared heading without losing workspace context", async () => {
+    currentOrg = { id: "workspace", name: "gt" };
+    window.history.replaceState(null, "", "/new-project");
+    renderApp();
+    await screen.findByText("NEW_PROJECT_PAGE_CONTENT");
+    const header = document.querySelector<HTMLElement>(".flow-topbar")!;
+    expect(within(header).queryByText("gt")).not.toBeInTheDocument();
+    expect(within(header).queryByLabelText("qa@example.com")).not.toBeInTheDocument();
+    expect(screen.getByTitle("gt").closest("aside")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign Out" })).toBeInTheDocument();
+    expect(screen.getAllByRole("navigation", { name: "Main navigation" })).toHaveLength(1);
+  });
+
+  it("deduplicates the shell landmark and exposes drawer close and keyboard navigation", async () => {
+    renderApp();
+    await screen.findByText("HOME_PAGE_CONTENT");
+    const open = screen.getByRole("button", { name: "Open navigation menu" });
+    fireEvent.click(open);
+    expect(open).toHaveAttribute("aria-expanded", "true");
+    expect(open).toHaveAttribute("aria-controls", "workspace-sidebar");
+    fireEvent.click(screen.getByRole("button", { name: "Close navigation menu" }));
+    expect(open).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(open);
+    fireEvent.click(screen.getByRole("button", { name: "New Project" }));
+    await screen.findByText("NEW_PROJECT_PAGE_CONTENT");
+    expect(open).toHaveAttribute("aria-expanded", "false");
+  });
 
   it("survives rapid sequential navigation without ending up on the wrong page", async () => {
     renderApp();

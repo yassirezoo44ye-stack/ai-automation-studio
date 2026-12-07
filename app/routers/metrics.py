@@ -4,16 +4,16 @@ Prometheus metrics endpoint — Layer 13 surface.
 GET /metrics   returns text/plain Prometheus exposition format
 
 Exposes:
-  axon_http_requests_total{method, path, status}
-  axon_http_request_duration_seconds{method, path, quantile}
-  axon_agent_executions_total{agent, status}
-  axon_plans_total
-  axon_jobs_total{kind, status}
-  axon_cache_hits_total{backend}
-  axon_cache_misses_total{backend}
-  axon_ws_connections_active
-  axon_db_pool_size
-  axon_db_pool_idle
+  flow_http_requests_total{method, path, status}
+  flow_http_request_duration_seconds{method, path, quantile}
+  flow_agent_executions_total{agent, status}
+  flow_plans_total
+  flow_jobs_total{kind, status}
+  flow_cache_hits_total{backend}
+  flow_cache_misses_total{backend}
+  flow_ws_connections_active
+  flow_db_pool_size
+  flow_db_pool_idle
   process_uptime_seconds
 """
 from __future__ import annotations
@@ -95,78 +95,78 @@ def _build_metrics() -> str:
     lines: list[str] = []
 
     # ── HTTP requests ─────────────────────────────────────────────────────────
-    lines.append("# HELP axon_http_requests_total Total HTTP requests")
-    lines.append("# TYPE axon_http_requests_total counter")
+    lines.append("# HELP flow_http_requests_total Total HTTP requests")
+    lines.append("# TYPE flow_http_requests_total counter")
     for (method, path, status), count in http_requests_total.items():
         lbl = _labels(method=method, path=path, status=status)
-        lines.append(f"axon_http_requests_total{lbl} {count}")
+        lines.append(f"flow_http_requests_total{lbl} {count}")
 
     # ── HTTP latency ──────────────────────────────────────────────────────────
-    lines.append("# HELP axon_http_request_duration_seconds HTTP request latency")
-    lines.append("# TYPE axon_http_request_duration_seconds summary")
+    lines.append("# HELP flow_http_request_duration_seconds HTTP request latency")
+    lines.append("# TYPE flow_http_request_duration_seconds summary")
     for (method, path), durs in http_durations.items():
         for q in (0.5, 0.9, 0.99):
             lbl = _labels(method=method, path=path, quantile=str(q))
-            lines.append(f"axon_http_request_duration_seconds{lbl} {_quantile(durs, q):.6f}")
+            lines.append(f"flow_http_request_duration_seconds{lbl} {_quantile(durs, q):.6f}")
         lbl_sum   = _labels(method=method, path=path)
-        lines.append(f"axon_http_request_duration_seconds_sum{lbl_sum} {sum(durs):.6f}")
-        lines.append(f"axon_http_request_duration_seconds_count{lbl_sum} {len(durs)}")
+        lines.append(f"flow_http_request_duration_seconds_sum{lbl_sum} {sum(durs):.6f}")
+        lines.append(f"flow_http_request_duration_seconds_count{lbl_sum} {len(durs)}")
 
     # ── Agent executions ──────────────────────────────────────────────────────
-    lines.append("# HELP axon_agent_executions_total Agent run count by name and status")
-    lines.append("# TYPE axon_agent_executions_total counter")
+    lines.append("# HELP flow_agent_executions_total Agent run count by name and status")
+    lines.append("# TYPE flow_agent_executions_total counter")
     for (agent, status), count in agent_executions_total.items():
         lbl = _labels(agent=agent, status=status)
-        lines.append(f"axon_agent_executions_total{lbl} {count}")
+        lines.append(f"flow_agent_executions_total{lbl} {count}")
 
     # ── Plans ─────────────────────────────────────────────────────────────────
-    lines.append("# HELP axon_plans_total Total planning engine invocations")
-    lines.append("# TYPE axon_plans_total counter")
-    lines.append(f"axon_plans_total {plans_total}")
+    lines.append("# HELP flow_plans_total Total planning engine invocations")
+    lines.append("# TYPE flow_plans_total counter")
+    lines.append(f"flow_plans_total {plans_total}")
 
     # ── Cache ─────────────────────────────────────────────────────────────────
-    lines.append("# HELP axon_cache_hits_total Cache hits by backend")
-    lines.append("# TYPE axon_cache_hits_total counter")
+    lines.append("# HELP flow_cache_hits_total Cache hits by backend")
+    lines.append("# TYPE flow_cache_hits_total counter")
     for backend, count in cache_hits.items():
-        lines.append(f'axon_cache_hits_total{{backend="{backend}"}} {count}')
-    lines.append("# HELP axon_cache_misses_total Cache misses by backend")
-    lines.append("# TYPE axon_cache_misses_total counter")
+        lines.append(f'flow_cache_hits_total{{backend="{backend}"}} {count}')
+    lines.append("# HELP flow_cache_misses_total Cache misses by backend")
+    lines.append("# TYPE flow_cache_misses_total counter")
     for backend, count in cache_misses.items():
-        lines.append(f'axon_cache_misses_total{{backend="{backend}"}} {count}')
+        lines.append(f'flow_cache_misses_total{{backend="{backend}"}} {count}')
 
     # ── Background jobs ───────────────────────────────────────────────────────
-    lines.append("# HELP axon_jobs_total Background jobs by kind and status")
-    lines.append("# TYPE axon_jobs_total counter")
+    lines.append("# HELP flow_jobs_total Background jobs by kind and status")
+    lines.append("# TYPE flow_jobs_total counter")
     try:
         from app.core.jobs import get_job_queue
         # Sync approximation — use stored counts
         queue = get_job_queue()
         active = len(queue._active)
-        lines.append(f'axon_jobs_active {active}')
+        lines.append(f'flow_jobs_active {active}')
     except Exception:
         pass
 
     # ── WebSocket connections ─────────────────────────────────────────────────
-    lines.append("# HELP axon_ws_connections_active Active WebSocket connections")
-    lines.append("# TYPE axon_ws_connections_active gauge")
+    lines.append("# HELP flow_ws_connections_active Active WebSocket connections")
+    lines.append("# TYPE flow_ws_connections_active gauge")
     try:
         from app.routers.ws import manager as ws_manager
         total_subs = sum(len(v) for v in ws_manager._subs.values())
-        lines.append(f"axon_ws_connections_active {total_subs}")
+        lines.append(f"flow_ws_connections_active {total_subs}")
     except Exception:
-        lines.append("axon_ws_connections_active 0")
+        lines.append("flow_ws_connections_active 0")
 
     # ── DB pool ───────────────────────────────────────────────────────────────
-    lines.append("# HELP axon_db_pool_size DB connection pool size")
-    lines.append("# TYPE axon_db_pool_size gauge")
-    lines.append("# HELP axon_db_pool_idle DB connection pool idle connections")
-    lines.append("# TYPE axon_db_pool_idle gauge")
+    lines.append("# HELP flow_db_pool_size DB connection pool size")
+    lines.append("# TYPE flow_db_pool_size gauge")
+    lines.append("# HELP flow_db_pool_idle DB connection pool idle connections")
+    lines.append("# TYPE flow_db_pool_idle gauge")
     try:
         from app.core.db import get_pool
         pool = get_pool()
         if pool:
-            lines.append(f"axon_db_pool_size {pool.get_size()}")
-            lines.append(f"axon_db_pool_idle {pool.get_idle_size()}")
+            lines.append(f"flow_db_pool_size {pool.get_size()}")
+            lines.append(f"flow_db_pool_idle {pool.get_idle_size()}")
     except Exception:
         pass
 

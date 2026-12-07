@@ -33,7 +33,7 @@ from httpx import AsyncClient, ASGITransport  # noqa: E402
 
 import app.core.api_keys as ak
 
-_VALID = "axon_testkey00000000000000000000000000000000"
+_VALID = "flow_testkey00000000000000000000000000000000"
 
 
 async def _fake_lookup(raw: str):
@@ -77,15 +77,15 @@ class TestApiKeyMiddlewarePassthrough(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_authorization_apikey_scheme_passes_middleware(self):
-        """Authorization: ApiKey axon_... must NOT be blocked by middleware."""
+        """Authorization: ApiKey flow_... must NOT be blocked by middleware."""
         await self._assert_not_subscription_required(
-            {"Authorization": "ApiKey axon_testkey00000000000000000000000000000000"}
+            {"Authorization": "ApiKey flow_testkey00000000000000000000000000000000"}
         )
 
     async def test_x_api_key_header_passes_middleware(self):
-        """X-API-Key: axon_... must NOT be blocked by middleware."""
+        """X-API-Key: flow_... must NOT be blocked by middleware."""
         await self._assert_not_subscription_required(
-            {"X-API-Key": "axon_testkey00000000000000000000000000000000"}
+            {"X-API-Key": "flow_testkey00000000000000000000000000000000"}
         )
 
     async def _status_with(self, headers: dict, path: str = "/api/kernel/status") -> tuple[int, dict]:
@@ -99,8 +99,8 @@ class TestApiKeyMiddlewarePassthrough(unittest.IsolatedAsyncioTestCase):
         """A made-up key must not unlock routers that rely on the middleware
         alone (the kernel router has no route-level auth)."""
         for headers in ({"X-API-Key": "x"},
-                        {"X-API-Key": "axon_" + "0" * 40},
-                        {"Authorization": "ApiKey axon_" + "0" * 40}):
+                        {"X-API-Key": "flow_" + "0" * 40},
+                        {"Authorization": "ApiKey flow_" + "0" * 40}):
             status, body = await self._status_with(headers)
             self.assertEqual(status, 401, headers)
             self.assertEqual(body.get("detail"), "Valid API key required")

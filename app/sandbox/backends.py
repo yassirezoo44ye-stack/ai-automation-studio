@@ -189,11 +189,11 @@ def _worker_env(
     org_id: str | None, config: dict, secret_env: dict[str, str],
 ) -> dict[str, str]:
     env = {
-        "AXON_ENTRY_POINT": entry_point,
-        "AXON_INSTALLATION_ID": installation_id,
-        "AXON_PLUGIN_ID": plugin_id,
-        "AXON_ORG_ID": org_id or "",
-        "AXON_PLUGIN_CONFIG": json.dumps(config or {}),
+        "FLOW_ENTRY_POINT": entry_point,
+        "FLOW_INSTALLATION_ID": installation_id,
+        "FLOW_PLUGIN_ID": plugin_id,
+        "FLOW_ORG_ID": org_id or "",
+        "FLOW_PLUGIN_CONFIG": json.dumps(config or {}),
         "PYTHONUNBUFFERED": "1",
     }
     env.update(secret_env)
@@ -254,7 +254,7 @@ _NETWORK_FLAG = {
     "full": "bridge",
 }
 
-_INTERNAL_NETWORK_NAME = "axon-sandbox-internal"
+_INTERNAL_NETWORK_NAME = "flow-sandbox-internal"
 # Unreachable resolver inside the container: DNS queries for anything not
 # seeded via --add-host get connection-refused instead of succeeding, so
 # only the plugin's declared allowlisted domains resolve. This blocks
@@ -312,7 +312,7 @@ class DockerBackend(SandboxBackend):
             installation_id=installation_id, entry_point=entry_point, plugin_id=plugin_id,
             org_id=org_id, config=config, secret_env=secret_env,
         )
-        container_name = f"axon-sandbox-{installation_id}"
+        container_name = f"flow-sandbox-{installation_id}"
 
         network_flag = _NETWORK_FLAG.get(limits.network_policy, "none")
         extra_network_flags: list[str] = []

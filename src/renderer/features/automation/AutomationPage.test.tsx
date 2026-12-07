@@ -7,10 +7,15 @@ import i18n from "../../i18n";
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("../../contexts/toast", () => ({ useToast: () => toast }));
 vi.mock("../../utils/api", async original => ({ ...await original<typeof ApiModule>(), apiFetch: vi.fn() }));
+const org = vi.hoisted(() => ({ currentOrgId: "org-1" as string | null, orgs: [{ id: "org-1" }] as { id: string }[] }));
+vi.mock("../../contexts/OrgContext", () => ({ useOrg: () => ({ currentOrgId: org.currentOrgId, orgs: org.orgs, loading: false }) }));
+const setPage = vi.hoisted(() => vi.fn());
+vi.mock("../../contexts/app", () => ({ useAppContext: () => ({ setPage }) }));
 let failMutation = true;
 beforeEach(async () => {
   window.history.replaceState(null, "", "/automation");
   vi.resetAllMocks(); failMutation = true; await i18n.changeLanguage("en");
+  org.currentOrgId = "org-1"; org.orgs = [{ id: "org-1" }];
   vi.mocked(apiFetch).mockImplementation(async (path, options) => {
     if (options?.method) return new Response(null, { status: failMutation ? 403 : 204 });
     const body = path.startsWith("/api/tasks") ? { tasks: [{ id: "t-1", title: "Keep this task", status: "pending", priority: "medium", created_at: "2026-11-01T08:00:00Z" }] } : path.startsWith("/api/automation-runs") ? { items: [] } : [];
@@ -58,4 +63,16 @@ it("shows an error for a notification run the user cannot read", async () => {
     ? Response.json({ detail: "Not found" }, { status: 404 }) : original(path, options));
   render(<AutomationPage />);
   expect(await screen.findByText("Could not load this run. Retry or check your access.")).toBeInTheDocument();
+});
+
+it("shows the organization prompt instead of failing when the account has no organization", async () => {
+  org.currentOrgId = null; org.orgs = [];
+  render(<AutomationPage />); await screen.findByText("Keep this task");
+  fireEvent.click(screen.getByRole("tab", { name: /Workflows/ }));
+  expect(await screen.findByText("No organization selected")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Go to Organizations" }));
+  expect(setPage).toHaveBeenCalledWith("organizations");
+  const calledRuns = vi.mocked(apiFetch).mock.calls.some(([path]) => String(path).startsWith("/api/automation-runs"));
+  expect(calledRuns).toBe(false);
+  expect(toast).not.toHaveBeenCalledWith(expect.anything(), "err");
 });

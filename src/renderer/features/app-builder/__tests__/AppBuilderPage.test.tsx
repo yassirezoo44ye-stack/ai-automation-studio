@@ -50,8 +50,19 @@ HTMLElement.prototype.scrollIntoView = vi.fn();
 
 /* ── Global mocks ─────────────────────────────────────────────────────────── */
 
+const routeContext = vi.hoisted(() => ({
+  fresh: false,
+  projectId: null as string | null,
+  setActiveProject: vi.fn(),
+  setPage: vi.fn(),
+}));
 vi.mock("../../../contexts/app", () => ({
-  useAppContext: () => ({ setPage: vi.fn() }),
+  useAppContext: () => ({
+    setPage: routeContext.setPage,
+    freshProjectEntry: routeContext.fresh,
+    activeProjectId: routeContext.projectId,
+    setActiveProject: routeContext.setActiveProject,
+  }),
 }));
 
 vi.mock("../../../contexts/toast", () => ({
@@ -154,7 +165,11 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  routeContext.fresh = false;
+  routeContext.projectId = null;
+  routeContext.setActiveProject.mockReset();
   sessionStorage.removeItem("flow_active_project");
+  sessionStorage.removeItem("flow:app-builder:draft");
 });
 
 /* ── Helper: submit a prompt from the AI chat panel ─────────────────────── */
@@ -1053,5 +1068,93 @@ describe("Case R — Plan Mode: plan failure falls back to direct build", () => 
       string, string, AbortSignal, BuildPlan | undefined
     ];
     expect(approvedPlan).toBeUndefined();
+  });
+});
+
+
+describe("entry from New Project", () => {
+  const newId = "22222222-2222-4222-8222-222222222222";
+  const plan = {
+    name: "Inventory", description: "Count stock", tech_stack: { frontend: "React" },
+    pages: ["Home"], database_tables: [], api_routes: [], agents: [], workflows: [],
+    integrations: [], estimated_files: 1, complexity: "simple",
+  } satisfies BuildPlan;
+
+  it("labels the next step as planning and lets the user return without a write", () => {
+    routeContext.fresh = true;
+    vi.mocked(apiFetch).mockClear();
+    routeContext.setPage.mockClear();
+    render(<AppBuilderPage />);
+    const prepare = screen.getByRole("button", { name: "entry.preparePlan" });
+    expect(prepare).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "entry.ideaLabel" })).toHaveAccessibleDescription("entry.nextStep");
+    fireEvent.click(screen.getByRole("button", { name: "entry.backToNewProject" }));
+    expect(routeContext.setPage).toHaveBeenCalledExactlyOnceWith("new-project");
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the revised idea if a fresh plan cannot be regenerated", async () => {
+    routeContext.fresh = true;
+    vi.mocked(apiFetch)
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.mocked(parseJSON).mockResolvedValue({ plan });
+    render(<AppBuilderPage />);
+    submitPrompt("Count stock");
+    fireEvent.click(await screen.findByRole("button", { name: "review.modify" }));
+    expect(screen.getByRole("button", { name: "review.approve" })).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Count stock with alerts" } });
+    fireEvent.click(screen.getByRole("button", { name: "review.regenerate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("entry.planUnavailable");
+    expect(screen.getByRole("textbox", { name: "entry.ideaLabel" })).toHaveValue("Count stock with alerts");
+    expect(_createProjectSpy).not.toHaveBeenCalled();
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+  });
+
+  it("ignores the previous project and draft, and does not create anything on planning failure", async () => {
+    routeContext.fresh = true;
+    sessionStorage.setItem("flow_active_project", "previous-project");
+    sessionStorage.setItem("flow:app-builder:draft", "previous draft");
+    vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 503 }));
+    render(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    submitPrompt("Count the available stock");
+    expect(await screen.findByRole("alert")).toHaveTextContent("entry.planUnavailable");
+    expect(screen.getByRole("textbox")).toHaveValue("Count the available stock");
+    expect(_getProjectSpy).not.toHaveBeenCalled();
+    expect(_createProjectSpy).not.toHaveBeenCalled();
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("flow:app-builder:draft")).toBe("previous draft");
+  });
+
+  it("only creates and begins building the approved new project once", async () => {
+    routeContext.fresh = true;
+    sessionStorage.setItem("flow_active_project", "previous-project");
+    vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 200 }));
+    vi.mocked(parseJSON).mockResolvedValue({ plan });
+    _createProjectSpy.mockResolvedValue({ id: newId, name: "Inventory" });
+    streamBuildSpy.mockImplementation(() => makeEventStream([]));
+    render(<AppBuilderPage />);
+    submitPrompt("Count the available stock");
+    const approve = await screen.findByRole("button", { name: "review.approve" });
+    expect(_createProjectSpy).not.toHaveBeenCalled();
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+    await waitFor(() => expect(streamBuildSpy).toHaveBeenCalledTimes(1));
+    expect(_createProjectSpy).toHaveBeenCalledTimes(1);
+    expect(routeContext.setActiveProject).toHaveBeenCalledExactlyOnceWith(newId, "build");
+    expect(streamBuildSpy.mock.calls[0][0]).toBe(newId);
+    expect(streamBuildSpy.mock.calls[0][3]).toEqual(plan);
+  });
+
+  it("keeps a failed explicitly selected project from generating a duplicate", async () => {
+    routeContext.projectId = newId;
+    vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 503 }));
+    render(<AppBuilderPage />);
+    submitPrompt("Continue inventory app");
+    expect(await screen.findByRole("alert")).toHaveTextContent("entry.projectMissing");
+    expect(_createProjectSpy).not.toHaveBeenCalled();
+    expect(streamBuildSpy).not.toHaveBeenCalled();
   });
 });

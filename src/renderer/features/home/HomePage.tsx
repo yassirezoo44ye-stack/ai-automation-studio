@@ -9,6 +9,7 @@ import { relTime } from "../../utils/time";
 import { useAsyncData } from "../../shared/hooks/useAsyncData";
 import { handOffToAssistant } from "../../shared/utils/assistantHandoff";
 import type { Project } from "../../types";
+import { BarrelButton } from "../../shared/ui/BarrelButton";
 import "./home.css";
 
 type Stats = { failed_runs?: number };
@@ -52,7 +53,7 @@ function HomeContent({ currentOrgId, orgReady }: { currentOrgId: string | null; 
   return <div className="home-workspace">
     <header className="home-workspace__heading">
       <h1>{t("work.title")}</h1>
-      <button className="home-workspace__primary" onClick={() => setPage("new-project")}>{t("cc.newProject")}</button>
+      <BarrelButton emoji="📁" className="home-workspace__primary" onClick={() => setPage("new-project")}>{t("cc.newProject")}</BarrelButton>
     </header>
 
     <section className="home-workspace__ask" aria-labelledby="home-request-title">
@@ -60,7 +61,7 @@ function HomeContent({ currentOrgId, orgReady }: { currentOrgId: string | null; 
       <form onSubmit={event => { event.preventDefault(); ask(); }}>
         <label className="sr-only" htmlFor="home-question">{t("cc.ask.label")}</label>
         <textarea id="home-question" value={question} onChange={event => setQuestion(event.target.value)} placeholder={t("work.placeholder")} rows={2} />
-        <button className="home-workspace__primary" type="submit" disabled={!question.trim()}>{t("cc.ask.submit")}</button>
+        <BarrelButton emoji="💬" className="home-workspace__primary" type="submit" disabled={!question.trim()}>{t("cc.ask.submit")}</BarrelButton>
       </form>
     </section>
 

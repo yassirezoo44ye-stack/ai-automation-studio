@@ -13,7 +13,7 @@ break every other test that relies on the real OrgContext, ws.router, etc.
 """
 import os
 
-os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost/test_axon")
+os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost/test_flow")
 os.environ.setdefault(
     "SESSION_SECRET",
     "ci-test-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

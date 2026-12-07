@@ -1,3 +1,4 @@
+import { BarrelButton } from "../../../shared/ui/BarrelButton";
 import { WorkspaceDetails } from "../../../shared/ui/WorkspaceDetails";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,6 +8,8 @@ interface Props {
   loading: boolean;
   /** False while OrgContext is still loading or no org is selected — blocks submission */
   orgReady?: boolean;
+  orgLoading?: boolean;
+  fresh?: boolean;
 }
 
 const EXAMPLES = [
@@ -15,13 +18,13 @@ const EXAMPLES = [
   "A legal document review platform for small law firms with AI contract analysis",
 ];
 
-export function IdeaInput({ onSubmit, loading, orgReady = true }: Props) {
+export function IdeaInput({ onSubmit, loading, orgReady = true, orgLoading = !orgReady, fresh = false }: Props) {
   const { t } = useTranslation("saas-factory");
   const [idea, setIdea] = useState("");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!orgReady) return;
+    if (loading || !orgReady) return;
     const trimmed = idea.trim();
     if (trimmed.length >= 10) onSubmit(trimmed);
   }
@@ -30,6 +33,7 @@ export function IdeaInput({ onSubmit, loading, orgReady = true }: Props) {
     <div className="sf-idea-input">
       <div className="sf-idea-input__header">
         <h1 className="sf-idea-input__title">{t("input.title")}</h1>
+        {fresh && <p className="sf-idea-input__hint">{t("input.guidance")}</p>}
 
       </div>
 
@@ -42,23 +46,26 @@ export function IdeaInput({ onSubmit, loading, orgReady = true }: Props) {
           rows={5}
           maxLength={3000}
           aria-label={t("input.ariaLabel")}
+          aria-describedby={fresh ? "sf-next-step" : undefined}
           disabled={loading}
         />
         <div className="sf-idea-input__footer">
           <span className="sf-idea-input__counter">{idea.length}/3000</span>
-          {!orgReady && !loading && (
+          {orgLoading && !loading && (
             <span className="sf-idea-input__org-pending" role="status">
               {t("input.orgLoading", "Loading organization…")}
             </span>
           )}
-          <button
+          <BarrelButton
             type="submit"
-            className="sf-btn sf-btn--primary"
+            emoji="⚙️"
+            className="sf-btn sf-btn--primary sf-idea-input__submit"
             disabled={loading || !orgReady || idea.trim().length < 10}
           >
-            {loading ? t("input.building") : t("input.cta")}
-          </button>
+            {loading ? t("input.starting") : t("input.startPipeline")}
+          </BarrelButton>
         </div>
+        {fresh && <p id="sf-next-step" className="sf-idea-input__hint">{t("input.nextStep")}</p>}
       </form>
 
       <WorkspaceDetails kind="examples">

@@ -62,6 +62,7 @@ from app.routers import integrations     as integrations_router
 from app.routers import app_builder      as app_builder_router
 from app.routers import ws_ticket        as ws_ticket_router
 from app.routers import training         as training_router
+from app.training.shorts_endpoint import router as shorts_router
 from app.routers import library          as library_router
 from app.routers import study_library    as study_library_router
 from app.routers import study_workflows  as study_workflows_router
@@ -530,7 +531,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 def create_app() -> FastAPI:
     configure_logging(level=os.getenv("LOG_LEVEL", "INFO"))
-    app = FastAPI(title="Axon", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="Flow", version="1.0.0", lifespan=lifespan)
 
     # ── OpenTelemetry — auto-instruments HTTP request/response spans.
     # get_tracer() (app/core/observability/tracer.py) sets the global
@@ -665,11 +666,12 @@ def create_app() -> FastAPI:
                 request.headers.get("Authorization", "").startswith("ApiKey ")
                 or request.headers.get("X-API-Key", "")
             ):
-                # API-key request (Authorization: ApiKey axon_... or X-API-Key: axon_...).
-                # The key must be real, active and unexpired before the request
-                # reaches any route: most routers rely on this middleware alone,
-                # so merely *presenting* the header used to unlock them all
-                # anonymously. Scope enforcement stays in require_api_key().
+                # API-key request (Authorization: ApiKey flow_... or X-API-Key: flow_...;
+                # legacy axon_ keys still accepted). The key must be real, active
+                # and unexpired before the request reaches any route: most routers
+                # rely on this middleware alone, so merely *presenting* the header
+                # used to unlock them all anonymously. Scope enforcement stays in
+                # require_api_key().
                 from app.core.api_keys import validate_presented_key
                 if not await validate_presented_key(request):
                     return JSONResponse(status_code=401, content={"detail": "Valid API key required"})
@@ -756,6 +758,7 @@ def create_app() -> FastAPI:
     app.include_router(app_builder_router.router)
     app.include_router(ws_ticket_router.router)
     app.include_router(training_router.router)
+    app.include_router(shorts_router)
     app.include_router(library_router.router)
     app.include_router(study_library_router.router)
     app.include_router(study_workflows_router.router)

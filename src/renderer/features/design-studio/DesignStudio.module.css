@@ -210,3 +210,13 @@
 }
 
 .addPage:hover { border-color: var(--accent); color: var(--accent); }
+
+.freshHint {
+  flex: none;
+  margin: 0;
+  padding: 7px 12px;
+  color: var(--t2);
+  background: var(--accent-dim);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}

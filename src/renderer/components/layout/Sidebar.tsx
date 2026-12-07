@@ -1,9 +1,13 @@
+import { useEffect, useRef } from "react";
+import BrandMark from "../../BrandMark";
+import { BrandWordmark } from "../../BrandWordmark";
+import { BRAND_NAME } from "../../brand";
 import { useTranslation } from "react-i18next";
 import { useAppContext } from "../../contexts/app";
 import { useAuth } from "../../contexts/AuthContext";
 import { useOrg } from "../../contexts/OrgContext";
 import { useLangContext } from "../../contexts/lang";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Icons } from "../../icons";
 import type { Page } from "../../types";
 
@@ -59,53 +63,15 @@ function CollapseIcon({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-/** Expanded logo — icon + wordmark */
+/** One lockup in both layouts; CSS keeps its glyph visible when compact. */
 function FlowLogo() {
+  const { t } = useTranslation("common");
   return (
-    <div style={{
-      display: "flex", alignItems: "center", gap: 10,
-      padding: "16px 14px 14px",
-      borderBottom: "1px solid var(--b1)",
-      marginBottom: 6,
-      flexShrink: 0,
-    }}>
-      <div style={{
-        width: 30, height: 30, borderRadius: 9, flexShrink: 0,
-        background: "linear-gradient(135deg, var(--accent) 0%, var(--teal) 100%)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        boxShadow: "var(--glow-pink-subtle)",
-      }}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-        </svg>
-      </div>
-      <div>
-        <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: "-0.4px", color: "var(--t1)", lineHeight: 1.2 }}>Flow</div>
-        <div style={{ fontSize: 9.5, color: "var(--t5)", fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" }}>مساعدك الذكي</div>
-      </div>
-    </div>
-  );
-}
-
-/** Collapsed logo — icon only */
-function FlowIcon() {
-  return (
-    <div style={{
-      display: "flex", justifyContent: "center",
-      padding: "14px 0 12px",
-      borderBottom: "1px solid var(--b1)",
-      marginBottom: 6,
-      flexShrink: 0,
-    }}>
-      <div style={{
-        width: 30, height: 30, borderRadius: 9,
-        background: "linear-gradient(135deg, var(--accent) 0%, var(--teal) 100%)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        boxShadow: "var(--glow-pink-subtle)",
-      }}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-        </svg>
+    <div className="sidebar__branding">
+      <BrandMark size={30} label={BRAND_NAME} />
+      <div className="sidebar__label" aria-hidden="true">
+        <BrandWordmark />
+        <div className="sidebar__tagline">{t("sidebar.tagline")}</div>
       </div>
     </div>
   );
@@ -114,18 +80,43 @@ function FlowIcon() {
 interface SidebarProps {
   mobileOpen?: boolean;
   onMobileClose?: () => void;
+  onMobileNavigate?: () => void;
 }
 
-export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
+export function Sidebar({ mobileOpen, onMobileClose, onMobileNavigate }: SidebarProps) {
   const { t } = useTranslation("common");
   const { page, setPage, sidebarCollapsed, setSidebarCollapsed } = useAppContext();
   const { user, logout } = useAuth();
-  const { orgs, currentOrgId, setCurrentOrgId } = useOrg();
+  const { orgs, currentOrg, currentOrgId, setCurrentOrgId } = useOrg();
   const { lang, toggleLang } = useLangContext();
+  const reduceMotion = useReducedMotion();
+  const drawer = useRef<HTMLElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const panel = drawer.current;
+    if (!mobileOpen || !panel) return;
+    const frame = requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }));
+    const keepFocusInDrawer = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !closeButton.current?.getClientRects().length) return;
+      const controls = Array.from(panel.querySelectorAll<HTMLElement>(
+        "button:not(:disabled), select:not(:disabled), summary",
+      )).filter(control => control.getClientRects().length > 0);
+      const first = controls[0], last = controls[controls.length - 1];
+      if ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    };
+    panel.addEventListener("keydown", keepFocusInDrawer);
+    return () => {
+      cancelAnimationFrame(frame);
+      panel.removeEventListener("keydown", keepFocusInDrawer);
+    };
+  }, [mobileOpen]);
 
   const handleNav = (id: Page) => {
     setPage(id);
-    onMobileClose?.();
+    if (mobileOpen) onMobileNavigate?.();
   };
 
   // User initials for avatar
@@ -140,14 +131,20 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       )}
       <aside
         className={`sidebar ${sidebarCollapsed ? "sidebar--collapsed" : ""} ${mobileOpen ? "sidebar--open" : ""}`}
-        role="navigation"
-        aria-label={t("sidebar.mainNav")}
+        id="workspace-sidebar"
+        ref={drawer}
       >
         {/* Logo area */}
-        {sidebarCollapsed ? <FlowIcon /> : <FlowLogo />}
+        <FlowLogo />
+        <button ref={closeButton} type="button" className="sidebar__close" onClick={onMobileClose} aria-label={t("appLayout.closeNavMenu")}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
 
         {/* Collapse toggle */}
         <button
+          type="button"
           className="sidebar__toggle"
           onClick={() => setSidebarCollapsed(v => !v)}
           aria-label={sidebarCollapsed ? t("sidebar.expand") : t("sidebar.collapse")}
@@ -156,25 +153,24 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
           <CollapseIcon collapsed={sidebarCollapsed} />
         </button>
 
-        {/* Org switcher */}
-        {orgs.length > 1 && (
-          <div style={{ padding: sidebarCollapsed ? "0 8px 6px" : "0 10px 8px" }}>
+        {/* Surface the active organization beside the switcher, not in every page title. */}
+        {orgs.length > 1 ? (
+          <div className="sidebar__organization">
             <select
+              className="sidebar__org-select"
               value={currentOrgId ?? ""}
               onChange={e => setCurrentOrgId(e.target.value || null)}
               aria-label={t("sidebar.selectOrg")}
-              title={orgs.find(o => o.id === currentOrgId)?.name ?? t("sidebar.selectOrg")}
-              style={{
-                width: "100%",
-                fontSize: sidebarCollapsed ? 0 : 11,
-                background: "var(--bg-input)", color: "var(--t3)",
-                border: "1px solid var(--b1)", borderRadius: 7,
-                padding: sidebarCollapsed ? "6px 2px" : "6px 9px",
-                cursor: "pointer", outline: "none", height: 28,
-              }}
+              title={currentOrg?.name ?? t("sidebar.selectOrg")}
             >
+              {!currentOrgId && <option value="" disabled>{t("sidebar.selectOrg")}</option>}
               {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
+          </div>
+        ) : currentOrg && (
+          <div className="sidebar__organization sidebar__org-readonly" title={currentOrg.name}>
+            <span aria-hidden="true" className="sidebar__icon"><Icons.teams /></span>
+            <span className="sidebar__label">{currentOrg.name}</span>
           </div>
         )}
 
@@ -201,14 +197,16 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
                   return (
                     <button
                       key={item.id}
+                      type="button"
                       className={`sidebar__item ${active ? "sidebar__item--active" : ""}`}
                       onClick={() => handleNav(item.id)}
                       aria-current={active ? "page" : undefined}
                       title={label}
+                      aria-label={label}
                     >
                       {active && (
                         <motion.span
-                          layoutId="sidebar-active-pill"
+                          layoutId={reduceMotion ? undefined : "sidebar-active-pill"}
                           className="sidebar__pill"
                           transition={{ type: "spring", stiffness: 500, damping: 36 }}
                         />
@@ -216,9 +214,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
                       <span className="sidebar__icon" aria-hidden="true">
                         <Icon />
                       </span>
-                      {!sidebarCollapsed && (
-                        <span className="sidebar__label">{label}</span>
-                      )}
+                      <span className="sidebar__label">{label}</span>
                     </button>
                   );
                 })}
@@ -227,9 +223,9 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
           );
             return group.groupKey === "more" ? (
               <details key={`more-${page}`} open={group.items.some(item => item.id === page)}>
-                <summary className="sidebar__item" title={t("actions.more")}>
+                <summary className="sidebar__item" title={t("actions.more")} aria-label={t("actions.more")}>
                   <span className="sidebar__icon" aria-hidden="true">⋯</span>
-                  {!sidebarCollapsed && <span className="sidebar__label">{t("actions.more")}</span>}
+                  <span className="sidebar__label">{t("actions.more")}</span>
                 </summary>
                 {content}
               </details>
@@ -241,50 +237,28 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
         <div className="sidebar__user-footer">
           {/* Lang toggle */}
           <button
+            type="button"
             className="sidebar__item"
             onClick={toggleLang}
             title={lang === "en" ? t("sidebar.switchToArabic") : t("sidebar.switchToEnglish")}
             aria-label={lang === "en" ? t("sidebar.switchToArabic") : t("sidebar.switchToEnglish")}
-            style={{ minHeight: 34 }}
           >
             <span className="sidebar__icon" aria-hidden="true"><GlobeIcon /></span>
-            {!sidebarCollapsed && (
-              <span className="sidebar__label" style={{ fontSize: 12 }}>
-                {lang === "en" ? "العربية" : "English"}
-              </span>
-            )}
+            <span className="sidebar__label">{lang === "en" ? "العربية" : "English"}</span>
           </button>
 
           {/* User info + logout */}
           {user && (
             <button
+              type="button"
               className="sidebar__item"
               onClick={() => void logout()}
               title={t("sidebar.signOutTitle", { email: user.email })}
               aria-label={t("sidebar.signOut")}
-              style={{ minHeight: 34 }}
             >
-              {sidebarCollapsed ? (
-                <span className="sidebar__icon" aria-hidden="true">
-                  <SignOutIcon />
-                </span>
-              ) : (
-                <>
-                  <span className="sidebar__avatar" aria-hidden="true">{userInitials}</span>
-                  <span
-                    className="sidebar__label"
-                    style={{
-                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                      fontSize: 12, flex: 1, textAlign: "start",
-                    }}
-                  >
-                    {user.email}
-                  </span>
-                  <span style={{ flexShrink: 0, color: "var(--t5)", display: "flex" }}>
-                    <SignOutIcon />
-                  </span>
-                </>
-              )}
+              <span className="sidebar__avatar" aria-hidden="true">{userInitials}</span>
+              <span className="sidebar__label sidebar__account-email">{user.email}</span>
+              <span className="sidebar__signout-icon" aria-hidden="true"><SignOutIcon /></span>
             </button>
           )}
         </div>

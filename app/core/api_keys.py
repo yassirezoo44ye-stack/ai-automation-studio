@@ -16,10 +16,10 @@ Usage (FastAPI dependency):
     async def endpoint(key_info = Depends(require_api_key(scopes=["read"]))):
         ...
 
-Header format:  Authorization: ApiKey axon_<random_hex>
+Header format:  Authorization: ApiKey flow_<random_hex>
 
 Storage: Postgres-backed (api_keys table) so keys survive restarts and can be
-scoped to an organization. The AXON_DEV_API_KEY env var still works exactly
+scoped to an organization. The FLOW_DEV_API_KEY env var still works exactly
 as before — it is checked in-memory (no DB row, no restart dependency) so
 local dev / CI never needs a database to authenticate as the seeded admin key.
 """
@@ -39,10 +39,14 @@ from fastapi import HTTPException, Request
 
 log = logging.getLogger(__name__)
 
-_PREFIX      = "axon_"
+_PREFIX      = "flow_"
+# Keys issued before the Axon → Flow rename start with "axon_". They are
+# stored by hash, so they keep working; only the prefix check needs to know.
+_ACCEPTED_PREFIXES = (_PREFIX, "axon_")
 _KEY_LENGTH  = 32            # bytes → 64 hex chars
 _RATE_LIMIT  = 1000          # requests per minute per key
-_DEV_KEY_RAW = os.getenv("AXON_DEV_API_KEY", "")
+# AXON_DEV_API_KEY is the pre-rename name; still read so existing deployments keep working.
+_DEV_KEY_RAW = os.getenv("FLOW_DEV_API_KEY") or os.getenv("AXON_DEV_API_KEY", "")
 
 
 # ── Key record ────────────────────────────────────────────────────────────────
@@ -239,7 +243,7 @@ async def list_api_keys(
 
 def _dev_key_enabled() -> bool:
     # The env dev key carries the admin scope; never honour it outside
-    # development, so a stray AXON_DEV_API_KEY in production can't mint admin.
+    # development, so a stray FLOW_DEV_API_KEY (or AXON_DEV_API_KEY) in production can't mint admin.
     from app.core.config import is_development
     return bool(_DEV_KEY_RAW) and is_development()
 
@@ -256,7 +260,7 @@ async def validate_presented_key(request: Request) -> bool:
     Used by api_auth_middleware so the API-key branch authenticates instead of
     only checking that a header is present."""
     raw = _presented_key(request)
-    if not raw.startswith(_PREFIX):
+    if not raw.startswith(_ACCEPTED_PREFIXES):
         return False
     try:
         rec = await lookup_key(raw)
@@ -298,16 +302,16 @@ def require_api_key(scopes: list[str] | None = None):
 
         key_info = Depends(require_api_key(["write"]))
 
-    Accepts header:  Authorization: ApiKey axon_<token>
-    Also accepts:    X-API-Key: axon_<token>
+    Accepts header:  Authorization: ApiKey flow_<token>
+    Also accepts:    X-API-Key: flow_<token>
     """
     required = scopes or []
 
     async def _dep(request: Request) -> ApiKeyRecord:
         # Extract token
         raw    = _presented_key(request)
-        if not raw or not raw.startswith(_PREFIX):
-            raise HTTPException(401, "Valid API key required (Authorization: ApiKey axon_...)")
+        if not raw or not raw.startswith(_ACCEPTED_PREFIXES):
+            raise HTTPException(401, "Valid API key required (Authorization: ApiKey flow_...)")
 
         rec = await lookup_key(raw)
         if not rec:

@@ -1,10 +1,17 @@
 {
   "page": {
+    "orgRequired": "Choose an organization before starting a SaaS project.",
+    "chooseOrg": "Go to Organizations",
     "ariaLabel": "SaaS Factory",
     "heading": "SaaS Factory",
     "sub": "Describe your idea — Flow builds the entire SaaS for you."
   },
   "input": {
+    "backToNewProject": "Back to New Project",
+    "startPipeline": "Start SaaS project",
+    "starting": "Starting SaaS project…",
+    "guidance": "Describe the problem, who has it, and the essential features. Use at least 10 characters.",
+    "nextStep": "This creates a project in your current workspace and starts analysis. Follow each stage to see progress and any required review.",
     "title": "What SaaS do you want to build?",
     "subtitle": "One idea is all it takes. Flow handles architecture, code, auth, billing, and deployment.",
     "placeholder": "Describe your SaaS idea in plain language…",

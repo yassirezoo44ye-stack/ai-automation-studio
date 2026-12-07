@@ -172,7 +172,7 @@ class AlertingService(BaseService):
         if rule["notify_email"]:
             try:
                 from app.core.email import send_email
-                await send_email(rule["notify_email"], f"[Axon Alert] {rule['name']}", f"<p>{message}</p>")
+                await send_email(rule["notify_email"], f"[Flow Alert] {rule['name']}", f"<p>{message}</p>")
             except Exception:
                 log.warning("alert email delivery failed for rule %s", rule["name"], exc_info=True)
 

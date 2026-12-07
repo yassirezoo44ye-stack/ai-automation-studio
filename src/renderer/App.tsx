@@ -1,3 +1,4 @@
+import { VerifyEmailPage } from "./features/auth/VerifyEmailPage";
 import { lazy, Suspense, useState } from "react";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { OrgProvider }   from "./contexts/OrgContext";
@@ -24,6 +25,13 @@ function AppInner() {
   const { user, loading, bootstrapError, pendingMfaChallenge } = useAuth();
   const [authView, setAuthView] = useState<AuthView>("landing");
 
+  if (window.location.pathname === "/verify-email") {
+    return <VerifyEmailPage onSignIn={() => {
+      window.history.replaceState(null, "", "/");
+      setAuthView("login");
+    }} />;
+  }
+
   // Deep-link routing is handled by AppContext (URL ↔ page sync).
   // The OAuth callback and reset-password paths are handled by AuthContext
   // and AuthPage respectively — no URL manipulation needed here.
@@ -45,7 +53,7 @@ function AppInner() {
           <p style={{ fontSize: 13, marginBottom: 20 }}>{bootstrapError}</p>
           <button
             onClick={() => window.location.reload()}
-            style={{ padding: "9px 20px", borderRadius: 8, border: "none", background: "var(--accent)", color: "#fff", cursor: "pointer", fontSize: 14 }}
+            style={{ padding: "9px 20px", borderRadius: 8, border: "none", background: "var(--accent)", color: "var(--on-accent)", cursor: "pointer", fontSize: 14 }}
           >
             Retry
           </button>

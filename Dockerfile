@@ -25,7 +25,7 @@ RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 #   - gcc / libpq-dev: needed to build asyncpg (C extension)
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        gcc libpq-dev \
+        gcc libpq-dev ffmpeg fonts-dejavu-core \
     && pip install --upgrade pip --quiet \
     && rm -rf /var/lib/apt/lists/*
 
@@ -56,11 +56,11 @@ RUN python -c "import migrations; print('migrations package:', migrations.__file
 # Running as root in production is a security risk — if the app is compromised,
 # the attacker has root inside the container.
 RUN mkdir -p workspaces dist_packages \
-    && groupadd -r axon \
-    && useradd -r -g axon -u 1001 --no-create-home axon \
-    && chown -R axon:axon /app
+    && groupadd -r flow \
+    && useradd -r -g flow -u 1001 --no-create-home flow \
+    && chown -R flow:flow /app
 
-USER axon
+USER flow
 
 EXPOSE 8000
 

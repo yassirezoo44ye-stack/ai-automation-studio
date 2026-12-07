@@ -27,7 +27,7 @@
   transition: background 0.25s, border-color 0.25s, backdrop-filter 0.25s;
 }
 .lp-nav--scrolled {
-  background: rgba(9, 9, 9, 0.82);
+  background: color-mix(in srgb, var(--bg-base) 88%, transparent);
   border-bottom: 1px solid var(--b1);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -44,10 +44,7 @@
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--t1);
-  background: linear-gradient(135deg, var(--accent), var(--teal));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  white-space: nowrap;
 }
 .lp-nav__links {
   display: flex;
@@ -99,7 +96,7 @@
   border-radius: var(--r-md);
   border: none;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -111,7 +108,7 @@
 .lp-nav__cta:hover {
   opacity: 0.9;
   transform: translateY(-1px);
-  box-shadow: 0 6px 24px rgba(255, 23, 68, 0.45);
+  box-shadow: 0 6px 24px rgba(var(--accent-rgb), 0.45);
 }
 .lp-nav__hamburger {
   display: none;
@@ -188,7 +185,7 @@
   border-radius: var(--r-lg);
   border: none;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
@@ -314,7 +311,7 @@
   inset-inline-start: -10%;
   width: 60%;
   height: 70%;
-  background: radial-gradient(ellipse at center, rgba(255, 23, 68, 0.12) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(var(--accent-rgb), 0.12) 0%, transparent 70%);
   filter: blur(40px);
 }
 .lp-hero__glow2 {
@@ -398,7 +395,7 @@
   border-radius: var(--r-lg);
   border: none;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
@@ -411,7 +408,7 @@
 .lp-btn-primary:hover {
   opacity: 0.92;
   transform: translateY(-2px);
-  box-shadow: 0 8px 32px rgba(255, 23, 68, 0.50);
+  box-shadow: 0 8px 32px rgba(var(--accent-rgb), 0.50);
 }
 .lp-btn-primary:active { transform: translateY(0); }
 .lp-btn-ghost {
@@ -910,7 +907,7 @@
   padding: 4px 14px;
   border-radius: var(--r-full);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -961,7 +958,7 @@
 }
 .lp-price-card--featured .lp-price-card__cta {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   box-shadow: var(--shadow-btn);
 }
 .lp-price-card--featured .lp-price-card__cta:hover {
@@ -1020,7 +1017,7 @@
 .lp-final-cta__glow {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(255, 23, 68, 0.10) 0%, transparent 70%);
+  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(var(--accent-rgb), 0.10) 0%, transparent 70%);
   pointer-events: none;
 }
 .lp-final-cta__headline {
@@ -1189,11 +1186,11 @@
   background: rgba(255, 255, 255, 0.88);
 }
 [data-theme="light"] .lp-hero__glow1 {
-  background: radial-gradient(ellipse at center, rgba(110, 50, 224, 0.10) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(var(--accent-rgb), 0.10) 0%, transparent 70%);
 }
 [data-theme="light"] .lp-hero__glow2 {
-  background: radial-gradient(ellipse at center, rgba(11, 122, 112, 0.08) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(var(--teal-rgb), 0.08) 0%, transparent 70%);
 }
 [data-theme="light"] .lp-final-cta__glow {
-  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(110, 50, 224, 0.08) 0%, transparent 70%);
+  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(var(--accent-rgb), 0.08) 0%, transparent 70%);
 }
