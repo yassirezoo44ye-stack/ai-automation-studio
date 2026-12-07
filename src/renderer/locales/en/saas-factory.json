@@ -1,5 +1,7 @@
 {
   "page": {
+    "orgRequired": "Choose an organization before starting a SaaS project.",
+    "chooseOrg": "Go to Organizations",
     "ariaLabel": "SaaS Factory",
     "heading": "SaaS Factory",
     "sub": "Describe your idea — Flow builds the entire SaaS for you."

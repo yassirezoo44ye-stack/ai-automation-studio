@@ -7,6 +7,7 @@ interface Props {
   loading: boolean;
   /** False while OrgContext is still loading or no org is selected — blocks submission */
   orgReady?: boolean;
+  orgLoading?: boolean;
 }
 
 const EXAMPLES = [
@@ -15,7 +16,7 @@ const EXAMPLES = [
   "A legal document review platform for small law firms with AI contract analysis",
 ];
 
-export function IdeaInput({ onSubmit, loading, orgReady = true }: Props) {
+export function IdeaInput({ onSubmit, loading, orgReady = true, orgLoading = !orgReady }: Props) {
   const { t } = useTranslation("saas-factory");
   const [idea, setIdea] = useState("");
 
@@ -46,7 +47,7 @@ export function IdeaInput({ onSubmit, loading, orgReady = true }: Props) {
         />
         <div className="sf-idea-input__footer">
           <span className="sf-idea-input__counter">{idea.length}/3000</span>
-          {!orgReady && !loading && (
+          {orgLoading && !loading && (
             <span className="sf-idea-input__org-pending" role="status">
               {t("input.orgLoading", "Loading organization…")}
             </span>

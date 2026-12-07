@@ -44,6 +44,13 @@ type BuildPhase = { labelKey: string; status: "pending" | "running" | "done" | "
 /** Plan overlay state machine */
 type PlanState = "idle" | "planning" | "review";
 
+function isReviewableBuildPlan(plan: BuildPlan | undefined): plan is BuildPlan {
+  return !!plan && typeof plan.name === "string" && typeof plan.description === "string"
+    && !!plan.tech_stack && typeof plan.tech_stack === "object"
+    && [plan.pages, plan.database_tables, plan.api_routes, plan.agents, plan.workflows, plan.integrations]
+      .every(items => Array.isArray(items) && items.every(item => typeof item === "string"));
+}
+
 /* ── Build phases ────────────────────────────────────────────────── */
 // labelKey maps to appBuilder namespace phases.*
 const INITIAL_PHASES: BuildPhase[] = [
@@ -379,7 +386,11 @@ function BillingErrorOverlay({
    ══════════════════════════════════════════════════════════════════ */
 export function AppBuilderPage() {
   const { t } = useTranslation("appBuilder");
-  const { setPage, activeProjectId } = useAppContext();
+  const { setPage, activeProjectId, setActiveProject, freshProjectEntry } = useAppContext();
+  // Keep the entry mode for this visit, including the switch to the created project's URL.
+  const [startedFresh] = useState(() => !!freshProjectEntry);
+  const freshCreatedProjectId = useRef<string | null>(null);
+  const planningRef = useRef<AbortController | null>(null);
   const toast = useToast();
 
   const [commerceProject, setCommerceProject] = useState<string | null>(null);
@@ -415,7 +426,7 @@ export function AppBuilderPage() {
   // closes, which is the right lifetime for an unsent build prompt.
   const DRAFT_KEY = "flow:app-builder:draft";
   const [entryPrompt, setEntryPrompt] = useState<string>(() => {
-    try { return sessionStorage.getItem(DRAFT_KEY) ?? ""; } catch { return ""; }
+    try { return startedFresh ? "" : sessionStorage.getItem(DRAFT_KEY) ?? ""; } catch { return ""; }
   });
 
   // ── Phase 2: Plan overlay ────────────────────────────────────────
@@ -450,7 +461,7 @@ export function AppBuilderPage() {
 
   // Load active project info on mount
   useEffect(() => {
-    const pid = activeProjectId ?? sessionStorage.getItem("flow_active_project");
+    const pid = activeProjectId ?? (startedFresh ? null : sessionStorage.getItem("flow_active_project"));
     if (!pid) return;
     let active = true;
     void apiFetch(`/api/projects/${pid}/commerce`).then(response => response.ok ? response.json() : null)
@@ -469,11 +480,11 @@ export function AppBuilderPage() {
       .then(p => { if (p.name) setProjectName(p.name); })
       .catch(() => {}); // project may have been deleted; silently ignore
     return () => { active = false; };
-  }, [activeProjectId]);
+  }, [activeProjectId, startedFresh]);
 
   // Consume feedIntent on mount — pre-fill entryPrompt if the intent carries a prompt
   const { feedIntent, setFeedIntent } = useAppContext();
-  const mountFeedIntentRef = useRef(feedIntent);
+  const mountFeedIntentRef = useRef(startedFresh ? null : feedIntent);
   useEffect(() => {
     const intent = mountFeedIntentRef.current;
     if (!intent) return;
@@ -493,6 +504,7 @@ export function AppBuilderPage() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      planningRef.current?.abort();
       isBuildingRef.current = false;
     };
   }, []);
@@ -512,8 +524,9 @@ export function AppBuilderPage() {
   // Wrapped in try/catch: sessionStorage may be unavailable in private
   // browsing or sandboxed environments — silently ignore those cases.
   useEffect(() => {
+    if (startedFresh) return;
     try { sessionStorage.setItem(DRAFT_KEY, entryPrompt); } catch { /* storage unavailable */ }
-  }, [entryPrompt]);
+  }, [entryPrompt, startedFresh]);
 
   /**
    * handleBuild — real SSE build flow.
@@ -529,6 +542,10 @@ export function AppBuilderPage() {
    */
   const handleBuild = useCallback(async (prompt: string, approvedPlan?: BuildPlan | null) => {
     if (isBuildingRef.current) return;
+    if (startedFresh && !freshCreatedProjectId.current && !approvedPlan) {
+      setBuildError(t("entry.planApprovalRequired"));
+      return;
+    }
     isBuildingRef.current = true;
 
     setIsBuilding(true);
@@ -572,14 +589,25 @@ export function AppBuilderPage() {
       // than silently creating a duplicate.
       let projectId: string;
       // URL-based identity takes precedence; fall back to sessionStorage for legacy paths.
-      const storedPid = activeProjectIdRef.current ?? sessionStorage.getItem("flow_active_project");
-      if (storedPid) {
+      const storedPid = activeProjectIdRef.current ?? (startedFresh ? freshCreatedProjectId.current : sessionStorage.getItem("flow_active_project"));
+      if (startedFresh && !storedPid) {
+        const project = await createProject(promptToProjectName(prompt), prompt);
+        if (!project?.id || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(project.id)) {
+          throw new Error(t("entry.projectMissing"));
+        }
+        freshCreatedProjectId.current = project.id;
+        if (controller.signal.aborted) return;
+        setProjectName(project.name);
+        setActiveProject(project.id, "build");
+        projectId = project.id;
+      } else if (storedPid) {
         try {
           const existing = await getProject(storedPid);
           setProjectName(existing.name);
           projectId = storedPid;
         } catch {
-          // Project was deleted or is inaccessible — create a fresh one.
+          if (startedFresh || activeProjectIdRef.current) throw new Error(t("entry.projectMissing"));
+          // Legacy entry keeps its existing fallback behavior.
           const name = promptToProjectName(prompt);
           const project = await createProject(name, prompt);
           setProjectName(project.name);
@@ -704,7 +732,7 @@ export function AppBuilderPage() {
       setIsBuilding(false);
       abortRef.current = null;
     }
-  }, [toast]);
+  }, [toast, startedFresh, setActiveProject, t]);
 
   /** Cancel an in-progress build. */
   const handleCancel = useCallback(() => {
@@ -723,10 +751,12 @@ export function AppBuilderPage() {
    *    would silently swallow the request.  Go straight to handleBuild instead.
    *
    * 2. Entry-screen builds: fetch /api/build/plan for user review.
-   *    If the plan call fails (no credits, network, mocked in tests):
-   *    fall through directly to handleBuild(prompt).
+   *    A fresh project never creates a record or starts a build without a reviewable approved plan.
+   *    Keep the existing fallback for legacy entry points.
    */
   const handleStartBuild = useCallback(async (prompt: string) => {
+    if (startedFresh && planningRef.current) return;
+    setBuildError(null);
     setPendingPrompt(prompt);
     setBuildEvents([]);
 
@@ -738,28 +768,39 @@ export function AppBuilderPage() {
       return;
     }
 
+    const controller = new AbortController();
+    planningRef.current = controller;
     setPlanState("planning");
     try {
       const r = await apiFetch("/api/build/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt }),
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (r.ok) {
         const data = await parseJSON<{ plan: BuildPlan }>(r, "/api/build/plan");
+        if (controller.signal.aborted) return;
+        if (startedFresh && !isReviewableBuildPlan(data?.plan)) throw new Error("Invalid build plan");
         setCurrentPlan(data.plan);
         setPlanState("review");
         return; // Wait for user to approve plan
       }
-      // Non-OK response → skip plan, build directly
-      setPlanState("idle");
-      void handleBuild(prompt);
+      throw new Error("Build plan unavailable");
     } catch {
-      // Plan unavailable (credits, network, or test mock) → build directly
+      if (controller.signal.aborted) return;
       setPlanState("idle");
-      void handleBuild(prompt);
+      if (startedFresh) {
+        setCurrentPlan(null);
+        setBuildError(t("entry.planUnavailable"));
+      } else {
+        void handleBuild(prompt);
+      }
+    } finally {
+      if (planningRef.current === controller) planningRef.current = null;
     }
-  }, [handleBuild, buildDone]);
+  }, [handleBuild, buildDone, startedFresh, t]);
 
   // ── Phase 3: Runtime handlers ──────────────────────────────────────
 
@@ -973,13 +1014,13 @@ export function AppBuilderPage() {
           padding: "0 16px", flexShrink: 0,
         }}>
           <button
-            onClick={() => setPage("home")}
+            onClick={() => setPage(startedFresh ? "new-project" : "home")}
             style={{ background: "none", border: "none", cursor: "pointer", color: "var(--t4)", display: "flex", alignItems: "center", gap: 4, fontSize: 13 }}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="15 18 9 12 15 6"/>
             </svg>
-            {t("topbar.back")}
+            {t(startedFresh ? "entry.backToNewProject" : "topbar.back")}
           </button>
         </div>
 
@@ -1051,7 +1092,7 @@ export function AppBuilderPage() {
 
               {/* Error pill — shows verbatim error message for test compatibility */}
               {buildError && (
-                <div style={{
+                <div role="alert" style={{
                   marginBottom: 14,
                   padding: "10px 14px",
                   borderRadius: 10,
@@ -1163,7 +1204,8 @@ export function AppBuilderPage() {
               const savedPrompt = billingError.prompt;
               setBillingError(null);
               setPhases(INITIAL_PHASES);
-              void handleBuild(savedPrompt);
+              if (startedFresh && !freshCreatedProjectId.current && !currentPlan) void handleStartBuild(savedPrompt);
+              else void handleBuild(savedPrompt, currentPlan);
             }}
             onDismiss={() => {
               setBillingError(null);

@@ -4,11 +4,13 @@ import { IdeaInput } from "./components/IdeaInput";
 import { PipelineView } from "./components/PipelineView";
 import { useSaasFactory } from "./hooks/useSaasFactory";
 import { useOrg } from "../../contexts/OrgContext";
+import { useAppContext } from "../../contexts/app";
 import "./SaasFactoryPage.css";
 
 export function SaasFactoryPage() {
   const { t } = useTranslation("saas-factory");
   const { loading: orgLoading, currentOrgId } = useOrg();
+  const { setPage } = useAppContext();
   const orgReady = !orgLoading && !!currentOrgId;
   const {
     project, projects, loading, error,
@@ -39,7 +41,17 @@ export function SaasFactoryPage() {
       {/* Main content: idea input OR active pipeline */}
       <div className="sf-page__body">
         {!project ? (
-          <IdeaInput onSubmit={submit} loading={loading} orgReady={orgReady} />
+          <>
+            {!orgLoading && !currentOrgId && (
+              <div className="sf-page__error" role="status">
+                <p>{t("page.orgRequired")}</p>
+                <button type="button" className="sf-btn sf-btn--primary" onClick={() => setPage("organizations")}>
+                  {t("page.chooseOrg")}
+                </button>
+              </div>
+            )}
+            <IdeaInput onSubmit={submit} loading={loading} orgReady={orgReady} orgLoading={orgLoading} />
+          </>
         ) : (
           <PipelineView
             project={project}
