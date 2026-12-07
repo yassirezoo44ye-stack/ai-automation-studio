@@ -1,0 +1,32 @@
+.workforce { width: min(1100px, 100%); margin-inline: auto; padding: clamp(18px, 3vw, 40px); color: var(--t1); box-sizing: border-box; }
+.workforce header h1 { font-size: clamp(26px, 4vw, 38px); margin-block: 8px; }
+.workforce header p, .workforce-hint { color: var(--t2); line-height: 1.7; }
+.workforce-eyebrow { font-size: 12px; letter-spacing: .15em; color: var(--accent); }
+.workforce-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 24px; }
+.workforce button { font: inherit; cursor: pointer; border: 1px solid var(--b1); border-radius: 10px; padding: 10px 16px; color: var(--t1); background: var(--bg-surface); }
+.workforce button:disabled { opacity: .55; cursor: wait; }
+.workforce button[aria-pressed="true"], .workforce .workforce-primary { background: var(--accent, #6e32e0); color: #fff; border-color: transparent; }
+.workforce button:focus-visible, .workforce input:focus-visible, .workforce textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.workforce form { display: grid; gap: 18px; }
+.workforce label { display: grid; gap: 8px; font-size: 14px; }
+.workforce input, .workforce textarea { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--b1); border-radius: 10px; background: var(--bg-surface); color: var(--t1); padding: 12px; font: inherit; }
+.workforce textarea { resize: vertical; }
+.workforce-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.workforce fieldset { border: 1px solid var(--b1); border-radius: 12px; display: grid; gap: 14px; padding: 18px; min-width: 0; }
+.workforce details { margin-block: 16px; padding: 14px; border: 1px solid var(--b1); border-radius: 12px; }
+.workforce details summary { cursor: pointer; }
+.workforce code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.workforce-result { margin-block: 30px; border: 1px solid var(--b1); border-radius: 18px; padding: clamp(14px, 3vw, 26px); }
+.workforce-lesson { display: flex; align-items: flex-start; gap: 14px; margin-block: 12px; padding: 16px; border-inline-start: 3px solid var(--accent); background: var(--bg-surface); border-radius: 10px; }
+.workforce-lesson p { white-space: pre-wrap; line-height: 1.9; margin: 0; overflow-wrap: anywhere; }
+.workforce .workforce-choice { display: flex; align-items: center; gap: 10px; }
+.workforce-choice input { width: auto; }
+.workforce-table { overflow-x: auto; margin-block: 20px; }
+.workforce table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.workforce th, .workforce td { text-align: start; vertical-align: top; border-bottom: 1px solid var(--b1); padding: 12px; min-width: 85px; overflow-wrap: anywhere; }
+.workforce td small { display: block; color: var(--t2); }
+.workforce-history ul { list-style: none; padding: 0; }
+.workforce-history li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; margin-block: 10px; }
+.workforce-history time { color: var(--t2); font-size: 12px; }
+.workforce [role="alert"] { color: var(--danger, #dc2626); border-inline-start: 3px solid currentColor; padding: 12px; }
+@media(max-width: 600px) { .workforce-fields { grid-template-columns: 1fr; } .workforce-tabs button { flex: 1; } }

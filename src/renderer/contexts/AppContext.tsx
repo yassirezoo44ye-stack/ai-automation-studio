@@ -29,6 +29,7 @@ const PATH_TO_PAGE: Record<string, Page> = {
   "/devices":       "devices",
   "/discover":      "discover",
   "/feed":          "feed",
+  "/workforce":      "workforce",
   "/careers":        "careers",
   "/study-library":  "study-library",
   "/leads":         "leads",

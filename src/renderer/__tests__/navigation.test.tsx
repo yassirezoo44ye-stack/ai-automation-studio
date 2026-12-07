@@ -70,6 +70,7 @@ vi.mock("../features/integrations", () => ({ IntegrationsPage: () => <div>INTEGR
 // ── Discover / Feed ──
 vi.mock("../features/discover", () => ({ DiscoverPage: () => <div>DISCOVER_PAGE_CONTENT</div> }));
 vi.mock("../features/feed", () => ({ FeedPage: () => <div>FEED_PAGE_CONTENT</div> }));
+vi.mock("../features/workforce/WorkforcePage", () => ({ WorkforcePage: () => <div>WORKFORCE_PAGE_CONTENT</div> }));
 vi.mock("../features/careers/CareersPage", () => ({ CareersPage: () => <div>CAREERS_PAGE_CONTENT</div> }));
 vi.mock("../features/study-library/StudyLibraryPage", () => ({ StudyLibraryPage: () => <div>STUDY_PAGE_CONTENT</div> }));
 
@@ -118,7 +119,7 @@ describe("navigation", () => {
     ["/ai-routing", "AI_ROUTING"], ["/observability", "OBSERVABILITY"], ["/app-builder", "APP_BUILDER"],
     ["/runs", "RUNS"], ["/integrations", "INTEGRATIONS"], ["/training", "TRAINING_STUDIO"],
     ["/business-lab", "BUSINESS_LAB"], ["/devices", "DEVICES"], ["/discover", "DISCOVER"],
-    ["/feed", "FEED"], ["/careers", "CAREERS"], ["/study-library", "STUDY"], ["/leads", "LEADS"],
+    ["/workforce", "WORKFORCE"], ["/feed", "FEED"], ["/careers", "CAREERS"], ["/study-library", "STUDY"], ["/leads", "LEADS"],
     ["/saas-factory", "SAAS_FACTORY"], ["/new-project", "NEW_PROJECT"],
   ])("opens the correct page for direct route %s", async (path, content) => {
     window.history.replaceState(null, "", path); renderApp();

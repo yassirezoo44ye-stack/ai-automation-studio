@@ -78,6 +78,7 @@ from app.routers import ws_device        as ws_device_router
 from app.routers import discover         as discover_router
 # Lead Engine
 from app.routers import careers          as careers_router
+from app.routers import workforce        as workforce_router
 from app.routers import leads            as leads_router
 # SaaS Factory
 from app.routers import saas_factory     as saas_factory_router
@@ -297,6 +298,10 @@ async def lifespan(app: FastAPI):
     from app.study.workflows import init_study_workflow_schema
     async with pool.acquire() as conn:
         await init_study_workflow_schema(conn)
+
+    from app.workforce.schema import init_workforce_schema
+    async with pool.acquire() as conn:
+        await init_workforce_schema(conn)
 
     # Private career assistant: schema only; Gmail sync is opt-in per user.
     from app.core.careers.schema import init_careers_schema
@@ -773,6 +778,7 @@ def create_app() -> FastAPI:
     app.include_router(discover_router.router)
     # Lead Engine
     app.include_router(careers_router.router)
+    app.include_router(workforce_router.router)
     app.include_router(leads_router.router)
     app.include_router(saas_factory_router.router)
     # Social Publisher — Phase 1
