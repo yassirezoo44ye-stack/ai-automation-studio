@@ -95,6 +95,8 @@ function getStoredTheme(): Theme {
 
 function applyTheme(t: Theme) {
   document.documentElement.setAttribute("data-theme", t);
+  const background = getComputedStyle(document.documentElement).getPropertyValue("--bg-base").trim();
+  if (background) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", background);
   try { localStorage.setItem("axon-theme", t); } catch { /* ignore */ }
 }
 

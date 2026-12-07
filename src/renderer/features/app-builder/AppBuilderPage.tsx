@@ -363,7 +363,7 @@ function BillingErrorOverlay({
             style={{
               flex: 1, padding: "9px 0", borderRadius: 10, border: "none",
               background: "linear-gradient(135deg, var(--accent) 0%, var(--teal) 100%)",
-              color: "white", fontSize: 13, cursor: "pointer", fontWeight: 600,
+              color: "var(--on-accent)", fontSize: 13, cursor: "pointer", fontWeight: 600,
             }}
           >
             Try Again
