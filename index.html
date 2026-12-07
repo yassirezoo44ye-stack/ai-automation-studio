@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#090909" />
+  <meta name="theme-color" content="#10192D" />
   <meta name="description" content="Flow — AI-powered automation studio" />
   <!-- Opt out of browser auto-translate (Chrome, Edge, Google Translate extension) -->
   <meta name="google" content="notranslate" />
@@ -25,7 +25,7 @@
     // while React and design-system.css's [data-theme] rules load, for
     // ANY of the three themes, not just dark.
     (function () {
-      var BG = { dark: "#090909", light: "#faf8f2", "high-contrast": "#000000" };
+      var BG = { dark: "#10192D", light: "#F2F7F8", "high-contrast": "#000000" };
       var t;
       try {
         t = localStorage.getItem("axon-theme");
@@ -35,7 +35,8 @@
       } catch (e) { t = "dark"; }
       var root = document.documentElement;
       root.setAttribute("data-theme", t);
-      root.style.background = BG[t];
+      root.style.background = "var(--bg-base, " + BG[t] + ")";
+      document.querySelector('meta[name="theme-color"]').setAttribute("content", BG[t]);
     })();
     // Sets lang/dir synchronously, before first paint — mirrors
     // LangContext.tsx's getStoredLang()/applyLang() exactly (same

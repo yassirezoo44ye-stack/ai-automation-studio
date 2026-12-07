@@ -34,7 +34,7 @@ const S = {
     flex: 1, padding: "8px 0", borderRadius: 8, border: "none", cursor: "pointer",
     fontSize: 13, fontWeight: 600, transition: "all .15s",
     background: active ? "var(--accent)" : "transparent",
-    color: active ? "#fff" : "var(--t3)",
+    color: active ? "var(--on-accent)" : "var(--t3)",
   }),
   divider: {
     display: "flex", alignItems: "center", gap: 10,
@@ -121,7 +121,7 @@ function BenefitItem({ text }: { text: string }) {
     <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
       <div style={{
         width: 22, height: 22, borderRadius: 6,
-        background: "rgba(11,122,112,0.15)",
+        background: "rgba(var(--teal-rgb),0.15)",
         display: "flex", alignItems: "center", justifyContent: "center",
         flexShrink: 0, marginTop: 1,
       }}>
@@ -327,8 +327,8 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           padding: 56px 52px;
           background: var(--bg-base);
           background-image:
-            radial-gradient(ellipse 140% 80% at 15% 65%, rgba(110,50,224,0.14) 0%, transparent 65%),
-            radial-gradient(ellipse 70% 55% at 85% 10%, rgba(11,122,112,0.10) 0%, transparent 55%);
+            radial-gradient(ellipse 140% 80% at 15% 65%, rgba(var(--accent-rgb),0.14) 0%, transparent 65%),
+            radial-gradient(ellipse 70% 55% at 85% 10%, rgba(var(--teal-rgb),0.10) 0%, transparent 55%);
           border-inline-end: 1px solid var(--b1);
           overflow: hidden;
         }
@@ -340,7 +340,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           padding: 40px 32px;
           overflow-y: auto;
           background: var(--bg-base);
-          background-image: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(110,50,224,0.06) 0%, transparent 70%);
+          background-image: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(var(--accent-rgb),0.06) 0%, transparent 70%);
         }
         .auth-card-logo {
           display: none;

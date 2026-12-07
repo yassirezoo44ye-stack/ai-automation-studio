@@ -1,64 +1,60 @@
 /* ══════════════════════════════════════════════════════════════════
-   Axon Design System v2
+   flow tk Design System
    ══════════════════════════════════════════════════════════════════ */
 
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;900&family=Noto+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&display=swap');
 
-/* ── Tokens ──────────────────────────────────────────────────────────
-   Canva-style identity: light-first, purple/teal brand, friendly rounded
-   shapes. :root is now the light (default) palette; [data-theme="dark"]
-   below is a companion dark variant, not a reversion to the old gold
-   palette. See plan doc for the full rationale + contrast math. ────── */
+/* ── Shared theme tokens ───────────────────────────────────────────── */
 :root {
   /* Background layers */
-  --bg-base:     #F5F4FA;
-  --bg-surface:  #FFFFFF;
-  --bg-elevated: #FFFFFF;
-  --bg-overlay:  rgba(23,20,40,0.45);
-  --bg-card:     rgba(23,20,40,0.035);
-  --bg-card-h:   rgba(110,50,224,0.05);
-  --bg-glass:    #FFFFFF;
-  --bg-input:    rgba(23,20,40,0.035);
+  --bg-base:       #F2F7F8;
+  --bg-surface:    #FFFFFF;
+  --bg-elevated:   #FFFFFF;
+  --bg-overlay:    rgba(16,25,45,0.45);
+  --bg-card:       rgba(16,25,45,0.035);
+  --bg-card-h:     rgba(var(--accent-rgb),0.05);
+  --bg-glass:      #FFFFFF;
+  --bg-input:      rgba(16,25,45,0.035);
 
-  /* Accent — Canva purple */
-  --accent:        #6E32E0;
-  --accent-2:      #7C3AED;
-  --accent-light:  #8B5CF6;
-  --accent-bright: #A78BFA;
-  --accent-dim:    rgba(110,50,224,0.10);
-  --accent-glow:   rgba(110,50,224,0.16);
-  --accent-border: rgba(110,50,224,0.28);
+  /* Brand: dark mint on light surfaces */
+  --accent:        #096450;
+  --accent-2:       #0A6858;
+  --accent-light:  #0C705B;
+  --accent-bright: #0C705B;
+  --accent-dim:    rgba(var(--accent-rgb),0.10);
+  --accent-glow:   rgba(var(--accent-rgb),0.16);
+  --accent-border: rgba(var(--accent-rgb),0.28);
 
   /* Secondary brand hue — teal (gradients, highlights) */
-  --teal:     #0B7A70;
-  --teal-dim: rgba(11,122,112,0.12);
+  --teal:          #0C617B;
+  --teal-dim:      rgba(var(--teal-rgb),0.12);
 
   /* Semantic colours — darkened for AA contrast on white */
-  --green:        #16A34A;
-  --green-dim:    rgba(22,163,74,0.14);
-  --red:          #DC2626;
-  --red-dim:      rgba(220,38,38,0.14);
-  --yellow:       #A16207;
-  --yellow-dim:   rgba(161,98,7,0.14);
-  --blue:         #2563EB;
-  --blue-dim:     rgba(37,99,235,0.15);
-  --purple-dim:   rgba(110,50,224,0.15);
+  --green:         #157345;
+  --green-dim:     rgba(21,115,69,0.14);
+  --red:           #B42336;
+  --red-dim:       rgba(180,35,54,0.12);
+  --yellow:        #8A5400;
+  --yellow-dim:    rgba(138,84,0,0.14);
+  --blue:          #1957AD;
+  --blue-dim:      rgba(25,87,173,0.15);
+  --purple-dim:   rgba(139,92,246,0.15);
 
-  /* Text scale — dark aubergine-ink, not pure black */
-  --t1: #1A1523;
-  --t2: #322B45;
-  --t3: #6B6480;
-  --t4: rgba(107,100,128,0.65);
-  --t5: rgba(107,100,128,0.35);
-  --ta: #7C3AED;
+  /* Text scale — navy ink */
+  --t1:            #10192D;
+  --t2:            #233449;
+  --t3:            #44586B;
+  --t4:            #4C6274;
+  --t5:            #526A7E;
+  --ta:            var(--accent-2);
 
   /* Borders */
-  --b1:  rgba(23,20,40,0.08);
-  --b2:  rgba(23,20,40,0.14);
-  --ba:  rgba(110,50,224,0.35);
-  --ba2: rgba(110,50,224,0.55);
+  --b1:  rgba(16,25,45,0.08);
+  --b2:  rgba(16,25,45,0.14);
+  --ba:  rgba(var(--accent-rgb),0.35);
+  --ba2: rgba(var(--accent-rgb),0.55);
 
-  /* Radius scale — bumped for the friendlier Canva shape language */
+  /* Radius scale */
   --r-xs:  6px;
   --r-sm:  8px;
   --r-md:  12px;
@@ -68,14 +64,14 @@
   --r-full:9999px;
 
   /* Shadow scale — cool-tinted, soft (opaque cards, not glass) */
-  --shadow-xs:   0 1px 2px  rgba(23,20,40,0.06);
-  --shadow-sm:   0 2px 8px  rgba(23,20,40,0.08);
-  --shadow-md:   0 4px 16px rgba(23,20,40,0.10);
-  --shadow-lg:   0 8px 32px rgba(23,20,40,0.13);
-  --shadow-xl:   0 16px 48px rgba(23,20,40,0.16);
-  --shadow-glow: 0 0 0 3px rgba(110,50,224,0.12);
-  --shadow-btn:  0 4px 20px rgba(110,50,224,0.28);
-  --shadow-inset:inset 0 0 0 1px rgba(110,50,224,0.18);
+  --shadow-xs:   0 1px 2px  rgba(16,25,45,0.06);
+  --shadow-sm:   0 2px 8px  rgba(16,25,45,0.08);
+  --shadow-md:   0 4px 16px rgba(16,25,45,0.10);
+  --shadow-lg:   0 8px 32px rgba(16,25,45,0.13);
+  --shadow-xl:   0 16px 48px rgba(16,25,45,0.16);
+  --shadow-glow: 0 0 0 3px rgba(var(--accent-rgb),0.12);
+  --shadow-btn:  0 4px 20px rgba(var(--accent-rgb),0.28);
+  --shadow-inset:inset 0 0 0 1px rgba(var(--accent-rgb),0.18);
 
   /* Typography — Cairo-first for Arabic+Latin, JetBrains Mono for code */
   --font-sans: 'Cairo','Noto Sans','Segoe UI',system-ui,-apple-system,sans-serif;
@@ -104,9 +100,9 @@
      Raw color values — theme-agnostic, always accessible via var().
      Use semantic tokens (--accent, --green, etc.) in components;
      use --flow-* only for FLOW-specific decorative elements. ───── */
-  --flow-bg:               #090909;
-  --flow-surface:          #131313;
-  --flow-surface-elevated: #1C1C1C;
+  --flow-bg:        var(--bg-base);
+  --flow-surface:   var(--bg-surface);
+  --flow-surface-elevated: var(--bg-elevated);
   --flow-pink:             #FF1744;
   --flow-pink-hover:       #FF4569;
   --flow-green:            #00E676;
@@ -117,12 +113,12 @@
   --flow-orange:           #FF6D00;
 
   /* Semantic aliases — components use these for intent */
-  --color-primary: var(--flow-pink);
-  --color-success: var(--flow-green);
-  --color-info:    var(--flow-blue);
-  --color-warning: var(--flow-yellow);
+  --color-primary:  var(--accent);
+  --color-success:  var(--green);
+  --color-info:     var(--blue);
+  --color-warning:  var(--yellow);
   --color-ai:      var(--flow-purple);
-  --color-danger:  var(--flow-pink);
+  --color-danger:   var(--red);
 
   /* Glow system — controlled, semantic, not decorative everywhere.
      Use: hover states, active indicators, AI activity, important CTAs. */
@@ -144,13 +140,13 @@
   --glow-cyan-medium:   0 0 16px rgba(0,229,255,0.25);
 
   /* Skeleton shimmer */
-  --skeleton-base: rgba(23,20,40,0.06);
-  --skeleton-shine: rgba(23,20,40,0.12);
+  --skeleton-base: rgba(16,25,45,0.06);
+  --skeleton-shine: rgba(16,25,45,0.12);
 
   /* Aliases used by AuthPage and legacy components */
-  --border:    rgba(23,20,40,0.09);
-  --bg-hover:  rgba(23,20,40,0.05);
-  --bg-panel:  #FBFAFD;
+  --border:    rgba(16,25,45,0.09);
+  --bg-hover:      rgba(16,25,45,0.05);
+  --bg-panel:      #F7FAFC;
 
   /* Aliases used by DesignStudio module CSS */
   --surface-1:      var(--bg-elevated);
@@ -164,7 +160,7 @@
   /* ── DesignStudio extended aliases ────────────────────────────────── */
   --fill-accent:    var(--accent);
   --text-accent:    var(--ta);
-  --bg-accent:      var(--accent-dim);
+  --bg-accent:     var(--accent-dim);
   --border-accent:  var(--ba);
   --text-muted:     var(--t4);
   --border-strong:  var(--b2);
@@ -173,69 +169,65 @@
   --text-warning:   var(--yellow);
 
   color-scheme: light;
+  --accent-rgb:    9,100,80;
+  --on-accent:     #FFFFFF;
+  --teal-rgb:      12,97,123;
+  --on-danger:     #FFFFFF;
 }
 
 [data-theme="light"] input,
 [data-theme="light"] textarea,
 [data-theme="light"] select { color-scheme: light; }
 
-/* ── FLOW Dark Theme ─────────────────────────────────────────────────
-   FLOW is dark-first. This palette drives the primary production look:
-   near-black surfaces, FLOW Pink as the primary accent (replaces Canva
-   purple), FLOW Green as success/secondary. Backgrounds use the exact
-   reference hex values: #090909 / #131313 / #1C1C1C.
-
-   All components that consume var(--accent) / var(--bg-*) / var(--t*)
-   tokens automatically pick up this palette — no component-level edits
-   required for the core visual switch. ──────────────────────────────── */
+/* ── Dark: logo navy, mint action color and cool slate surfaces ───────── */
 [data-theme="dark"] {
-  /* Backgrounds — FLOW reference values */
-  --bg-base:     #090909;
-  --bg-surface:  #131313;
-  --bg-elevated: #1C1C1C;
-  --bg-overlay:  rgba(0,0,0,0.75);
-  --bg-card:     rgba(255,255,255,0.025);
-  --bg-card-h:   rgba(255,23,68,0.06);
-  --bg-glass:    #131313;
-  --bg-input:    rgba(255,255,255,0.04);
+  /* Background layers */
+  --bg-base:       #10192D;
+  --bg-surface:    #162339;
+  --bg-elevated:   #1D2D46;
+  --bg-overlay:    rgba(0,0,0,0.75);
+  --bg-card:       rgba(255,255,255,0.025);
+  --bg-card-h:     rgba(var(--accent-rgb),0.06);
+  --bg-glass:      #162339;
+  --bg-input:      rgba(255,255,255,0.04);
 
-  /* FLOW Pink — primary accent */
-  --accent:        #FF1744;
-  --accent-2:      #FF4569;
-  --accent-light:  #FF6B84;
-  --accent-bright: #FF99AA;
-  --accent-dim:    rgba(255,23,68,0.12);
-  --accent-glow:   rgba(255,23,68,0.22);
-  --accent-border: rgba(255,23,68,0.30);
+  /* Brand: logo mint */
+  --accent:        #65F2CD;
+  --accent-2:       #86F5DA;
+  --accent-light:  #A1F9E4;
+  --accent-bright: #BCFBEF;
+  --accent-dim:    rgba(var(--accent-rgb),0.12);
+  --accent-glow:   rgba(var(--accent-rgb),0.22);
+  --accent-border: rgba(var(--accent-rgb),0.30);
 
-  /* FLOW Green — secondary / success */
-  --teal:     #00E676;
-  --teal-dim: rgba(0,230,118,0.12);
+  /* Secondary: cool cyan */
+  --teal:          #78D4F4;
+  --teal-dim:      rgba(var(--teal-rgb),0.12);
 
-  /* Semantic semantic — FLOW reference values */
-  --green:        #00E676;
-  --green-dim:    rgba(0,230,118,0.12);
-  --red:          #FF1744;
-  --red-dim:      rgba(255,23,68,0.12);
-  --yellow:       #FFD740;
-  --yellow-dim:   rgba(255,215,64,0.12);
-  --blue:         #2979FF;
-  --blue-dim:     rgba(41,121,255,0.14);
+  /* Status colors stay distinct from brand accents */
+  --green:         #6AE897;
+  --green-dim:     rgba(106,232,151,0.12);
+  --red:           #FDA4AE;
+  --red-dim:       rgba(253,164,174,0.12);
+  --yellow:        #FBD273;
+  --yellow-dim:    rgba(255,215,64,0.12);
+  --blue:          #89BAFF;
+  --blue-dim:      rgba(41,121,255,0.14);
   --purple-dim:   rgba(192,81,255,0.14);
 
-  /* Text — neutral-cool, not purple-tinted */
-  --t1: #F5F5F5;
-  --t2: #E0E0E0;
-  --t3: #9E9E9E;
-  --t4: rgba(158,158,158,0.65);
-  --t5: rgba(158,158,158,0.35);
-  --ta: #FF4569;
+  /* Text — cool slate */
+  --t1:            #F1F7FC;
+  --t2:            #D6E5F2;
+  --t3:            #B2C5D6;
+  --t4:            #A0B5C9;
+  --t5:            #98ADC1;
+  --ta:            var(--accent-2);
 
   /* Borders */
   --b1:  rgba(255,255,255,0.07);
   --b2:  rgba(255,255,255,0.12);
-  --ba:  rgba(255,23,68,0.35);
-  --ba2: rgba(255,23,68,0.55);
+  --ba:  rgba(var(--accent-rgb),0.35);
+  --ba2: rgba(var(--accent-rgb),0.55);
 
   /* Shadows — deep blacks, no purple tint */
   --shadow-xs:   0 1px 2px  rgba(0,0,0,0.50);
@@ -243,17 +235,17 @@
   --shadow-md:   0 4px 16px rgba(0,0,0,0.70);
   --shadow-lg:   0 8px 32px rgba(0,0,0,0.80);
   --shadow-xl:   0 16px 48px rgba(0,0,0,0.90);
-  --shadow-glow: 0 0 0 3px rgba(255,23,68,0.15);
-  --shadow-btn:  0 4px 20px rgba(255,23,68,0.35);
-  --shadow-inset:inset 0 0 0 1px rgba(255,23,68,0.20);
+  --shadow-glow: 0 0 0 3px rgba(var(--accent-rgb),0.15);
+  --shadow-btn:  0 4px 20px rgba(var(--accent-rgb),0.35);
+  --shadow-inset:inset 0 0 0 1px rgba(var(--accent-rgb),0.20);
 
   --skeleton-base:  rgba(255,255,255,0.04);
   --skeleton-shine: rgba(255,255,255,0.08);
 
   /* Legacy aliases (backward compat) */
   --border:    rgba(255,255,255,0.07);
-  --bg-hover:  rgba(255,255,255,0.04);
-  --bg-panel:  #0D0D0D;
+  --bg-hover:      rgba(255,255,255,0.04);
+  --bg-panel:      #142036;
 
   --surface-1:      var(--bg-elevated);
   --surface-2:      var(--bg-surface);
@@ -266,7 +258,7 @@
   /* ── DesignStudio extended aliases ────────────────────────────────── */
   --fill-accent:    var(--accent);
   --text-accent:    var(--ta);
-  --bg-accent:      var(--accent-dim);
+  --bg-accent:     var(--accent-dim);
   --border-accent:  var(--ba);
   --text-muted:     var(--t4);
   --border-strong:  var(--b2);
@@ -275,6 +267,10 @@
   --text-warning:   var(--yellow);
 
   color-scheme: dark;
+  --accent-rgb:    101,242,205;
+  --on-accent:     #102236;
+  --teal-rgb:      120,212,244;
+  --on-danger:     #2D1320;
 }
 
 [data-theme="dark"] input,
@@ -290,14 +286,14 @@
    themes (Windows "High Contrast Black") use, since legibility, not
    brand color, is this theme's entire purpose. */
 [data-theme="high-contrast"] {
-  --bg-base:     #000000;
-  --bg-surface:  #000000;
-  --bg-elevated: #0a0a0a;
-  --bg-overlay:  rgba(0,0,0,0.95);
-  --bg-card:     #000000;
-  --bg-card-h:   #141400;
-  --bg-glass:    #000000;
-  --bg-input:    #000000;
+  --bg-base:       #000000;
+  --bg-surface:    #000000;
+  --bg-elevated:   #0a0a0a;
+  --bg-overlay:    rgba(0,0,0,0.95);
+  --bg-card:       #000000;
+  --bg-card-h:     #141400;
+  --bg-glass:      #000000;
+  --bg-input:      #000000;
 
   --accent:        #FFFF00;
   --accent-2:      #FFFF00;
@@ -307,22 +303,22 @@
   --accent-glow:   rgba(255,255,0,0.30);
   --accent-border: #FFFF00;
 
-  --green:        #00FF66;
-  --green-dim:    rgba(0,255,102,0.20);
-  --red:          #FF5555;
-  --red-dim:      rgba(255,85,85,0.20);
-  --yellow:       #FFCC00;
-  --yellow-dim:   rgba(255,204,0,0.20);
-  --blue:         #66B2FF;
-  --blue-dim:     rgba(102,178,255,0.20);
+  --green:         #00FF66;
+  --green-dim:     rgba(0,255,102,0.20);
+  --red:           #FF5555;
+  --red-dim:       rgba(255,85,85,0.20);
+  --yellow:        #FFCC00;
+  --yellow-dim:    rgba(255,204,0,0.20);
+  --blue:          #66B2FF;
+  --blue-dim:      rgba(102,178,255,0.20);
   --purple-dim:   rgba(255,255,0,0.15);
 
-  --t1: #FFFFFF;
-  --t2: #FFFFFF;
-  --t3: #E6E6E6;
-  --t4: #CCCCCC;
-  --t5: #999999;
-  --ta: #FFFF00;
+  --t1:            #FFFFFF;
+  --t2:            #FFFFFF;
+  --t3:            #E6E6E6;
+  --t4:            #CCCCCC;
+  --t5:            #999999;
+  --ta:            #FFFF00;
 
   /* Solid, high-opacity borders — high-contrast mode signals structure
      through borders, not through subtle background-shade differences. */
@@ -346,8 +342,8 @@
   --skeleton-shine: #333333;
 
   --border:    rgba(255,255,255,0.55);
-  --bg-hover:  #1a1a1a;
-  --bg-panel:  #000000;
+  --bg-hover:      #1a1a1a;
+  --bg-panel:      #000000;
 
   --surface-1:      var(--bg-elevated);
   --surface-2:      var(--bg-surface);
@@ -360,7 +356,7 @@
   /* ── DesignStudio extended aliases ────────────────────────────────── */
   --fill-accent:    var(--accent);
   --text-accent:    var(--ta);
-  --bg-accent:      var(--accent-dim);
+  --bg-accent:     var(--accent-dim);
   --border-accent:  var(--ba);
   --text-muted:     var(--t4);
   --border-strong:  var(--b2);
@@ -369,6 +365,12 @@
   --text-warning:   var(--yellow);
 
   color-scheme: dark;
+  --on-accent:     #000000;
+  --accent-rgb:    255,255,0;
+  --teal:          #FFFF00;
+  --teal-rgb:      255,255,0;
+  --teal-dim:      rgba(var(--teal-rgb),0.20);
+  --on-danger:     #000000;
 }
 
 [data-theme="high-contrast"] input,
@@ -407,13 +409,13 @@ svg         { display: block; }
 /* ── Scrollbars ──────────────────────────────────────────────────── */
 ::-webkit-scrollbar              { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track        { background: transparent; }
-::-webkit-scrollbar-thumb        { background: var(--accent-dim, rgba(110,50,224,0.25)); border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover  { background: var(--accent-glow, rgba(110,50,224,0.50)); }
+::-webkit-scrollbar-thumb        { background: var(--accent-dim, rgba(var(--accent-rgb),0.25)); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover  { background: var(--accent-glow, rgba(var(--accent-rgb),0.50)); }
 ::-webkit-scrollbar-corner       { background: transparent; }
 
 /* ── Focus ring ──────────────────────────────────────────────────── */
 :focus-visible {
-  outline: 2px solid var(--accent, rgba(110,50,224,0.65));
+  outline: 2px solid var(--accent, rgba(var(--accent-rgb),0.65));
   outline-offset: 2px;
   border-radius: var(--r-sm);
   opacity: 0.85;
@@ -423,8 +425,8 @@ svg         { display: block; }
 input::placeholder, textarea::placeholder { color: var(--t5); }
 input:focus, textarea:focus, select:focus {
   /* !important: must override inline style objects (S.*) — removable after the Golden-phase styling migration */
-  box-shadow: 0 0 0 2.5px var(--accent-dim, rgba(110,50,224,0.35)) !important;
-  border-color: var(--accent-border, rgba(110,50,224,0.55)) !important;
+  box-shadow: 0 0 0 2.5px var(--accent-dim, rgba(var(--accent-rgb),0.35)) !important;
+  border-color: var(--accent-border, rgba(var(--accent-rgb),0.55)) !important;
 }
 
 /* ── Animations ──────────────────────────────────────────────────── */
@@ -469,7 +471,7 @@ input:focus, textarea:focus, select:focus {
 @keyframes pulse     { 0%,100%{opacity:1} 50%{opacity:.45} }
 @keyframes toastIn   { from{opacity:0;transform:translateX(16px) scale(.96)} to{opacity:1;transform:translateX(0) scale(1)} }
 @keyframes float     { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }
-@keyframes glow-pulse{ 0%,100%{box-shadow:0 0 12px var(--accent-dim,rgba(255,23,68,0.3))} 50%{box-shadow:0 0 24px var(--accent-glow,rgba(255,23,68,0.6))} }
+@keyframes glow-pulse{ 0%,100%{box-shadow:0 0 12px var(--accent-dim)} 50%{box-shadow:0 0 24px var(--accent-glow)} }
 @keyframes blink      { 0%,100%{opacity:1} 50%{opacity:0} }
 
 /* ── Typing indicator ────────────────────────────────────────────── */
@@ -561,8 +563,8 @@ input:focus, textarea:focus, select:focus {
 }
 .pill-tab.active {
   background: linear-gradient(135deg, var(--accent), var(--teal));
-  color: #fff;
-  box-shadow: 0 2px 10px rgba(110,50,224,0.35);
+  color: var(--on-accent);
+  box-shadow: 0 2px 10px rgba(var(--accent-rgb),0.35);
 }
 .pill-tab:not(.active):hover { background: var(--bg-hover); color: var(--t2); }
 
@@ -577,7 +579,7 @@ input:focus, textarea:focus, select:focus {
   transition: background var(--t-fast), color var(--t-fast);
   display: flex; align-items: center; justify-content: center; gap: 5px;
 }
-.seg-btn.active { background: rgba(110,50,224,0.20); color: var(--t1); }
+.seg-btn.active { background: rgba(var(--accent-rgb),0.20); color: var(--t1); }
 .seg-btn:not(.active):hover { background: var(--bg-hover); color: var(--t2); }
 
 /* ── Cards ───────────────────────────────────────────────────────── */
@@ -652,14 +654,14 @@ input:focus, textarea:focus, select:focus {
 .md-body pre {
   position: relative;
   background: rgba(0,0,0,0.48);
-  border: 1px solid rgba(110,50,224,0.18);
+  border: 1px solid rgba(var(--accent-rgb),0.18);
   border-radius: var(--r-lg);
   padding: 18px 20px;
   overflow-x: auto; margin: 14px 0;
   font-family: var(--font-mono);
 }
 .md-body code {
-  background: rgba(110,50,224,0.14);
+  background: rgba(var(--accent-rgb),0.14);
   padding: 2px 7px; border-radius: var(--r-sm);
   font-size: 13px; color: #c4b5fd;
   font-family: var(--font-mono);
@@ -675,14 +677,14 @@ input:focus, textarea:focus, select:focus {
 .md-body a   { color: #818cf8; text-decoration: none; border-bottom: 1px solid rgba(129,140,248,.3); transition: border-color .15s; }
 .md-body a:hover { border-bottom-color: #818cf8; }
 .md-body blockquote {
-  border-inline-start: 3px solid rgba(110,50,224,.5);
+  border-inline-start: 3px solid rgba(var(--accent-rgb),.5);
   padding-block: 4px; padding-inline: 16px 0; margin: 12px 0;
   color: var(--t3); font-style: italic;
 }
 .md-body hr  { border: none; border-top: 1px solid var(--b1); margin: 16px 0; }
 .md-body table { border-collapse: collapse; width: 100%; margin: 14px 0; border-radius: var(--r-md); overflow: hidden; }
 .md-body th, .md-body td { border: 1px solid rgba(255,255,255,.06); padding: 10px 16px; font-size: 14px; }
-.md-body th  { background: rgba(110,50,224,.14); color: var(--t2); font-weight: 600; }
+.md-body th  { background: rgba(var(--accent-rgb),.14); color: var(--t2); font-weight: 600; }
 .md-body tr:nth-child(even) td { background: rgba(255,255,255,.025); }
 
 /* ── Settings tabs ───────────────────────────────────────────────── */
@@ -714,7 +716,7 @@ input:focus, textarea:focus, select:focus {
 }
 .project-card:hover {
   border-color: var(--ba);
-  box-shadow: 0 0 20px rgba(110,50,224,0.10);
+  box-shadow: 0 0 20px rgba(var(--accent-rgb),0.10);
   transform: translateY(-2px);
 }
 
@@ -748,7 +750,7 @@ input:focus, textarea:focus, select:focus {
 .cmd-modal {
   width: 580px; max-width: calc(100vw - 32px);
   background: rgba(10,12,22,0.98);
-  border: 1px solid rgba(110,50,224,0.35);
+  border: 1px solid rgba(var(--accent-rgb),0.35);
   border-radius: var(--r-xl);
   box-shadow: 0 24px 64px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.04);
   overflow: hidden;
@@ -785,7 +787,7 @@ input:focus, textarea:focus, select:focus {
   color: var(--t3); font-size: 13px;
 }
 .cmd-item:hover, .cmd-item.active {
-  background: rgba(110,50,224,0.14);
+  background: rgba(var(--accent-rgb),0.14);
   color: var(--t1);
 }
 .cmd-item-icon {
@@ -816,14 +818,14 @@ input:focus, textarea:focus, select:focus {
 }
 .quick-action:hover {
   border-color: var(--ba);
-  box-shadow: 0 0 24px rgba(110,50,224,0.12);
+  box-shadow: 0 0 24px rgba(var(--accent-rgb),0.12);
   transform: translateY(-2px);
 }
 
 /* ── Welcome header ──────────────────────────────────────────────── */
 .welcome-header {
-  background: linear-gradient(135deg, rgba(110,50,224,0.08) 0%, rgba(11,122,112,0.06) 50%, transparent 100%);
-  border: 1px solid rgba(110,50,224,0.14);
+  background: linear-gradient(135deg, rgba(var(--accent-rgb),0.08) 0%, rgba(var(--teal-rgb),0.06) 50%, transparent 100%);
+  border: 1px solid rgba(var(--accent-rgb),0.14);
   border-radius: var(--r-xl);
   padding: 24px 28px;
   position: relative; overflow: hidden;
@@ -831,7 +833,7 @@ input:focus, textarea:focus, select:focus {
 .welcome-header::before {
   content: '';
   position: absolute; top: 0; inset-inline-end: 0; width: 300px; height: 100%;
-  background: radial-gradient(ellipse at right top, rgba(110,50,224,0.12), transparent 60%);
+  background: radial-gradient(ellipse at right top, rgba(var(--accent-rgb),0.12), transparent 60%);
   pointer-events: none;
 }
 
@@ -1020,7 +1022,7 @@ kbd {
 /* ── Skip to main content ────────────────────────────────────────── */
 .skip-link {
   position: absolute; top: -100%; inset-inline-start: var(--sp-4);
-  background: var(--accent); color: #fff;
+  background: var(--accent); color: var(--on-accent);
   padding: var(--sp-2) var(--sp-4);
   border-radius: var(--r-md);
   font-weight: 600; z-index: 9999;
@@ -1109,7 +1111,7 @@ kbd {
 .g-btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .g-btn--primary {
   background: linear-gradient(135deg, var(--accent), var(--teal));
-  color: #fff;
+  color: var(--on-accent);
   box-shadow: var(--shadow-btn);
 }
 .g-btn--primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent-light), var(--teal)); }
@@ -1174,7 +1176,7 @@ kbd {
 /* ── Notification Center (shared/ui/notifications) ── */
 .g-notif-badge {
   position: absolute; top: -6px; inset-inline-end: -8px; min-width: 16px; height: 16px;
-  padding: 0 4px; border-radius: 999px; background: var(--red); color: #fff;
+  padding: 0 4px; border-radius: 999px; background: var(--red); color: var(--on-danger);
   font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
   box-shadow: 0 0 0 2px var(--bg-surface);
 }
@@ -1216,10 +1218,10 @@ kbd {
   flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: flex;
   align-items: center; justify-content: center; font-size: 11px; font-weight: 700; margin-top: 1px;
 }
-.g-notif-item__icon--success { background: rgba(22,163,74,0.14); color: var(--green); }
+.g-notif-item__icon--success { background: rgba(21,115,69,0.14); color: var(--green); }
 .g-notif-item__icon--info    { background: var(--blue-dim); color: var(--blue); }
 .g-notif-item__icon--warning { background: var(--yellow-dim); color: var(--yellow); }
-.g-notif-item__icon--error   { background: rgba(220,38,38,0.14); color: var(--red); }
+.g-notif-item__icon--error   { background: rgba(180,35,54,0.14); color: var(--red); }
 .g-notif-item__body { flex: 1; min-width: 0; }
 .g-notif-item__title { font-size: 12.5px; font-weight: 600; color: var(--t1); }
 .g-notif-item__message { font-size: 12px; color: var(--t3); margin-top: 2px; line-height: 1.4; }
@@ -1239,7 +1241,7 @@ kbd {
 .g-copilot-fab-wrap { position: fixed; inset-inline-end: 24px; bottom: 24px; z-index: 900; }
 .g-copilot-fab {
   width: 52px; height: 52px; border-radius: 50%; border: none; cursor: pointer;
-  background: linear-gradient(135deg, var(--accent), var(--teal)); color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--teal)); color: var(--on-accent);
   display: flex; align-items: center; justify-content: center;
   box-shadow: var(--shadow-btn), var(--shadow-lg);
   transition: transform var(--t-base) var(--ease);
@@ -1317,7 +1319,7 @@ kbd {
   background: var(--bg-elevated);
   border: 1px solid var(--b2);
   border-radius: var(--r-2xl);
-  box-shadow: var(--shadow-xl), 0 0 40px rgba(110,50,224,0.06);
+  box-shadow: var(--shadow-xl), 0 0 40px rgba(var(--accent-rgb),0.06);
   outline: none;
 }
 .g-dialog__header {
@@ -1520,8 +1522,8 @@ kbd {
   color: var(--accent);
 }
 .dash-kpi--accent .dash-kpi__icon {
-  background: rgba(255,255,255,0.18);
-  color: #fff;
+  background: color-mix(in srgb, var(--on-accent) 14%, transparent);
+  color: var(--on-accent);
 }
 .dash-kpi__body { min-width: 0; }
 .dash-kpi__value {
@@ -1531,14 +1533,14 @@ kbd {
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
-.dash-kpi--accent .dash-kpi__value { color: #fff; }
+.dash-kpi--accent .dash-kpi__value,
+.dash-kpi--accent .dash-kpi__label { color: var(--on-accent); }
 .dash-kpi__label {
   font-size: 11px;
   color: var(--t4);
   margin-top: 2px;
   font-weight: 500;
 }
-.dash-kpi--accent .dash-kpi__label { color: rgba(255,255,255,0.75); }
 
 /* ── Dashboard apps grid ─────────────────────────────────────── */
 .dash-apps-grid {
@@ -1656,7 +1658,7 @@ kbd {
   justify-content: center;
   font-size: 10px;
   font-weight: 700;
-  color: #fff;
+  color: var(--on-accent);
   flex-shrink: 0;
 }
 
@@ -1693,7 +1695,7 @@ kbd {
 }
 .wf-step__bubble:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(110,50,224,0.20);
+  box-shadow: 0 6px 20px rgba(var(--accent-rgb),0.20);
 }
 
 .wf-step__label {
@@ -1744,13 +1746,13 @@ kbd {
 .agent-card:hover::before { opacity: 1; }
 .agent-card:hover {
   border-color: var(--ba);
-  box-shadow: 0 4px 16px rgba(110,50,224,0.12);
+  box-shadow: 0 4px 16px rgba(var(--accent-rgb),0.12);
   transform: translateY(-1px);
 }
 .agent-card--running {
   border-color: var(--accent-border);
   background: linear-gradient(135deg, var(--bg-surface) 0%, var(--accent-dim) 100%);
-  box-shadow: 0 0 0 2px var(--accent-dim), 0 4px 20px rgba(110,50,224,0.15);
+  box-shadow: 0 0 0 2px var(--accent-dim), 0 4px 20px rgba(var(--accent-rgb),0.15);
 }
 .agent-card__header {
   display: flex;
@@ -1906,9 +1908,9 @@ kbd {
 }
 
 /* Semantic case-card variants */
-.flow-case--pink   { border-color: rgba(255,23,68,0.20); }
-.flow-case--pink:hover   { border-color: rgba(255,23,68,0.45);  box-shadow: var(--glow-pink-subtle);   }
-.flow-case--pink   .flow-case-card__icon { background: rgba(255,23,68,0.12); }
+.flow-case--pink   { border-color: rgba(var(--accent-rgb),0.20); }
+.flow-case--pink:hover   { border-color: rgba(var(--accent-rgb),0.45);  box-shadow: var(--shadow-glow);   }
+.flow-case--pink   .flow-case-card__icon { background: rgba(var(--accent-rgb),0.12); }
 
 .flow-case--blue   { border-color: rgba(41,121,255,0.20); }
 .flow-case--blue:hover   { border-color: rgba(41,121,255,0.45); box-shadow: var(--glow-blue-subtle);   }
@@ -2082,8 +2084,8 @@ code, kbd, samp, pre,
 
 /* ── FLOW upgrade card ────────────────────────────────────────────── */
 .flow-upgrade-card {
-  background: linear-gradient(135deg, rgba(255,23,68,0.15) 0%, rgba(192,81,255,0.15) 100%);
-  border: 1px solid rgba(255,23,68,0.25);
+  background: linear-gradient(135deg, var(--accent-dim), var(--teal-dim));
+  border: 1px solid var(--accent-border);
   border-radius: var(--r-lg);
   padding: 14px;
   text-align: center;
@@ -2092,7 +2094,7 @@ code, kbd, samp, pre,
 .flow-upgrade-card__sub   { font-size: 11px; color: var(--t4); margin-bottom: 10px; }
 .flow-upgrade-card__btn {
   display: block; width: 100%;
-  background: var(--accent); color: #fff;
+  background: var(--accent); color: var(--on-accent);
   border: none; border-radius: var(--r-md);
   padding: 7px; font-family: inherit;
   font-size: 12px; font-weight: 700; cursor: pointer;
@@ -2126,9 +2128,9 @@ code, kbd, samp, pre,
 .flow-ai-state--idle      { background: var(--bg-card); border-color: var(--b1); color: var(--t4); }
 .flow-ai-state--thinking  { background: rgba(192,81,255,0.12); border-color: rgba(192,81,255,0.30); color: var(--flow-purple, #C051FF); }
 .flow-ai-state--planning  { background: rgba(41,121,255,0.12); border-color: rgba(41,121,255,0.30); color: var(--blue); }
-.flow-ai-state--executing { background: rgba(255,23,68,0.12); border-color: rgba(255,23,68,0.30); color: var(--accent); }
+.flow-ai-state--executing { background: var(--accent-dim); border-color: var(--accent-border); color: var(--accent); }
 .flow-ai-state--complete  { background: rgba(0,230,118,0.12); border-color: rgba(0,230,118,0.30); color: var(--green); }
-.flow-ai-state--error     { background: rgba(255,23,68,0.12); border-color: rgba(255,23,68,0.30); color: var(--red); }
+.flow-ai-state--error     { background: var(--red-dim); border-color: var(--red); color: var(--red); }
 .flow-ai-state--billing   { background: rgba(255,215,64,0.12); border-color: rgba(255,215,64,0.30); color: var(--yellow); }
 
 /* ════════════════════════════════════════════════════════════════════

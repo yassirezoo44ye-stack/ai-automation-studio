@@ -154,8 +154,8 @@ function PageTopBar({ onOpenCmd }: { onOpenCmd: () => void }) {
   return (
     <div className="flow-topbar">
       <div className="flow-topbar__left">
-        {/* Org name when available */}
-        {currentOrg && (
+        {/* Keep organization context on task pages, not in the Home heading. */}
+        {page !== "home" && currentOrg && (
           <>
             <span style={{ fontSize: 12, color: "var(--t3)", flexShrink: 0, maxWidth: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {currentOrg.name}
@@ -197,7 +197,7 @@ function PageTopBar({ onOpenCmd }: { onOpenCmd: () => void }) {
               width: 28, height: 28, borderRadius: "50%", flexShrink: 0,
               background: "linear-gradient(135deg, var(--accent), var(--teal))",
               display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 10, fontWeight: 700, color: "#fff",
+              fontSize: 10, fontWeight: 700, color: "var(--on-accent)",
               cursor: "default", userSelect: "none",
             }}
           >
