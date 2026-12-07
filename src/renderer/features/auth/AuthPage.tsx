@@ -194,6 +194,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
 
   // ── Login ──────────────────────────────────────────────────────────────────
   const loginSubmit = useAsyncSubmit<void>();
+  const [unverifiedEmail, setUnverifiedEmail] = useState("");
   const loginForm = useForm<LoginValues>({
     initialValues: { email: "", password: "", remember: false },
     validators: {
@@ -209,6 +210,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           setLocalMfaChallenge({ token: err.challengeToken, remember: err.remember });
           return;
         }
+        setUnverifiedEmail(err instanceof Error && err.message === "email_not_verified" ? values.email : "");
         throw err;
       }
     }),
@@ -269,12 +271,12 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
 
   // ── Resend verification (button action, no fields) ────────────────────────
   const resendSubmit = useAsyncSubmit<{ message: string }>();
-  function handleResend() {
-    if (!registeredEmail) return;
+  function handleResend(email = registeredEmail) {
+    if (!email) return;
     resendSubmit.run(async signal => {
       const res = await fetch(`${API}/api/auth/resend-verification`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: registeredEmail }),
+        body: JSON.stringify({ email }),
         signal,
       });
       return parseJSON<{ message: string }>(res, "/api/auth/resend-verification");
@@ -429,7 +431,21 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
             {effectiveTab === "login" && (
               <>
                 <OAuthRow onSelect={handleOAuth} disabled={oauthStarting} />
-                {loginSubmit.error && <ErrorBanner message={loginSubmit.error} suggestedFix={loginSubmit.suggestedFix} onRetry={loginForm.isValid ? loginSubmit.retry : undefined} />}
+                {loginSubmit.error === "email_not_verified" ? (
+                  <>
+                    <ErrorBanner message={t("verify.loginUnverified")} />
+                    {unverifiedEmail === loginForm.values.email && (
+                      <>
+                        <button type="button" style={S.btnText} disabled={resendSubmit.isSubmitting || resendSubmit.success}
+                          onClick={() => handleResend(unverifiedEmail)}>
+                          {resendSubmit.isSubmitting ? t("verify.sending") : t("verify.resend")}
+                        </button>
+                        {resendSubmit.error && <ErrorBanner message={t("verify.resendFailed")} />}
+                        {resendSubmit.success && <SuccessBanner message={t("verify.resendRequested")} />}
+                      </>
+                    )}
+                  </>
+                ) : loginSubmit.error && <ErrorBanner message={loginSubmit.error} suggestedFix={loginSubmit.suggestedFix} onRetry={loginForm.isValid ? loginSubmit.retry : undefined} />}
                 <form onSubmit={loginForm.handleSubmit} noValidate>
                   <EmailField {...loginForm.register("email")} label={t("login.email")} required autoFocus autoComplete="email" />
                   <PasswordField {...loginForm.register("password")} label={t("login.password")} required autoComplete="current-password" />
@@ -474,7 +490,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
                 <GoldButton disabled={resendSubmit.isSubmitting} onClick={() => switchTab("login")} style={{ width: "100%" }}>
                   {t("verify.goToSignIn")}
                 </GoldButton>
-                <button type="button" style={S.btnText} disabled={resendSubmit.isSubmitting} onClick={handleResend}>
+                <button type="button" style={S.btnText} disabled={resendSubmit.isSubmitting} onClick={() => handleResend()}>
                   {resendSubmit.isSubmitting ? t("verify.sending") : t("verify.resend")}
                 </button>
               </div>
