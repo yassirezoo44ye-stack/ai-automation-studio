@@ -1,5 +1,6 @@
 import asyncio
 import io
+from contextvars import copy_context
 import json
 import re
 import logging
@@ -346,6 +347,41 @@ def _build_prompt_with_plan(prompt: str, plan: dict | None) -> str:
     )
 
 
+async def _stream_build_events(events, heartbeat_interval=15.0, idle_timeout=180.0):
+    """Keep SSE alive while the build waits and bound a stall without progress."""
+    loop = asyncio.get_running_loop()
+    producer_context = copy_context()
+    pending = None
+    try:
+        while True:
+            pending = asyncio.create_task(anext(events), context=producer_context)
+            deadline = loop.time() + idle_timeout
+            while True:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    yield _sse("error", message="Build stopped making progress. Review any generated files before retrying.")
+                    return
+                done, _ = await asyncio.wait(
+                    {pending}, timeout=min(heartbeat_interval, remaining),
+                )
+                if done:
+                    break
+                if loop.time() < deadline:
+                    yield _sse("heartbeat", ts=round(time.time(), 1))
+            try:
+                event = pending.result()
+            except StopAsyncIteration:
+                return
+            finally:
+                pending = None
+            yield event
+    finally:
+        if pending is not None:
+            pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
+        await asyncio.create_task(events.aclose(), context=producer_context)
+
+
 @router.post("/api/build/stream")
 async def build_stream(req: BuildRequest, request: Request):
     """
@@ -409,7 +445,7 @@ async def build_stream(req: BuildRequest, request: Request):
             if not commerce:
                 try:
                     from app.services.app_builder import get_app_builder_service
-                    _svc = get_app_builder_service(get_pool())
+                    _svc = get_app_builder_service()
                     _spec = await _svc.generate_spec(
                         req.prompt,
                         org_id=str(org_id),
@@ -465,7 +501,6 @@ async def build_stream(req: BuildRequest, request: Request):
             parser = _BuildParser()
             ws = workspace(req.project_id)
             buf = ""
-            last_heartbeat = time.time()
             stream_error: str | None = None
             total_tokens = 0
             delivered: dict[str, str] = {}
@@ -477,12 +512,6 @@ async def build_stream(req: BuildRequest, request: Request):
                     if not text:
                         continue
                     buf += text
-
-                    # Heartbeat — prevents Render/nginx idle-timeout on long builds
-                    now = time.time()
-                    if now - last_heartbeat > 15:
-                        yield _sse("heartbeat", ts=round(now, 1))
-                        last_heartbeat = now
 
                     # Process complete lines from buffer
                     while "\n" in buf:
@@ -567,7 +596,7 @@ async def build_stream(req: BuildRequest, request: Request):
             await bulkhead_cm.__aexit__(None, None, None)
 
     return StreamingResponse(
-        event_stream(),
+        _stream_build_events(event_stream()),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -633,18 +662,27 @@ async def build_plan(req: PlanRequest, request: Request):
     except Exception as e:
         raise HTTPException(502, str(e)) from None
 
-    raw = strip_fences(resp.content)
+    return {"plan": _parse_build_plan(resp.content)}
+
+
+def _parse_build_plan(content: str) -> dict:
+    raw = strip_fences(content)
     try:
         plan = json.loads(raw)
-    except json.JSONDecodeError:
-        raise HTTPException(502, f"Plan generation failed: {raw[:200]}") from None
+    except json.JSONDecodeError as exc:
+        log.warning("Build plan returned invalid JSON at character %d (response length %d)", exc.pos, len(raw))
+        raise HTTPException(502, "The AI provider returned an invalid build plan. Please retry.") from None
+
+    if not isinstance(plan, dict):
+        log.warning("Build plan returned a JSON %s instead of an object", type(plan).__name__)
+        raise HTTPException(502, "The AI provider returned an invalid build plan. Please retry.")
 
     # Guarantee required array fields are present (defensive normalisation)
     for field in ("pages", "database_tables", "api_routes", "agents", "workflows", "integrations"):
         if not isinstance(plan.get(field), list):
             plan[field] = []
 
-    return {"plan": plan}
+    return plan
 
 
 async def _require_project_owner(project_id: str, request: Request) -> None:
