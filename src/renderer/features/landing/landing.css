@@ -44,10 +44,7 @@
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--t1);
-  background: linear-gradient(135deg, var(--accent), var(--teal));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  white-space: nowrap;
 }
 .lp-nav__links {
   display: flex;

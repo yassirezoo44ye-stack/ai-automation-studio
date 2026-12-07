@@ -1,3 +1,6 @@
+import BrandMark from "../../BrandMark";
+import { BrandWordmark } from "../../BrandWordmark";
+import { BRAND_NAME } from "../../brand";
 import { useTranslation } from "react-i18next";
 import { useAppContext } from "../../contexts/app";
 import { useAuth } from "../../contexts/AuthContext";
@@ -69,18 +72,9 @@ function FlowLogo() {
       marginBottom: 6,
       flexShrink: 0,
     }}>
-      <div style={{
-        width: 30, height: 30, borderRadius: 9, flexShrink: 0,
-        background: "linear-gradient(135deg, var(--accent) 0%, var(--teal) 100%)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        boxShadow: "var(--glow-pink-subtle)",
-      }}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-        </svg>
-      </div>
+      <BrandMark size={30} />
       <div>
-        <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: "-0.4px", color: "var(--t1)", lineHeight: 1.2 }}>Flow</div>
+        <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: "-0.4px", color: "var(--t1)", lineHeight: 1.2 }}><BrandWordmark /></div>
         <div style={{ fontSize: 9.5, color: "var(--t5)", fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" }}>مساعدك الذكي</div>
       </div>
     </div>
@@ -97,16 +91,7 @@ function FlowIcon() {
       marginBottom: 6,
       flexShrink: 0,
     }}>
-      <div style={{
-        width: 30, height: 30, borderRadius: 9,
-        background: "linear-gradient(135deg, var(--accent) 0%, var(--teal) 100%)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        boxShadow: "var(--glow-pink-subtle)",
-      }}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-        </svg>
-      </div>
+      <BrandMark size={30} label={BRAND_NAME} />
     </div>
   );
 }

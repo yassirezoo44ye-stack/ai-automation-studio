@@ -6,7 +6,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { motion, useReducedMotion } from "framer-motion";
-import AxonLogo from "../../AxonLogo";
+import BrandMark from "../../BrandMark";
+import { BrandWordmark } from "../../BrandWordmark";
 import { useLangContext } from "../../contexts/lang";
 import { captureUtm, trackEvent } from "../../lib/utm";
 import "./landing.css";
@@ -235,10 +236,10 @@ function Nav({ onSignIn, onSignUp }: Props) {
           className="lp-nav__brand"
           style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}
           onClick={() => scrollTo("lp-hero")}
-          aria-label="Flow — home"
+          aria-label="flow tk — home"
         >
-          <AxonLogo size={32} />
-          <span className="lp-nav__wordmark">Flow</span>
+          <BrandMark size={32} />
+          <BrandWordmark className="lp-nav__wordmark" />
         </button>
 
         {/* Desktop links */}
@@ -300,8 +301,8 @@ function Nav({ onSignIn, onSignUp }: Props) {
             style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", gap: 10 }}
             onClick={() => { scrollTo("lp-hero"); setMenuOpen(false); }}
           >
-            <AxonLogo size={28} />
-            <span className="lp-nav__wordmark">Flow</span>
+            <BrandMark size={28} />
+            <BrandWordmark className="lp-nav__wordmark" />
           </button>
           <button
             className="lp-nav__hamburger"
@@ -839,10 +840,10 @@ function Footer() {
     <footer className="lp-footer" role="contentinfo">
       <div className="lp-footer__inner">
         <div className="lp-footer__brand">
-          <AxonLogo size={28} />
+          <BrandMark size={28} />
           <div>
             <div style={{ fontSize: 15, fontWeight: 800, color: "var(--t2)", letterSpacing: "-0.02em" }}>
-              Flow
+              <BrandWordmark />
             </div>
             <div className="lp-footer__tagline">{t("footer.tagline")}</div>
           </div>

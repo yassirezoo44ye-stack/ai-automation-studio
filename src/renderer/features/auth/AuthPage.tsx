@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useAuth, MfaRequiredError } from "../../contexts/AuthContext";
 import type { MfaChallenge } from "../../contexts/AuthContext";
 import { trackEvent } from "../../lib/utm";
-import AxonLogo from "../../AxonLogo";
+import BrandMark from "../../BrandMark";
+import { BrandWordmark } from "../../BrandWordmark";
 import { parseJSON } from "../../utils/api";
 import { useForm } from "../../shared/forms/useForm";
 import { useAsyncSubmit } from "../../shared/forms/useAsyncSubmit";
@@ -98,7 +99,7 @@ function OAuthRow({ onSelect, disabled = false }: { onSelect: (provider: "google
   const { t } = useTranslation("auth");
   return (
     <>
-      <div style={S.oauthRow}>
+      <div style={S.oauthRow} className="auth-oauth-row">
         <button disabled={disabled} style={S.oauthBtn("#4285F4")} onClick={() => onSelect("google")} type="button">
           <GoogleIcon /> {t("oauth.google")}
         </button>
@@ -316,7 +317,9 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
       <style>{`
         .auth-split {
           display: flex;
-          min-height: 100vh;
+          height: 100%;
+          height: 100dvh;
+          min-height: 0;
           font-family: var(--font-sans);
         }
         .auth-left {
@@ -334,14 +337,22 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
         }
         .auth-right {
           flex: 1;
+          min-height: 0;
+          min-width: 0;
           display: flex;
+          flex-direction: column;
           align-items: center;
-          justify-content: center;
           padding: 40px 32px;
           overflow-y: auto;
+          overscroll-behavior-y: contain;
           background: var(--bg-base);
           background-image: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(var(--accent-rgb),0.06) 0%, transparent 70%);
         }
+        .auth-card {
+          flex: 0 0 auto;
+          margin-block: auto;
+        }
+        .auth-oauth-row { flex-wrap: wrap; }
         .auth-card-logo {
           display: none;
           justify-content: center;
@@ -350,7 +361,8 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
         @media (max-width: 768px) {
           .auth-split { flex-direction: column; }
           .auth-left  { display: none; }
-          .auth-right { padding: 16px; min-height: 100vh; align-items: flex-start; padding-top: 40px; }
+          .auth-right { padding: 16px 16px max(16px, env(safe-area-inset-bottom)); }
+          .auth-right .auth-card { padding: 24px 16px !important; }
           .auth-card-logo { display: flex; }
         }
       `}</style>
@@ -359,7 +371,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
         {/* ── Left hero panel ── */}
         <div className="auth-left" aria-hidden="true">
           <div style={{ marginBottom: 40 }}>
-            <AxonLogo size={44} />
+            <div className="auth-brand-lockup"><BrandMark size={44} /><BrandWordmark /></div>
           </div>
           <h2 style={{
             fontSize: 30, fontWeight: 800, lineHeight: 1.25, letterSpacing: "-0.02em",
@@ -382,10 +394,10 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
 
         {/* ── Right panel (auth card) ── */}
         <div className="auth-right">
-          <div style={S.card}>
+          <div style={S.card} className="auth-card">
             {/* Logo — hidden on desktop (shown in left panel), visible on mobile */}
             <div className="auth-card-logo">
-              <AxonLogo size={48} />
+              <div className="auth-brand-lockup"><BrandMark size={48} /><BrandWordmark /></div>
             </div>
 
             {onBack && (
