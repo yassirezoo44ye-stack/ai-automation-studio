@@ -20,10 +20,12 @@
     },
     "planApprovalRequired": "Approve the plan before creating the project.",
     "planUnavailable": "Could not prepare a plan. Your idea is still here. Try again to review a plan before creating anything.",
+    "retryPlanUnavailable": "Could not prepare a plan. Your description is still here. Retry from this project.",
     "projectMissing": "Could not confirm the project. No build was started.",
     "backToNewProject": "Back to New Project"
   },
   "review": {
+    "noTechnology": {"frontend": "No frontend", "backend": "No backend", "database": "No database"},
     "title": "Review the build plan",
     "modifyHint": "Edit your idea, then prepare a revised plan.",
     "approvalHint": "Approval creates this project and starts the build. It does not publish your app.",
@@ -32,6 +34,16 @@
     "regenerate": "Prepare revised plan",
     "regenerating": "Preparing revised plan…",
     "approve": "Approve Plan and Build"
+  },
+  "delivery": {
+    "failed": "Build failed. Please try again.",
+    "backendMissing": "The generated files do not include the server required by the plan. Review the plan and rebuild.",
+    "interrupted": "The build stopped before it delivered all files and startup settings. Retry from this project.",
+    "generated": "Files generated. Run the project to check the preview.",
+    "ready": "Ready to preview",
+    "readyDetail": "Run the project to see and try the result.",
+    "previewOnly": "Running opens a preview. It does not publish your app.",
+    "run": "Run Project"
   },
   "commerce": {
     "customClient": "This storefront client differs from the verified preview version. Export the project to run the modified client on its own host.",
@@ -59,7 +71,7 @@
     "backend": "Setting up backend logic",
     "permissions": "Configuring permissions",
     "automations": "Creating automations",
-    "tests": "Running tests"
+    "delivery": "Checking file delivery"
   },
   "appSidebar": {
     "appNameFallback": "Untitled App",

@@ -20,7 +20,7 @@ from app.ai.models import CompletionRequest, Message
 from app.core.ai.inference.engine import InferenceEngine
 from app.core.auth import owner_user_id, owner_email
 from app.core.commerce_builder import CONTRACT, is_store_request, store_chunks, store_plan, store_files, validate_store_workspace
-from app.core.build_delivery import validate_delivery
+from app.core.build_delivery import normalize_plan_stack, validate_delivery
 from app.core.model_preferences import BuildModel, DEFAULT_MODEL
 from app.core.db import get_pool
 from app.core.filesystem import workspace, safe_path
@@ -182,9 +182,10 @@ Respond ONLY with valid JSON matching this exact schema — no markdown, no prea
 }
 
 Rules:
-- pages: 3-8 items max (main screens users will see)
-- database_tables: 2-8 items max (core data entities)
-- api_routes: 3-8 items max (key REST endpoints)
+- pages: 0-8 main screens; one page is valid for a single-page tool.
+- database_tables: 0-8 core data entities; use [] if there is no database.
+- api_routes: 0-8 REST endpoints; use [] if there is no backend.
+- tech_stack: for each absent technology use the exact string "none", even in an Arabic plan. Do not invent a backend or database for an explicitly browser-only app. Do not omit backend, persistence or access controls for transactional apps.
 - agents: 0-3 items (AI agents that will automate tasks; empty array if none needed)
 - workflows: 0-3 items (automated sequences; empty array if none needed)
 - integrations: 0-4 items (external services needed; empty array if none)
@@ -644,7 +645,7 @@ async def build_plan(req: PlanRequest, request: Request):
         if not isinstance(plan.get(field), list):
             plan[field] = []
 
-    return {"plan": plan}
+    return {"plan": normalize_plan_stack(plan)}
 
 
 async def _require_project_owner(project_id: str, request: Request) -> None:
