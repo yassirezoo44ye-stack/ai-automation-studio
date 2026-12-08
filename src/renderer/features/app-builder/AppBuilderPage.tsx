@@ -874,6 +874,11 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
     try {
       for await (const ev of streamRun(projectId, ctrl.signal)) {
         appendRuntimeEvent(ev);
+        if (ev.type === "html" && !canPreviewStaticHtml(ev.html_content)) {
+          setRuntimeError({ category: "preview", message: t("staticPreview.fileFailed"), fix: [] });
+          setRuntimeState("failed");
+          return;
+        }
 
         switch (ev.type) {
           case "status":
@@ -882,13 +887,8 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
 
           case "html": {
             // A generated file is not a running server or a verified app.
-            if (!canPreviewStaticHtml(ev.html_content)) {
-              setRuntimeError({ category: "preview", message: t("staticPreview.fileFailed"), fix: [] });
-              setRuntimeState("failed");
-            } else {
-              setPreviewHtml(ev.html_content);
-              setRuntimeState("preview");
-            }
+            setPreviewHtml(ev.html_content);
+            setRuntimeState("preview");
             isRunningRef.current = false;
             runtimeAbortRef.current = null;
             return;
