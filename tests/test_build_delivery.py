@@ -125,3 +125,62 @@ def test_npm_run_without_a_script_does_not_start_an_application():
     files = {'index.html':'<main>App</main>', 'package.json':'{"scripts":{"start":"vite"}}'}
     with pytest.raises(HTTPException, match='name a script'):
         validate_delivery('Static site', {}, files, 'npm run')
+
+
+_COUNTER_PROMPT = (
+    'اختبار Flow: عداد المهام. أنشئ تطبيقًا تجريبيًا عربيًا باتجاه RTL في ملف index.html واحد '
+    '(HTML وCSS وJavaScript فقط)، عنوانه «عداد المهام». يبدأ من 0، زر «أضف مهمة» يزيد العدد '
+    'واحدًا وزر «تصفير» يعيده إلى 0. صفحة واحدة للجوال والكمبيوتر، بلا خادم أو قاعدة بيانات '
+    'أو تسجيل دخول أو اتصالات خارجية. هذا اختبار تشغيل ومعاينة وليس للنشر.'
+)
+
+
+@pytest.mark.parametrize('backend,database', [
+    ('بدون خادم', 'بدون قاعدة بيانات'),
+    ('  بِدُون   خادِم  ', 'دون قاعدة بيانات'),
+    ('none', 'none'),
+    ('no backend', 'no database'),
+])
+def test_browser_only_counter_plan_accepts_localized_absent_stack(backend, database):
+    plan = {
+        'tech_stack': {'frontend': 'HTML5 + CSS3 + Vanilla JavaScript', 'backend': backend, 'database': database},
+        'pages': ['عداد المهام'], 'database_tables': [], 'api_routes': [],
+    }
+    result = validate_delivery(_COUNTER_PROMPT, plan, {'index.html': '<main>عداد المهام</main>'}, 'serve .')
+    assert result['status'] == 'generated' and not result['requires_backend']
+    assert not result['runtime_verified'] and not result['deployed']
+
+
+@pytest.mark.parametrize('extra', [
+    {'database_tables': ['tasks']},
+    {'api_routes': ['/api/tasks']},
+    {'tech_stack': {'backend': 'بدون خادم', 'database': 'PostgreSQL'}},
+    {'tech_stack': {'backend': 'بدون خادم دائم؛ FastAPI', 'database': 'none'}},
+])
+def test_absence_labels_do_not_override_real_server_scope(extra):
+    plan = {'tech_stack': {'backend': 'بدون خادم', 'database': 'بدون قاعدة بيانات'}, **extra}
+    with pytest.raises(HTTPException, match='requires a backend'):
+        validate_delivery('Task app', plan, {'index.html': '<main>Tasks</main>'}, 'serve .')
+
+
+def test_store_prompt_cannot_complete_with_an_interface_even_if_plan_claims_no_backend():
+    plan = {'tech_stack': {'backend': 'بدون خادم', 'database': 'بدون قاعدة بيانات'}}
+    with pytest.raises(HTTPException, match='requires a backend'):
+        validate_delivery('أريد متجر إلكتروني', plan, {'index.html': '<main>متجر</main>'}, 'serve .')
+
+
+def test_plan_normalizes_absent_roles_without_modifying_the_original():
+    from app.core.build_delivery import normalize_plan_stack
+    plan = {'tech_stack': {'backend': 'بدون خادم', 'database': 'No database', 'frontend': 'Vanilla JS'}}
+    assert normalize_plan_stack(plan)['tech_stack'] == {'backend': 'none', 'database': 'none', 'frontend': 'Vanilla JS'}
+    assert plan['tech_stack']['backend'] == 'بدون خادم'
+
+
+@pytest.mark.parametrize('frontend', ['', None])
+def test_blank_frontend_field_does_not_approve_api_only_delivery(frontend):
+    from app.core.build_delivery import normalize_plan_stack
+    files = _python_business_app()
+    del files['index.html']
+    plan = normalize_plan_stack({'tech_stack': {'frontend': frontend, 'backend': 'FastAPI'}, 'pages': []})
+    with pytest.raises(HTTPException, match='interface'):
+        validate_delivery('Build CRM', plan, files, 'uvicorn main:app')

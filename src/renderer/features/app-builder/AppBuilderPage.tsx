@@ -20,6 +20,8 @@ import { SecondaryActions } from "../../shared/ui/SecondaryActions";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppContext } from "../../contexts/app";
+import { useAuth } from "../../contexts/AuthContext";
+import { useOrg } from "../../contexts/OrgContext";
 import { PublishToDiscoverModal } from "../discover/components/PublishToDiscoverModal";
 import { apiFetch, parseJSON, isBillingRequiredError } from "../../utils/api";
 import { useToast } from "../../contexts/toast";
@@ -62,7 +64,7 @@ const INITIAL_PHASES: BuildPhase[] = [
   { labelKey: "phases.backend",       status: "pending" },
   { labelKey: "phases.permissions",   status: "pending" },
   { labelKey: "phases.automations",   status: "pending" },
-  { labelKey: "phases.tests",         status: "pending" },
+  { labelKey: "phases.delivery",      status: "pending" },
 ];
 
 /* ══════════════════════════════════════════════════════════════════
@@ -386,13 +388,30 @@ function BillingErrorOverlay({
 /* ══════════════════════════════════════════════════════════════════
    Main AppBuilderPage
    ══════════════════════════════════════════════════════════════════ */
+function readDraft(key: string | null) {
+  if (!key) return null;
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+
+function writeDraft(key: string | null, value: string) {
+  if (!key) return;
+  try { sessionStorage.setItem(key, value); } catch { /* storage unavailable */ }
+}
+
 export function AppBuilderPage() {
+  const { user } = useAuth();
+  const org = useOrg({ optional: true });
+  const scope = user ? JSON.stringify([user.id, org?.currentOrgId ?? null]) : null;
+  return <AppBuilderWorkspace key={scope} draftScope={scope} />;
+}
+
+function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
   const { t } = useTranslation("appBuilder");
   const { setPage, activeProjectId, setActiveProject, freshProjectEntry } = useAppContext();
   // Keep the entry mode for this visit, including the switch to the created project's URL.
   const [startedFresh] = useState(() => !!freshProjectEntry);
   const freshCreatedProjectId = useRef<string | null>(null);
-  const [createdDuringVisit, setCreatedDuringVisit] = useState(false);
+  const [createdDuringVisit, setCreatedDuringVisit] = useState<string | null>(null);
   const planningRef = useRef<AbortController | null>(null);
   const toast = useToast();
 
@@ -413,6 +432,7 @@ export function AppBuilderPage() {
   const [buildLanguage, setBuildLanguage]   = useState("");
   const [phases, setPhases]         = useState<BuildPhase[]>(INITIAL_PHASES);
   const [projectName, setProjectName] = useState("");
+  const [savedIdea, setSavedIdea] = useState<{ projectId: string; text: string } | null>(null);
   const [isDevMode, setIsDevMode]   = useState(false);
 
   // ── Export / download ────────────────────────────────────────────
@@ -422,15 +442,20 @@ export function AppBuilderPage() {
   // ── Publish to Discover ─────────────────────────────────────────
   const [showPublishModal, setShowPublishModal] = useState(false);
 
-  // ── Entry screen prompt (new minimal entry UI) ───────────────────
-  // Persisted to sessionStorage so the draft survives page navigation
-  // (AppBuilderPage unmounts when the user switches to another page).
-  // sessionStorage is project-scoped: it clears when the browser tab
-  // closes, which is the right lifetime for an unsent build prompt.
-  const DRAFT_KEY = "flow:app-builder:draft";
-  const [entryPrompt, setEntryPrompt] = useState<string>(() => {
-    try { return startedFresh ? "" : sessionStorage.getItem(DRAFT_KEY) ?? ""; } catch { return ""; }
-  });
+  // Drafts are tab-local and isolated by account, organization, and explicit project.
+  // A fresh entry starts blank; transfer its prompt before navigating to the created project.
+  const keyForProject = useCallback((projectId: string | null) => draftScope
+    ? `flow:app-builder:draft:v2:${draftScope}:${projectId ?? "legacy"}` : null, [draftScope]);
+  const draftProjectId = activeProjectId ?? createdDuringVisit;
+  const reviewRequired = startedFresh || !!draftProjectId;
+  const draftKey = startedFresh && !draftProjectId ? null : keyForProject(draftProjectId);
+  const [draft, setDraft] = useState(() => ({ key: draftKey, value: readDraft(draftKey) }));
+  const entryPrompt = (draft.key === draftKey ? draft.value : readDraft(draftKey))
+    ?? (savedIdea && savedIdea.projectId === draftProjectId ? savedIdea.text : "");
+  const setEntryPrompt = useCallback((value: string) => {
+    setDraft({ key: draftKey, value });
+    writeDraft(draftKey, value);
+  }, [draftKey]);
 
   // ── Phase 2: Plan overlay ────────────────────────────────────────
   const [planState, setPlanState]         = useState<PlanState>("idle");
@@ -480,7 +505,11 @@ export function AppBuilderPage() {
       })
       .catch(() => { if (active) setCommerceProject(null); });
     getProject(pid)
-      .then(p => { if (p.name) setProjectName(p.name); })
+      .then(p => {
+        if (!active) return;
+        if (p.name) setProjectName(p.name);
+        if (activeProjectId === pid && p.description) setSavedIdea({ projectId: pid, text: p.description });
+      })
       .catch(() => {}); // project may have been deleted; silently ignore
     return () => { active = false; };
   }, [activeProjectId, startedFresh]);
@@ -492,12 +521,10 @@ export function AppBuilderPage() {
     const intent = mountFeedIntentRef.current;
     if (!intent) return;
     const prompt = (intent.sourceMeta?.prompt as string | undefined) ?? "";
-    if (prompt) {
-      setEntryPrompt(prompt);
-      try { sessionStorage.setItem(DRAFT_KEY, prompt); } catch { /* ignore */ }
-    }
+    mountFeedIntentRef.current = null;
+    if (prompt) setEntryPrompt(prompt);
     setFeedIntent(null);
-  }, [setFeedIntent]);
+  }, [setEntryPrompt, setFeedIntent]);
 
   // Abort any in-flight build stream when the component unmounts (e.g.,
   // user navigates away during generation). Without this, the SSE reader
@@ -522,15 +549,6 @@ export function AppBuilderPage() {
     };
   }, []);
 
-  // Persist the entry-screen draft on every keystroke so it survives
-  // page navigation (the component unmounts when the user switches pages).
-  // Wrapped in try/catch: sessionStorage may be unavailable in private
-  // browsing or sandboxed environments — silently ignore those cases.
-  useEffect(() => {
-    if (startedFresh) return;
-    try { sessionStorage.setItem(DRAFT_KEY, entryPrompt); } catch { /* storage unavailable */ }
-  }, [entryPrompt, startedFresh]);
-
   /**
    * handleBuild — real SSE build flow.
    *
@@ -550,6 +568,13 @@ export function AppBuilderPage() {
       return;
     }
     isBuildingRef.current = true;
+
+    function localizeBuildError(message: string) {
+      const prefix = "Build incomplete:";
+      if (message === `${prefix} this application requires a backend, not only interface files.`) return t("delivery.backendMissing");
+      if (message === `${prefix} generation ended before all files and startup metadata were delivered.`) return t("delivery.interrupted");
+      return message;
+    }
 
     setIsBuilding(true);
     setBuildDone(false);
@@ -599,9 +624,12 @@ export function AppBuilderPage() {
           throw new Error(t("entry.projectMissing"));
         }
         freshCreatedProjectId.current = project.id;
-        if (startedFresh) setCreatedDuringVisit(true);
+        setCreatedDuringVisit(project.id);
         if (controller.signal.aborted) return;
         setProjectName(project.name);
+        const key = keyForProject(project.id);
+        writeDraft(key, prompt);
+        setDraft({ key, value: prompt });
         setActiveProject(project.id, "build");
         projectId = project.id;
       } else if (storedPid) {
@@ -678,7 +706,7 @@ export function AppBuilderPage() {
             setPhases([...currentPhases]);
             setBuildFileCount(event.files.length);
             setBuildLanguage(event.language ?? "");
-            toast("Build complete — click Run to preview", "ok");
+            toast(t("delivery.generated"), "ok");
             setBuildDone(true);
             // Transition runtime state: build done → ready to run
             setRuntimeState("ready_to_run");
@@ -703,8 +731,7 @@ export function AppBuilderPage() {
                 prompt,
               });
             } else {
-              setBuildError(event.message);
-              toast(event.message, "err");
+              setBuildError(localizeBuildError(event.message));
             }
             break;
           }
@@ -726,9 +753,8 @@ export function AppBuilderPage() {
             prompt,
           });
         } else {
-          const msg = err instanceof Error ? err.message : "Build failed. Please try again.";
-          setBuildError(msg);
-          toast(msg, "err");
+          const msg = err instanceof Error ? err.message : t("delivery.failed");
+          setBuildError(localizeBuildError(msg));
         }
       }
     } finally {
@@ -736,7 +762,7 @@ export function AppBuilderPage() {
       setIsBuilding(false);
       abortRef.current = null;
     }
-  }, [toast, startedFresh, setActiveProject, t]);
+  }, [toast, startedFresh, setActiveProject, keyForProject, t]);
 
   /** Cancel an in-progress build. */
   const handleCancel = useCallback(() => {
@@ -759,7 +785,7 @@ export function AppBuilderPage() {
    *    Keep the existing fallback for legacy entry points.
    */
   const handleStartBuild = useCallback(async (prompt: string) => {
-    if (startedFresh && planningRef.current) return;
+    if (planningRef.current) return;
     setBuildError(null);
     setPendingPrompt(prompt);
     setBuildEvents([]);
@@ -786,7 +812,7 @@ export function AppBuilderPage() {
       if (r.ok) {
         const data = await parseJSON<{ plan: BuildPlan }>(r, "/api/build/plan");
         if (controller.signal.aborted) return;
-        if (startedFresh && !isReviewableBuildPlan(data?.plan)) throw new Error("Invalid build plan");
+        if (reviewRequired && !isReviewableBuildPlan(data?.plan)) throw new Error("Invalid build plan");
         setCurrentPlan(data.plan);
         setPlanState("review");
         return; // Wait for user to approve plan
@@ -795,16 +821,16 @@ export function AppBuilderPage() {
     } catch {
       if (controller.signal.aborted) return;
       setPlanState("idle");
-      if (startedFresh) {
+      if (reviewRequired) {
         setCurrentPlan(null);
-        setBuildError(t("entry.planUnavailable"));
+        setBuildError(t(draftProjectId ? "entry.retryPlanUnavailable" : "entry.planUnavailable"));
       } else {
         void handleBuild(prompt);
       }
     } finally {
       if (planningRef.current === controller) planningRef.current = null;
     }
-  }, [handleBuild, buildDone, startedFresh, t]);
+  }, [handleBuild, buildDone, reviewRequired, draftProjectId, t]);
 
   // ── Phase 3: Runtime handlers ──────────────────────────────────────
 
@@ -1261,8 +1287,9 @@ export function AppBuilderPage() {
               prompt={pendingPrompt}
               isRefining={false}
               startedFresh={uncommittedEntry}
+              reviewRequired={reviewRequired}
               onApprove={() => { setPlanState("idle"); void handleBuild(pendingPrompt, currentPlan); }}
-              onModify={newPrompt => { if (startedFresh) setEntryPrompt(newPrompt); setPlanState("idle"); setCurrentPlan(null); void handleStartBuild(newPrompt); }}
+              onModify={newPrompt => { if (reviewRequired) setEntryPrompt(newPrompt); setPlanState("idle"); setCurrentPlan(null); void handleStartBuild(newPrompt); }}
               onCancel={draft => {
                 if (draft !== undefined) setEntryPrompt(draft);
                 setPlanState("idle"); setCurrentPlan(null); setPendingPrompt("");
@@ -1355,21 +1382,6 @@ export function AppBuilderPage() {
               ■ Stop
             </button>
           </>
-        )}
-
-        {/* Run Project button — idle/stopped/failed after build */}
-        {(runtimeState === "idle" || runtimeState === "ready_to_run" || runtimeState === "stopped" || runtimeState === "failed") && (
-          <button
-            onClick={() => void handleRun()}
-            style={{
-              padding: "6px 14px", borderRadius: 8, border: "none",
-              background: "linear-gradient(135deg, var(--green, #16a34a) 0%, var(--teal) 100%)",
-              color: "white", fontSize: 12, fontWeight: 600, cursor: "pointer",
-              boxShadow: "var(--shadow-btn)",
-            }}
-          >
-            ▶ Run Project
-          </button>
         )}
 
         {/* Export / download — downloads workspace ZIP; no deployment backend yet */}

@@ -35,6 +35,7 @@ interface Props {
   onCancel: (draft?: string) => void;
   isRefining: boolean;
   startedFresh?: boolean;
+  reviewRequired?: boolean;
 }
 
 type PlanSection = {
@@ -51,9 +52,9 @@ const COMPLEXITY_COLOR = {
   complex: "var(--accent)",
 };
 
-export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, isRefining, startedFresh = false }: Props) {
+export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, isRefining, startedFresh = false, reviewRequired = startedFresh }: Props) {
   const { t } = useTranslation("appBuilder");
-  const label = (key: string, legacy: string) => startedFresh ? t(`review.${key}`) : legacy;
+  const label = (key: string, legacy: string) => reviewRequired ? t(`review.${key}`) : legacy;
   const [editing, setEditing] = useState(false);
   const [editedPrompt, setEditedPrompt] = useState(prompt);
 
@@ -117,7 +118,8 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
                 fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 6,
                 background: "var(--bg-card)", border: "1px solid var(--b1)", color: "var(--t3)",
               }}>
-                {tech}
+                {tech === "none" && (role === "frontend" || role === "backend" || role === "database")
+                  ? t(`review.noTechnology.${role}`) : tech}
               </span>
             ))}
           </div>
@@ -181,7 +183,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
         {startedFresh && <p className="ab-entry-hint" style={{ marginBlock: "0 12px" }}>{t("review.approvalHint")}</p>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button
-            onClick={() => onCancel(startedFresh && editing ? editedPrompt : undefined)}
+            onClick={() => onCancel(reviewRequired && editing ? editedPrompt : undefined)}
             disabled={isRefining}
             style={{
               minHeight: 44, padding: "9px 16px", borderRadius: 10, border: "1px solid var(--b1)",
@@ -220,7 +222,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
               {isRefining ? label("regenerating", "Regenerating…") : label("regenerate", "Regenerate Plan")}
             </button>
           )}
-          {startedFresh ? (
+          {reviewRequired ? (
             <BarrelButton
               className="ab-review-primary"
               emoji="🚀"
