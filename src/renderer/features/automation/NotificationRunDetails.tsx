@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, parseJSON } from "../../utils/api";
 import { ErrorState } from "../../shared/ui/StateViews";
@@ -23,23 +23,34 @@ export function NotificationRunDetails({ runId, onClose }: { runId: string; onCl
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
+  const hasRun = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     void Promise.resolve().then(async () => {
       if (controller.signal.aborted) return;
-      setLoading(true); setFailed(false);
+      // Only the first load shows the loading state; follow-up polls update in place.
+      if (!hasRun.current) setLoading(true);
+      setFailed(false);
       try {
         const path = `/api/automation-runs/${encodeURIComponent(runId)}`;
         const response = await apiFetch(path, { signal: controller.signal });
         const data = await parseJSON<Run>(response, path);
         if (data.run_id !== runId || !data.status) throw new Error("Run response does not match the request");
-        if (!controller.signal.aborted) setRun(data);
+        if (!controller.signal.aborted) { hasRun.current = true; setRun(data); }
       } catch { if (!controller.signal.aborted) setFailed(true); }
       finally { if (!controller.signal.aborted) setLoading(false); }
     });
     return () => controller.abort();
   }, [runId, revision]);
   const refresh = () => setRevision(value => value + 1);
+  // Follow a run that is still going, so a fast run doesn't stay on "pending".
+  // Bounded: stops after ~2 minutes; the Refresh button still works after that.
+  const unfinished = run?.status === "pending" || run?.status === "running";
+  useEffect(() => {
+    if (!unfinished || revision >= 60) return;
+    const id = window.setTimeout(() => setRevision(value => value + 1), 2000);
+    return () => window.clearTimeout(id);
+  }, [unfinished, revision]);
   return <GlassCard lift={false}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12 }}>
       <h2 style={{ fontSize: 15 }}>{t("runDetails.title")}</h2>

@@ -132,6 +132,11 @@
     "hint": "فتح مساحة العمل لا ينشئ مشروعًا."
   },
   "actions": {
+    "retry": "إعادة المحاولة",
+    "dismiss": "إغلاق",
+    "somethingWrong": "حدث خطأ ما",
+    "errorIn": "حدث خطأ في {{name}}",
+    "errorLoading": "تعذّر تحميل {{name}}",
     "more": "المزيد",
     "cancel": "إلغاء",
     "delete": "حذف",
