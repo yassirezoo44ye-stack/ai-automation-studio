@@ -570,6 +570,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
     if (promptError) {
       const message = t(`input.${promptError}`, { max: MAX_BUILD_PROMPT_CHARS });
       setBuildError(message); toast(message, "err"); return;
+    }
     if (startedFresh && !freshCreatedProjectId.current && !approvedPlan) {
       setBuildError(t("entry.planApprovalRequired"));
       return;
@@ -1102,7 +1103,6 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
 
               {/* Textarea */}
               <textarea
-                aria-describedby="build-prompt-feedback"
                 aria-invalid={inputError === "tooLong" || undefined}
                 value={entryPrompt}
                 onChange={e => setEntryPrompt(e.target.value)}
@@ -1114,7 +1114,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
                 }}
                 placeholder={t("entry.placeholder")}
                 aria-label={t("entry.ideaLabel")}
-                aria-describedby={uncommittedEntry ? "app-builder-next-step" : undefined}
+                aria-describedby={uncommittedEntry ? "app-builder-next-step build-prompt-feedback" : "build-prompt-feedback"}
                 rows={4}
                 style={{
                   width: "100%", boxSizing: "border-box",

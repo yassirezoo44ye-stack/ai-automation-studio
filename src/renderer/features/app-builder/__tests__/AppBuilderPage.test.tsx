@@ -1044,8 +1044,8 @@ describe("Case Q — Plan Mode: Modify/Regenerate re-calls /api/build/plan", () 
 describe("Case R — Plan Mode: plan failure falls back to direct build", () => {
   beforeEach(resetPlanMocks);
 
-  it("falls back to direct build (no approvedPlan) on non-OK plan response", async () => {
-    (apiFetch as Mock).mockResolvedValueOnce({ ok: false, status: 429 });
+  it("falls back to direct build (no approvedPlan) on unavailable plan service", async () => {
+    (apiFetch as Mock).mockResolvedValueOnce({ ok: false, status: 503 });
     streamBuildSpy.mockReturnValue(makeEventStream([]));
 
     render(<AppBuilderPage />);
@@ -1095,7 +1095,7 @@ describe("entry from New Project", () => {
     render(<AppBuilderPage />);
     const prepare = screen.getByRole("button", { name: "entry.preparePlan" });
     expect(prepare).toBeDisabled();
-    expect(screen.getByRole("textbox", { name: "entry.ideaLabel" })).toHaveAccessibleDescription("entry.nextStep");
+    expect(screen.getByRole("textbox", { name: "entry.ideaLabel" })).toHaveAccessibleDescription(/entry\.nextStep/);
     fireEvent.click(screen.getByRole("button", { name: "entry.backToNewProject" }));
     expect(routeContext.setPage).toHaveBeenCalledExactlyOnceWith("new-project");
     expect(apiFetch).not.toHaveBeenCalled();
