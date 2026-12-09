@@ -6,7 +6,7 @@ so the entry point (app_main.py or main.py) stays lean.
 import asyncio
 import logging
 import os
-import sys
+import logging
 from contextlib import asynccontextmanager
 
 import asyncpg
@@ -504,6 +504,33 @@ async def lifespan(app: FastAPI):
 
 # ── Middleware ─────────────────────────────────────────────────────────────────
 
+class HTTPSRedirectBehindProxyMiddleware:
+    """Pure-ASGI: when the TLS-terminating proxy (Render/Vercel) reports that
+    the client used plain HTTP (X-Forwarded-Proto: http), answer with a 308
+    to the https:// URL instead of serving the request. Requests without the
+    header (container health checks, local runs, tests) pass through, and
+    nothing happens in development."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            from app.core.config import is_development
+            headers = dict(scope.get("headers") or [])
+            proto = headers.get(b"x-forwarded-proto", b"").split(b",")[0].strip().lower()
+            host = headers.get(b"host", b"").decode("latin-1")
+            if proto == b"http" and host and not is_development():
+                qs = scope.get("query_string", b"").decode("latin-1")
+                url = f"https://{host}{scope.get('path', '/')}" + (f"?{qs}" if qs else "")
+                await send({"type": "http.response.start", "status": 308,
+                            "headers": [(b"location", url.encode("latin-1")),
+                                        (b"content-length", b"0")]})
+                await send({"type": "http.response.body", "body": b""})
+                return
+        await self.app(scope, receive, send)
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         response = await call_next(request)
@@ -533,7 +560,16 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 def create_app() -> FastAPI:
     configure_logging(level=os.getenv("LOG_LEVEL", "INFO"))
-    app = FastAPI(title="Flow", version="1.0.0", lifespan=lifespan)
+    # Interactive API docs and the OpenAPI schema map every endpoint for an
+    # attacker; serve them only in development (ENVIRONMENT unset = production).
+    from app.core.config import is_development as _is_dev
+    _docs = _is_dev()
+    app = FastAPI(
+        title="Flow", version="1.0.0", lifespan=lifespan,
+        docs_url="/docs" if _docs else None,
+        redoc_url="/redoc" if _docs else None,
+        openapi_url="/openapi.json" if _docs else None,
+    )
 
     # ── OpenTelemetry — auto-instruments HTTP request/response spans.
     # get_tracer() (app/core/observability/tracer.py) sets the global
@@ -557,7 +593,9 @@ def create_app() -> FastAPI:
         )
         # Pydantic puts the raw exception object (e.g. the ValueError a
         # field_validator raised) in ctx, which json.dumps can't serialize.
-        safe_errors = [{k: v for k, v in e.items() if k != "ctx"} for e in errors]
+        # Never reflect request inputs (passwords/tokens or whole models) or
+        # exception context into validation responses or browser diagnostics.
+        safe_errors = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in errors]
         return JSONResponse(status_code=422, content={"detail": detail, "errors": safe_errors})
 
     @app.exception_handler(QuotaExceeded)
@@ -592,8 +630,13 @@ def create_app() -> FastAPI:
         import asyncpg as _asyncpg
         category = "db" if isinstance(exc, (_asyncpg.exceptions.PostgresError, OSError)) else "app"
         record_error(category)
-        print(f"UNHANDLED ERROR on {request.url.path}: {exc}", file=sys.stderr)
-        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+        # Exception messages and attacker-controlled paths can contain secrets,
+        # SQL values or injected log lines. Retain only non-sensitive metadata.
+        logging.getLogger(__name__).error("Unhandled server error", extra={
+            "error_type": type(exc).__name__, "category": category,
+        })
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"},
+                            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     # ── Tenant context (single source of truth for X-Organization-Id) ──────
     # Extracts the header once into request.state.org_id. This never grants
@@ -729,6 +772,8 @@ def create_app() -> FastAPI:
     app.add_middleware(UploadBodySizeLimitMiddleware)
     # Compress responses ≥1KB — runs outermost so it sees the full response.
     app.add_middleware(GZipMiddleware, minimum_size=1024)
+    # Outermost of all: plain-HTTP requests never reach the app.
+    app.add_middleware(HTTPSRedirectBehindProxyMiddleware)
 
     # ── API Routers (must be registered BEFORE the SPA catch-all) ───────────
     app.include_router(auth_users.router)

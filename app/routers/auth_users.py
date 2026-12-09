@@ -17,9 +17,13 @@ Endpoints:
   GET  /api/auth/sessions
   DELETE /api/auth/sessions/{session_id}
   DELETE /api/auth/me
+  GET  /api/auth/me/export
 """
 import asyncio
 import datetime
+import hashlib
+import hmac
+import json
 import logging
 import secrets
 import uuid
@@ -49,8 +53,39 @@ from app.core.jwt_utils import (
     revoke_user_tokens,
 )
 from app.core.passwords import hash_password, verify_password
+from app.core.legal import TERMS_VERSION
 
 log = logging.getLogger(__name__)
+
+# Password-reset links: short-lived, single-use, stored only as a SHA-256 hash
+# so a read of password_reset_tokens (backup, SQL injection elsewhere, a
+# support query) cannot be replayed into an account takeover.
+PASSWORD_RESET_TTL = datetime.timedelta(minutes=30)
+
+
+def _reset_token_digest(raw: str) -> str:
+    """Keyed digest (HMAC-SHA256 with a SESSION_SECRET-bound key) of a random
+    256-bit reset token. The token is not a password, so a slow KDF adds
+    nothing; the key means a leaked table alone can't even confirm a guess."""
+    from app.core.config import SESSION_SECRET
+    key = hashlib.sha256(f"{SESSION_SECRET}:password-reset".encode("utf-8")).digest()
+    return hmac.new(key, raw.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _email_fingerprint(email: str) -> str:
+    """Stable, non-reversible id for logs — never log the raw address."""
+    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:12]
+
+
+def _record_failed_login_event(email: str, ip: str, reason: str) -> None:
+    log.warning("auth.login_failed reason=%s account=%s ip=%s",
+                reason, _email_fingerprint(email), ip)
+    try:
+        from app.core.observability.metrics import get_metrics
+        get_metrics().counter("auth_login_failures_total").inc()
+    except Exception:
+        pass
+
 
 # Pre-computed once at startup; used as a timing sentinel so the response time
 # for a non-existent account is indistinguishable from a wrong-password attempt.
@@ -146,6 +181,9 @@ def _user_response(user) -> dict:
         "email_verified": user["email_verified"],
         "avatar_url": user["avatar_url"],
         "created_at": user["created_at"].isoformat() if user["created_at"] else None,
+        # OAuth-only accounts have no password; the UI uses this to decide how
+        # to confirm account deletion.
+        "has_password": bool(user["password_hash"]) if "password_hash" in user else True,
     }
 
 
@@ -253,9 +291,10 @@ async def register(body: RegisterRequest, request: Request, _rl: None = _auth_rl
             async with conn.transaction():
                 try:
                     await conn.execute(
-                        """INSERT INTO users (id, email, name, password_hash, email_verified)
-                           VALUES ($1, $2, $3, $4, false)""",
-                        user_id, body.email, body.name, pw_hash,
+                        """INSERT INTO users (id, email, name, password_hash, email_verified,
+                                              terms_accepted_at, terms_version)
+                           VALUES ($1, $2, $3, $4, false, NOW(), $5)""",
+                        user_id, body.email, body.name, pw_hash, TERMS_VERSION,
                     )
                 except asyncpg.UniqueViolationError:
                     span.set_tag("error", "email_already_registered")
@@ -301,6 +340,7 @@ async def login(body: LoginRequest, request: Request, _rl: None = _auth_rl):
         ip = _client_ip(request)
         if await check_login_locked_async(body.email):
             span.set_tag("error", "account_locked")
+            _record_failed_login_event(body.email, ip, "account_locked")
             raise HTTPException(429, "Too many failed login attempts — try again in 15 minutes")
         async with get_pool().acquire() as conn:
             user = await _get_user_by_email(conn, body.email)
@@ -311,10 +351,12 @@ async def login(body: LoginRequest, request: Request, _rl: None = _auth_rl):
                 # reveals whether the account exists).
                 verify_password(body.password, _TIMING_DUMMY_HASH)
                 await record_login_failure_async(body.email)
+                _record_failed_login_event(body.email, ip, "invalid_credentials")
                 span.set_tag("error", "invalid_credentials")
                 raise HTTPException(401, "Invalid email or password")
             if not verify_password(body.password, user["password_hash"]):
                 await record_login_failure_async(body.email)
+                _record_failed_login_event(body.email, ip, "invalid_credentials")
                 span.set_tag("error", "invalid_credentials")
                 raise HTTPException(401, "Invalid email or password")
             if not user["email_verified"]:
@@ -547,9 +589,9 @@ async def forgot_password(body: ForgotPasswordRequest, _rl: None = _auth_rl):
         await conn.execute(
             """INSERT INTO password_reset_tokens (token, user_id, expires_at)
                VALUES ($1, $2, $3)""",
-            reset_token,
+            _reset_token_digest(reset_token),
             user["id"],
-            datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1),
+            datetime.datetime.now(datetime.timezone.utc) + PASSWORD_RESET_TTL,
         )
 
     await send_password_reset_email(body.email, reset_token)
@@ -560,21 +602,24 @@ async def forgot_password(body: ForgotPasswordRequest, _rl: None = _auth_rl):
 async def reset_password(body: ResetPasswordRequest, _rl: None = _auth_rl):
     user_email: str | None = None
     user_id_str: str | None = None
-    async with get_pool().acquire() as conn:
+    async with get_pool().acquire() as conn, conn.transaction():
+        # Consume the token atomically: DELETE ... RETURNING means two
+        # concurrent requests with the same link cannot both succeed
+        # (single use), and an expired token is removed on first sight.
+        consumed = await conn.fetchrow(
+            "DELETE FROM password_reset_tokens WHERE token=$1 "
+            "RETURNING user_id, expires_at",
+            _reset_token_digest(body.token),
+        )
+        if not consumed:
+            raise HTTPException(400, "Invalid or expired reset link")
+        if consumed["expires_at"] < datetime.datetime.now(datetime.timezone.utc):
+            raise HTTPException(400, "Reset link expired")
         row = await conn.fetchrow(
-            """SELECT prt.user_id, prt.expires_at, u.email
-               FROM password_reset_tokens prt
-               JOIN users u ON u.id = prt.user_id
-               WHERE prt.token=$1""",
-            body.token,
+            "SELECT id AS user_id, email FROM users WHERE id=$1", consumed["user_id"],
         )
         if not row:
             raise HTTPException(400, "Invalid or expired reset link")
-        if row["expires_at"] < datetime.datetime.now(datetime.timezone.utc):
-            await conn.execute(
-                "DELETE FROM password_reset_tokens WHERE token=$1", body.token
-            )
-            raise HTTPException(400, "Reset link expired")
 
         user_email = row["email"]
         user_id_str = str(row["user_id"])
@@ -582,8 +627,9 @@ async def reset_password(body: ResetPasswordRequest, _rl: None = _auth_rl):
         await conn.execute(
             "UPDATE users SET password_hash=$1 WHERE id=$2", pw_hash, row["user_id"]
         )
+        # Any other outstanding link for this account dies with the change.
         await conn.execute(
-            "DELETE FROM password_reset_tokens WHERE token=$1", body.token
+            "DELETE FROM password_reset_tokens WHERE user_id=$1", row["user_id"]
         )
         # Invalidate all sessions on password reset
         await conn.execute(
@@ -709,6 +755,11 @@ async def change_password(
         )
         await conn.execute(
             "DELETE FROM user_sessions WHERE user_id=$1",
+            uuid.UUID(current["id"]),
+        )
+        # A reset link mailed before the change must not still work after it.
+        await conn.execute(
+            "DELETE FROM password_reset_tokens WHERE user_id=$1",
             uuid.UUID(current["id"]),
         )
     await revoke_user_tokens(current["id"])
@@ -879,26 +930,88 @@ async def revoke_session(
     return {"message": "Session revoked"}
 
 
+class DeleteAccountRequest(BaseModel):
+    email: EmailStr
+    # Required for accounts that have a password. Accounts created through
+    # Google, GitHub or Microsoft have none and confirm by typing their e-mail.
+    password: str | None = None
+
+
 @router.delete("/me")
 async def delete_account(
-    body: LoginRequest,
+    body: DeleteAccountRequest,
     current: Annotated[dict, Depends(get_current_user)],
     request: Request,
 ):
-    """Permanently delete account. Requires password confirmation."""
-    if body.email != current["email"]:
+    """Permanently delete the account, the organizations only this user is in,
+    and stop their Stripe subscriptions. Nothing is deleted if billing cannot
+    be cancelled."""
+    from app.services.account_lifecycle import (
+        AccountDeletionBlocked,
+        BillingCancellationFailed,
+        apply_account_deletion,
+        cancel_stripe_subscriptions,
+        plan_account_deletion,
+    )
+
+    if body.email.strip().lower() != current["email"].strip().lower():
         raise HTTPException(400, "Email does not match")
     async with get_pool().acquire() as conn:
         user = await _get_user_by_id(conn, current["id"])
-        # password_hash can be NULL for OAuth-created accounts; treat as invalid credentials
-        if not user or not user["password_hash"]:
+        if not user:
             raise HTTPException(400, "Invalid credentials")
-        if not verify_password(body.password, user["password_hash"]):
-            raise HTTPException(400, "Invalid credentials")
-        await conn.execute("DELETE FROM users WHERE id=$1", uuid.UUID(current["id"]))
+        if user["password_hash"]:
+            if not body.password or not verify_password(body.password, user["password_hash"]):
+                raise HTTPException(400, "Invalid credentials")
+        try:
+            plan = await plan_account_deletion(conn, current["id"], user["email"])
+        except AccountDeletionBlocked as exc:
+            raise HTTPException(
+                409, {"message": str(exc), "organizations": exc.org_names}
+            ) from None
+        try:
+            await cancel_stripe_subscriptions(plan.stripe_subscriptions)
+        except BillingCancellationFailed as exc:
+            raise HTTPException(
+                502, f"{exc}. Your account was not deleted; please try again or contact support."
+            ) from None
+        await apply_account_deletion(conn, current["id"], user["email"], plan)
 
+    await revoke_user_tokens(current["id"])
     await write_audit(current["email"], "account_deleted", ip_address=_client_ip(request))
     return {"message": "Account deleted"}
+
+
+_export_rl = Depends(make_rate_limit_dep(
+    "data_export", max_calls=5, window=3600,
+    error_detail="Too many export requests — please try again later.",
+))
+
+
+@router.get("/me/export")
+async def export_account_data(
+    current: Annotated[dict, Depends(get_current_user)],
+    request: Request,
+    _rl: None = _export_rl,
+):
+    """Download a JSON copy of the personal data held for this account."""
+    from app.services.account_lifecycle import export_user_data
+
+    async with get_pool().acquire() as conn:
+        try:
+            payload = await export_user_data(conn, current["id"])
+        except LookupError:
+            raise HTTPException(404, "User not found") from None
+    await write_audit(current["email"], "data_exported", ip_address=_client_ip(request))
+    stamp = datetime.date.today().isoformat()
+    return Response(
+        content=json.dumps(payload, ensure_ascii=False, indent=2),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="flow-data-export-{stamp}.json"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 # ── OAuth (Google + GitHub + Microsoft) ────────────────────────────────────────
@@ -1095,9 +1208,10 @@ async def _upsert_oauth_user(
         return existing
     new_id = uuid.uuid4()
     await conn.execute(
-        """INSERT INTO users (id, email, name, avatar_url, email_verified, password_hash, created_at)
-           VALUES ($1,$2,$3,$4,true,NULL,NOW())""",
-        new_id, email, name or email.split("@")[0], avatar_url or None,
+        """INSERT INTO users (id, email, name, avatar_url, email_verified, password_hash, created_at,
+                              terms_accepted_at, terms_version)
+           VALUES ($1,$2,$3,$4,true,NULL,NOW(),NOW(),$5)""",
+        new_id, email, name or email.split("@")[0], avatar_url or None, TERMS_VERSION,
     )
     return await conn.fetchrow("SELECT * FROM users WHERE id=$1", new_id)
 
