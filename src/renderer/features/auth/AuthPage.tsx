@@ -229,7 +229,14 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
     },
     onValid: values => {
       registerSubmit.run(async () => {
-        const res = await register(values.name, values.email, values.password);
+        let res;
+        try {
+          res = await register(values.name, values.email, values.password);
+        } catch (e) {
+          // The API answers in English; show the known case in the page's language.
+          if (e instanceof Error && e.message === "Email already registered") throw new Error(t("register.emailTaken"));
+          throw e;
+        }
         trackEvent("signup"); // attribution only — no PII sent
         setRegisteredEmail(values.email);
         return res;
@@ -412,14 +419,14 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
                   fontFamily: "var(--font-sans)",
                   transition: "color 0.15s",
                 }}
-                aria-label="Back to home"
+                aria-label={t("backToHome")}
                 onMouseEnter={e => (e.currentTarget.style.color = "var(--t2)")}
                 onMouseLeave={e => (e.currentTarget.style.color = "var(--t4)")}
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M19 12H5M12 5l-7 7 7 7"/>
                 </svg>
-                Back to Flow
+                {t("backToHome")}
               </button>
             )}
 

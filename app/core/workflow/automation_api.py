@@ -523,11 +523,17 @@ async def trigger_run(
     """Enqueue an automation run via the job queue.  Returns the run_id immediately."""
     from app.core.jobs import get_job_queue
 
+    # A run needs a saved definition in this organization; without one there
+    # is nothing to execute and the run would only report a hollow success.
+    if not body.definition_id:
+        raise HTTPException(422, "definition_required: start a run from a saved workflow definition")
+
     run_id = str(uuid.uuid4())
 
     # Store a pending record before enqueuing so the client can poll.
     pool = get_pool()
     async with pool.acquire() as conn:
+        await _get_definition(conn, body.definition_id, ctx.org_id)  # 404 if not this org's
         await conn.execute(
             """
             INSERT INTO automation_runs
