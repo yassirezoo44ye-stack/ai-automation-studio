@@ -11,6 +11,7 @@ import { AppLayout }     from "./components/layout/AppLayout";
 import { AuthPage }      from "./features/auth/AuthPage";
 import { LandingPage }   from "./features/landing/LandingPage";
 import { LoadingSpinner } from "./shared/ui/LoadingSpinner";
+import { initialAuthView } from "./features/auth/safeRedirect";
 import "./design-system.css";
 
 
@@ -22,8 +23,8 @@ type AuthView = "landing" | "login" | "register";
 const StudyLibraryPage = lazy(() => import("./features/study-library/StudyLibraryPage").then(m => ({ default: m.StudyLibraryPage })));
 
 function AppInner() {
-  const { user, loading, bootstrapError, pendingMfaChallenge } = useAuth();
-  const [authView, setAuthView] = useState<AuthView>("landing");
+  const { user, loading, bootstrapError, pendingMfaChallenge, oauthError } = useAuth();
+  const [authView, setAuthView] = useState<AuthView>(() => initialAuthView(window.location.pathname));
 
   if (window.location.pathname === "/verify-email") {
     return <VerifyEmailPage onSignIn={() => {
@@ -89,7 +90,7 @@ function AppInner() {
     return <main className="study-library-public" aria-label="مكتبة الملخصات التعليمية"><Suspense fallback={<LoadingSpinner fullPage label="تحميل المكتبة…" />}><StudyLibraryPage onSignIn={() => setAuthView("login")} /></Suspense></main>;
   }
 
-  if (authView === "landing") {
+  if (authView === "landing" && !oauthError) {
     return (
       <LandingPage
         onSignIn={() => setAuthView("login")}

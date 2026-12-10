@@ -9,6 +9,8 @@ const login = vi.fn();
 const register = vi.fn();
 const completeMfa = vi.fn();
 const clearMfaChallenge = vi.fn();
+const clearOAuthError = vi.fn();
+const authState: { oauthError: string | null } = { oauthError: null };
 vi.mock("../../../contexts/AuthContext", () => ({
   useAuth: () => ({
     login,
@@ -16,6 +18,8 @@ vi.mock("../../../contexts/AuthContext", () => ({
     completeMfa,
     clearMfaChallenge,
     pendingMfaChallenge: null,
+    oauthError: authState.oauthError,
+    clearOAuthError,
   }),
   // Re-export the class so AuthPage's instanceof check works in tests
   MfaRequiredError: class MfaRequiredError extends Error {
@@ -46,6 +50,26 @@ describe("OAuth start recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Google" }));
     expect(await screen.findByText("تعذر الاتصال بخدمة تسجيل الدخول")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Google" })).toBeEnabled();
+  });
+});
+
+describe("OAuth return failure (from AuthContext)", () => {
+  afterEach(() => { authState.oauthError = null; });
+  it("shows a clear, dismissible reason instead of a silent bounce", () => {
+    authState.oauthError = "cancelled";
+    render(<AuthPage />);
+    expect(screen.getByText(/أُلغي تسجيل الدخول/)).toBeInTheDocument();
+    // Provider buttons stay available for an immediate retry.
+    expect(screen.getByRole("button", { name: "Google" })).toBeEnabled();
+  });
+  it("starting OAuth remembers the current in-app page as the destination", () => {
+    sessionStorage.clear();
+    window.history.replaceState({}, "", "/project/p1/design");
+    vi.mocked(oauthStartUrl).mockImplementationOnce(() => new Promise(() => {}));
+    render(<AuthPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Google" }));
+    expect(sessionStorage.getItem("flow:auth:return-to")).toBe("/project/p1/design");
+    window.history.replaceState({}, "", "/");
   });
 });
 
