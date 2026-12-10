@@ -12,6 +12,7 @@ import { all, required, email as emailValidator, minLength, matchesField, passwo
 import { EmailField, PasswordField, TextField, Checkbox, SubmitButton, ErrorBanner, SuccessBanner } from "../../shared/ui/forms";
 import { GoldButton } from "../../shared/ui/gold";
 import { oauthStartUrl } from "./oauth";
+import { OAUTH_ERROR_MESSAGES, saveReturnTo } from "./safeRedirect";
 
 type Tab = "login" | "register" | "forgot" | "reset" | "mfa";
 
@@ -145,7 +146,7 @@ interface MfaValues { code: string }
 
 export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
   const { t } = useTranslation("auth");
-  const { login, register, completeMfa, pendingMfaChallenge, clearMfaChallenge } = useAuth();
+  const { login, register, completeMfa, pendingMfaChallenge, clearMfaChallenge, oauthError: oauthReturnError, clearOAuthError } = useAuth();
 
   // Derive initial tab and token from the URL at first render using the lazy
   // useState initializer (runs once synchronously, no extra render cycle).
@@ -188,7 +189,10 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
   async function handleOAuth(provider: "google" | "github" | "microsoft") {
     if (oauthPending.current) return;
     oauthPending.current = true;
-    setOauthStarting(true); setOauthError(null);
+    setOauthStarting(true); setOauthError(null); clearOAuthError();
+    // Remember the in-app page the guest was trying to reach (deep link) so a
+    // successful OAuth round-trip returns there instead of always /home.
+    saveReturnTo(window.location.pathname + window.location.search);
     try { window.location.href = await oauthStartUrl(provider); }
     catch (error) { setOauthError(error instanceof Error ? error.message : "تعذر تسجيل الدخول"); setOauthStarting(false); oauthPending.current = false; }
   }
@@ -425,6 +429,9 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
 
             <h1 style={S.title}>{cardTitle}</h1>
             <p style={S.sub}>{cardSub}</p>
+            {oauthReturnError && !oauthError && (
+              <ErrorBanner message={OAUTH_ERROR_MESSAGES[oauthReturnError]} onDismiss={clearOAuthError} />
+            )}
             {oauthError && <ErrorBanner message={oauthError} />}
             {oauthStarting && <p role="status">جارٍ فتح مزوّد تسجيل الدخول…</p>}
 
