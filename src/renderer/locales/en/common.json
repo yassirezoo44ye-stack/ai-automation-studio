@@ -155,6 +155,11 @@
     "hint": "Opening a workspace doesn’t create a project."
   },
   "actions": {
+    "retry": "Retry",
+    "dismiss": "Dismiss",
+    "somethingWrong": "Something went wrong",
+    "errorIn": "Error in {{name}}",
+    "errorLoading": "Error loading {{name}}",
     "more": "More",
     "cancel": "Cancel",
     "delete": "Delete",

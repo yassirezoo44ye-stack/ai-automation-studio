@@ -37,6 +37,8 @@ import { AICopilotPanel } from "./components/AICopilotPanel";
 import { BuildPlanPanel } from "./components/BuildPlanPanel";
 import type { BuildPlan } from "./components/BuildPlanPanel";
 import { RuntimePanel } from "./components/RuntimePanel";
+import { SavedStaticPreview } from "./components/SavedStaticPreview";
+import { canPreviewStaticHtml } from "./services/staticPreview";
 import type { RuntimeState, RuntimeError } from "./components/RuntimePanel";
 import { BottomTabBar } from "./components/BottomTabBar";
 import type { BuildEventItem, RuntimeEventItem } from "./components/BottomTabBar";
@@ -471,7 +473,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
   // ── Phase 3: Runtime state machine ────────────────────────────────
   const [runtimeState, setRuntimeState]       = useState<RuntimeState>("idle");
   const [previewUrl, setPreviewUrl]           = useState<string | null>(null);
-  const [previewType, setPreviewType]         = useState<"proxy" | "blob" | null>(null);
+  const [previewHtml, setPreviewHtml]         = useState<string | null>(null);
   const [runtimeError, setRuntimeError]       = useState<RuntimeError | null>(null);
   const [runtimeEvents, setRuntimeEvents]     = useState<RuntimeEventItem[]>([]);
   const [startupMessages, setStartupMessages] = useState<string[]>([]);
@@ -500,7 +502,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
         if (commerce && !isBuildingRef.current) {
           setBuildDone(true); setBuildLanguage("python"); setBuildFileCount(data.files);
           setRuntimeState(data.running ? "running" : "ready_to_run");
-          if (data.running) { setPreviewUrl(data.preview_url); setPreviewType("proxy"); }
+          if (data.running) setPreviewUrl(data.preview_url);
         }
       })
       .catch(() => { if (active) setCommerceProject(null); });
@@ -849,7 +851,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
     setRuntimeEvents([]);
     setStartupMessages([]);
     setPreviewUrl(null);
-    setPreviewType(null);
+    setPreviewHtml(null);
 
     const ctrl = new AbortController();
     runtimeAbortRef.current = ctrl;
@@ -872,6 +874,11 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
     try {
       for await (const ev of streamRun(projectId, ctrl.signal)) {
         appendRuntimeEvent(ev);
+        if (ev.type === "html" && !canPreviewStaticHtml(ev.html_content)) {
+          setRuntimeError({ category: "preview", message: t("staticPreview.fileFailed"), fix: [] });
+          setRuntimeState("failed");
+          return;
+        }
 
         switch (ev.type) {
           case "status":
@@ -879,14 +886,9 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
             break;
 
           case "html": {
-            // Static HTML driver — create blob URL for iframe.
-            // P0-C: use "preview" (not "running") — no real server subprocess.
-            const blob = new Blob([ev.html_content], { type: "text/html" });
-            const url = URL.createObjectURL(blob);
-            setPreviewUrl(url);
-            setPreviewType("blob");
+            // A generated file is not a running server or a verified app.
+            setPreviewHtml(ev.html_content);
             setRuntimeState("preview");
-            toast("App preview ready", "ok");
             isRunningRef.current = false;
             runtimeAbortRef.current = null;
             return;
@@ -895,7 +897,6 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
           case "server_ready": {
             // Server running — proxy URL is relative, same-origin
             setPreviewUrl(ev.preview_url);
-            setPreviewType("proxy");
             setRuntimeState("running");
             isRunningRef.current = false;
             runtimeAbortRef.current = null;
@@ -940,7 +941,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
       isRunningRef.current = false;
       runtimeAbortRef.current = null;
     }
-  }, [toast]);
+  }, [t]);
 
   /** Stop the running project. Calls DELETE /api/projects/{id}/process. */
   const handleStop = useCallback(async () => {
@@ -948,14 +949,14 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
     runtimeAbortRef.current?.abort();
     runtimeAbortRef.current = null;   // explicit clear — handleRun allocates a fresh controller
     setRuntimeState("stopping");
-    if (projectId) {
+    if (projectId && runtimeState !== "preview") {
       await stopProject(projectId);
     }
     setRuntimeState("stopped");
     setPreviewUrl(null);
-    setPreviewType(null);
+    setPreviewHtml(null);
     isRunningRef.current = false;
-  }, []);
+  }, [runtimeState]);
 
   /** Restart = stop then run again. */
   const handleRestart = useCallback(async () => {
@@ -1152,6 +1153,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
                 {t(uncommittedEntry ? "entry.preparePlan" : "entry.start")}
               </BarrelButton>
 
+              {activeProjectId && <SavedStaticPreview key={activeProjectId} projectId={activeProjectId} />}
               {uncommittedEntry && (
                 <p id="app-builder-next-step" className="ab-entry-hint">
                   {t("entry.nextStep")}
@@ -1367,7 +1369,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
                 ↺ Restart
               </button>
             )}
-            {runtimeState === "running" && previewUrl && previewType === "proxy" && (
+            {runtimeState === "running" && previewUrl && (
               <button
                 onClick={() => window.open(`${window.location.origin}${previewUrl}`, "_blank")}
                 style={{ padding: "5px 12px", borderRadius: 7, border: "1px solid var(--b1)", background: "transparent", color: "var(--t2)", fontSize: 12, cursor: "pointer" }}
@@ -1435,7 +1437,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
               : (            <RuntimePanel
               runtimeState={runtimeState}
               previewUrl={previewUrl}
-              previewType={previewType}
+              previewHtml={previewHtml}
               runtimeError={runtimeError}
               buildDone={buildDone}
               projectName={projectName}
@@ -1553,7 +1555,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
             onClose={() => setShowPublishModal(false)}
             onSuccess={() => {
               setShowPublishModal(false);
-              toast(t("publish.success", { ns: "discover", defaultValue: "Added to Discover" }));
+              toast(t("publish.modal.success", { ns: "discover", defaultValue: "Added to Discover" }));
             }}
           />
         );

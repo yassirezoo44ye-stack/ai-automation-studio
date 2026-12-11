@@ -45,6 +45,17 @@
     "previewOnly": "Running opens a preview. It does not publish your app.",
     "run": "Run Project"
   },
+  "staticPreview": {
+    "frame": "App preview",
+    "loading": "Opening preview…",
+    "failed": "The preview did not open. The app was not published.",
+    "retry": "Reopen preview",
+    "saved": "Preview saved index.html",
+    "close": "Close preview",
+    "savedHint": "This only previews the saved file. It does not confirm a completed build.",
+    "missing": "This project has no saved index.html.",
+    "fileFailed": "Could not read a previewable HTML file."
+  },
   "commerce": {
     "customClient": "This storefront client differs from the verified preview version. Export the project to run the modified client on its own host.",
     "preview": "Running store preview",

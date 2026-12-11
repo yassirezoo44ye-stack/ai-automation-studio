@@ -11,6 +11,7 @@
     "jobs": "المهام"
   },
   "terminal": {
+    "noProject": "لا يوجد مشروع نشط — افتح App Builder أولًا",
     "title": "🧠 طرفية اللغة الطبيعية",
     "modes": { "run": "تشغيل", "deliberate": "تداول", "plan": "تخطيط" },
     "placeholder": {
@@ -34,6 +35,9 @@
     }
   },
   "agentGrid": {
+    "idle": "خامل",
+    "ready": "جاهز",
+    "runs": "تشغيلات",
     "title": "⚡ الوكلاء المسجّلون ({{count}})",
     "running": "قيد التشغيل"
   },
