@@ -6,7 +6,6 @@ so the entry point (app_main.py or main.py) stays lean.
 import asyncio
 import logging
 import os
-import logging
 from contextlib import asynccontextmanager
 
 import stripe
