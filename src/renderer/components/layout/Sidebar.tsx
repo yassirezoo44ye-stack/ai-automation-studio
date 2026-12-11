@@ -15,7 +15,6 @@ const NAV_GROUPS: { groupKey: string; items: NavItem[] }[] = [
     { id: "ai",           navKey: "ai",           icon: "ai"             },
     { id: "dev",          navKey: "dev",          icon: "dev"            },
     { id: "design",       navKey: "design",       icon: "design"         },
-    { id: "app-builder",  navKey: "appBuilder",   icon: "app-builder"    },
     { id: "live-preview", navKey: "livePreview",  icon: "live-preview"   },
   ]},
   { groupKey: "automation", items: [
