@@ -107,9 +107,11 @@ async def test_ai_key_bills_its_own_org():
 
 @pytest.mark.parametrize("actor,role,allowed", [
     ("manager", "admin", False),
-    ("manager", "manager", True),
+    ("manager", "manager", False),
     ("manager", "developer", True),
-    ("admin", "admin", True),
+    ("admin", "admin", False),
+    ("admin", "manager", True),
+    ("owner", "admin", True),
 ])
 async def test_invite_cannot_exceed_own_role(monkeypatch, actor, role, allowed):
     from app.tenancy.service import TenancyError, TenancyService

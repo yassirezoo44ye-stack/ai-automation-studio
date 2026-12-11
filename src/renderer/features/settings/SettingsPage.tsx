@@ -12,6 +12,7 @@ import { BrandWordmark } from "../../BrandWordmark";
 import { loadPrefs, savePrefs, type UserPrefs } from "../../shared/utils/preferences";
 import { copyText } from "../../shared/utils/clipboard";
 import { AccountTab } from "./AccountTab";
+import { AccountSecurityTab } from "./AccountSecurityTab";
 
 const codeStyle: React.CSSProperties = {
   background: "var(--accent-dim)", padding: "2px 8px",
@@ -368,7 +369,7 @@ export function SettingsPage() {
   }
 
   const SETTINGS_NAV: { id: SettingsTab; label: string; icon: React.JSX.Element }[] = [
-    { id: "account",    label: t("nav.account"),    icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> },
+    { id: "account",    label: t("nav.account"),    icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> },
     { id: "system",     label: t("nav.system"),     icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> },
     { id: "ai",         label: t("nav.ai"),         icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg> },
     { id: "apiKeys",    label: t("nav.apiKeys"),    icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> },
@@ -419,6 +420,7 @@ export function SettingsPage() {
               type="button"
               key={n.id}
               className={`settings-nav-item${tab === n.id ? " active" : ""}`}
+              aria-current={tab === n.id ? "page" : undefined}
               onClick={() => setTab(n.id)}
               aria-pressed={tab === n.id}
             >
@@ -483,10 +485,13 @@ export function SettingsPage() {
                       {Object.entries(runtimes).map(([name, info]) => (
                         <div key={name} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
                           <span style={{ color: "var(--t3)", fontFamily: "var(--font-mono)", fontSize: 12 }}>{name}</span>
-                          <span className={`badge badge-${info?.available ? "green" : "muted"}`}>{info?.available ? (info.version ?? "available") : "not found"}</span>
+                          <span className={`badge badge-${info?.available ? "green" : "muted"}`}>{info?.available ? (info.version ?? t("system.runtimeAvailable")) : t("system.runtimeNotOnServer")}</span>
                         </div>
                       ))}
                     </div>
+                    {Object.values(runtimes).some(info => !info?.available) && (
+                      <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--t3)" }}>{t("system.runtimesHint")}</p>
+                    )}
                   </GlassCard>
                 </div>
               )}
@@ -672,8 +677,12 @@ export function SettingsPage() {
             </div>
           )}
 
-          {/* ── API Keys ────────────────────────────────────────────────── */}
+          {/* ── Account & security ───────────────────────────────────────── */}
+          {tab === "account" && <AccountSecurityTab />}
+
           {tab === "account" && <AccountTab />}
+
+          {/* ── API Keys ────────────────────────────────────────────────── */}
 
           {tab === "apiKeys" && (
             <ApiKeysTab orgId={currentOrgId} />

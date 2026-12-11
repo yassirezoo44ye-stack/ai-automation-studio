@@ -6,10 +6,8 @@ so the entry point (app_main.py or main.py) stays lean.
 import asyncio
 import logging
 import os
-import logging
 from contextlib import asynccontextmanager
 
-import asyncpg
 import stripe
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -24,7 +22,7 @@ from app.integrations.social.oauth_handoff import is_public_social_oauth_request
 from app.core.config import (
     APP_URL, DATABASE_URL, DIST_DIR, EXTRA_CORS_ORIGINS, FRONTEND_URL, PUBLIC_PREFIXES, WORKSPACES,
 )
-from app.core.db import init_db, set_pool, get_pool, ensure_agents_table, ensure_tasks_table, ensure_audit_table
+from app.core.db import init_db, set_pool, get_pool, create_bounded_pool, PoolExhausted, ensure_agents_table, ensure_tasks_table, ensure_audit_table
 from app.core.logging import configure_logging
 from app.core.middleware import AccessLogMiddleware, RequestIdMiddleware, UploadBodySizeLimitMiddleware
 from app.core.maintenance import maintenance_loop, process_cleanup_loop, record_error
@@ -101,7 +99,9 @@ async def lifespan(app: FastAPI):
     # command_timeout bounds every query — a runaway query fails loudly
     # instead of holding a connection forever. asyncpg also caches prepared
     # statements per connection automatically; no extra layer needed.
-    pool = await asyncpg.create_pool(
+    # BoundedPool: every acquire() waits at most DB_ACQUIRE_TIMEOUT_S, so a
+    # saturated pool sheds requests with 503 instead of hanging them forever.
+    pool = await create_bounded_pool(
         DATABASE_URL,
         min_size=int(os.getenv("DB_POOL_MIN", "2")),
         max_size=int(os.getenv("DB_POOL_MAX", "10")),
@@ -578,7 +578,9 @@ def create_app() -> FastAPI:
     # one tracer, not a second parallel one. Gated by ObservabilityConfig
     # (default on) so it can be disabled without a code change.
     from app.core.observability.config import get_observability_config
-    if get_observability_config().tracing_enabled:
+    # Per-request HTTP spans are on by default only when an OTLP exporter is
+    # configured (see ObservabilityConfig.http_tracing_enabled).
+    if get_observability_config().http_tracing_enabled:
         from app.core.observability.tracer import get_tracer
         get_tracer()  # registers the global TracerProvider first
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -625,6 +627,17 @@ def create_app() -> FastAPI:
             headers={"Retry-After": str(exc.retry_after_s)},
         )
 
+    @app.exception_handler(PoolExhausted)
+    async def pool_exhausted_handler(request: Request, exc: PoolExhausted):
+        # Every pooled DB connection stayed busy for DB_ACQUIRE_TIMEOUT_S:
+        # load shed, like a full bulkhead, not a bug in this request.
+        record_error("db")
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Server is busy — retry shortly.", "error": "db_pool_exhausted"},
+            headers={"Retry-After": "2"},
+        )
+
     @app.exception_handler(Exception)
     async def unhandled_error_handler(request: Request, exc: Exception):
         import asyncpg as _asyncpg
@@ -656,15 +669,15 @@ def create_app() -> FastAPI:
         t0       = _time.perf_counter()
         response = await call_next(request)
         duration = _time.perf_counter() - t0
-        # Collapse dynamic path segments so cardinality stays low
         path = request.url.path
-        for seg in path.split("/"):
-            if seg and (len(seg) > 20 or (seg.count("-") > 2)):
-                path = path.replace(seg, "{id}")
-                break
+        # Label by the matched route template, not the raw path: anonymous
+        # requests to arbitrary unique paths used to add a permanent metrics
+        # key each, growing memory without bound.
+        route = request.scope.get("route")
+        label = getattr(route, "path", None) or "unmatched"
         try:
             from app.routers.metrics import record_http
-            record_http(request.method, path, response.status_code, duration)
+            record_http(request.method, label, response.status_code, duration)
         except Exception:
             pass
         # Best-effort org-scoped API request metering — fire-and-forget so a
