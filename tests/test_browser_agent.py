@@ -12,6 +12,7 @@ happy-path tests.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import sys
 from unittest.mock import AsyncMock, patch
@@ -87,11 +88,57 @@ class _FakeAsyncPlaywrightCM:
         return False
 
 
+def _assert_public_url_no_dns(url: str) -> None:
+    """Stand-in for assert_public_url that checks literal IPs but skips DNS.
+
+    In cloud/CI environments socket.getaddrinfo may fail for public hostnames
+    (e.g. example.com), causing tests to error before the code under test runs.
+    This helper blocks private literal IPs (the SSRF threat) while letting
+    hostname URLs pass without resolving, keeping tests focused on the
+    browser-agent logic they actually test.
+    """
+    import ipaddress
+    from urllib.parse import urlparse
+    from app.core.ssrf_guard import UnsafeUrlError, _is_blocked_ip
+
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    try:
+        ipaddress.ip_address(host)
+        is_literal_ip = True
+    except ValueError:
+        is_literal_ip = False
+
+    if is_literal_ip and _is_blocked_ip(host):
+        raise UnsafeUrlError(f"URL host resolves to a non-public address: {host!r}")
+
+
+class _CombinedPatcher:
+    """Context manager that patches both playwright and assert_public_url together."""
+
+    def __init__(self, pw_patch):
+        self._pw_patch = pw_patch
+        self._url_patch = patch(
+            "app.agents.builtin.browser_agent.assert_public_url",
+            side_effect=_assert_public_url_no_dns,
+        )
+
+    def __enter__(self):
+        self._pw_patch.__enter__()
+        self._url_patch.__enter__()
+        return self
+
+    def __exit__(self, *args):
+        self._url_patch.__exit__(*args)
+        self._pw_patch.__exit__(*args)
+
+
 def _patched_playwright(page):
     browser = _FakeBrowser(page)
     pw = _FakePlaywright(browser)
     cm = _FakeAsyncPlaywrightCM(pw)
-    return patch("playwright.async_api.async_playwright", return_value=cm), browser
+    pw_patch = patch("playwright.async_api.async_playwright", return_value=cm)
+    return _CombinedPatcher(pw_patch), browser
 
 
 class TestBrowserAgentConfiguration:
@@ -120,7 +167,10 @@ class TestBrowserAgentConfiguration:
 
     def test_playwright_not_installed_fails_gracefully(self):
         from app.agents.builtin.browser_agent import BrowserAgent
-        with patch.dict(sys.modules, {"playwright.async_api": None}):
+        # Also mock assert_public_url: DNS may be unavailable in CI/cloud environments,
+        # which would cause the SSRF guard to fail before the playwright import check runs.
+        with patch.dict(sys.modules, {"playwright.async_api": None}), \
+             patch("app.agents.builtin.browser_agent.assert_public_url"):
             result = run(BrowserAgent().execute(_ctx("example.com")))  # must not raise
         assert result.success is False
         assert "playwright install" in result.output
@@ -226,7 +276,9 @@ class TestGuardRoute:
     def test_public_url_is_allowed_through(self):
         from app.agents.builtin.browser_agent import _guard_route
         route, request, blocked = _FakeRoute(), _FakeRequest("https://example.com/style.css"), []
-        run(_guard_route(route, request, blocked))
+        with patch("app.agents.builtin.browser_agent.assert_public_url",
+                   side_effect=_assert_public_url_no_dns):
+            run(_guard_route(route, request, blocked))
         route.continue_.assert_awaited_once()
         route.abort.assert_not_called()
         assert blocked == []
