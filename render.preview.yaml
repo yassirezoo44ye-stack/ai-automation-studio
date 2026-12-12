@@ -1,0 +1,34 @@
+# Separate resource names; do not adopt existing Render services.
+services:
+  - type: web
+    name: flow-pr108-preview-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.preview
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    previews:
+      generation: "off"
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: FLOW_PR108_SANDBOX
+        value: "1"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: FLOW_PREVIEW_PASSWORD
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: flow-pr108-preview-db
+          property: connectionString
+      - key: PORT
+        value: "8000"
+
+databases:
+  - name: flow-pr108-preview-db
+    databaseName: flow_pr108_preview
+    plan: free
+    region: frankfurt
+    ipAllowList: []
