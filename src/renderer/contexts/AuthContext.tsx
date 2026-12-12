@@ -63,7 +63,7 @@ interface AuthContextType {
   login: (email: string, password: string, remember?: boolean) => Promise<void>;
   /** Complete an in-progress MFA challenge after login() threw MfaRequiredError. */
   completeMfa: (code: string, challengeToken: string, remember: boolean) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<{ message: string }>;
+  register: (name: string, email: string, password: string) => Promise<{ message: string; email_sent?: boolean }>;
   logout: () => Promise<void>;
   updateProfile: (data: { name?: string; avatar_url?: string }) => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -357,7 +357,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       throw new Error(detail);
     }
-    return parseJSON<{ message: string }>(res, "/api/auth/register");
+    return parseJSON<{ message: string; email_sent?: boolean }>(res, "/api/auth/register");
   }, []);
 
   const logout = useCallback(async () => {

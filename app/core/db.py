@@ -77,6 +77,9 @@ async def init_db(conn: asyncpg.Connection) -> None:
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT",
     ):
         await conn.execute(_col_sql)
+    # Sign-in looks users up by lower(email) (emails are case-insensitive).
+    # Not UNIQUE on purpose: existing rows may differ only by case.
+    await conn.execute("CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email))")
     await conn.execute('''
         CREATE TABLE IF NOT EXISTS projects (
             id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),

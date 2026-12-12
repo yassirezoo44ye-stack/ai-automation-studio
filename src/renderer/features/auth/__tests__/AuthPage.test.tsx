@@ -192,6 +192,29 @@ describe("AuthPage — login form (framework flagship migration)", () => {
     expect(screen.getByText("Passwords do not match")).toBeInTheDocument();
     expect(register).not.toHaveBeenCalled();
   });
+
+  function submitValidRegister() {
+    render(<AuthPage />);
+    fireEvent.click(screen.getByRole("tab", { name: /create account/i }));
+    fireEvent.change(screen.getByLabelText(/^name/i), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText(/^email/i), { target: { value: "ada@example.com" } });
+    fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: "password1" } });
+    fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "password1" } });
+    fireEvent.click(screen.getByRole("button", { name: /create account$/i }));
+  }
+
+  it("after sign-up, says the link was sent when the email went out", async () => {
+    register.mockResolvedValueOnce({ message: "ok", email_sent: true });
+    submitValidRegister();
+    expect(await screen.findByText(/We sent a verification link to ada@example.com/)).toBeInTheDocument();
+  });
+
+  it("after sign-up, says the email failed (not 'check your inbox') when sending failed", async () => {
+    register.mockResolvedValueOnce({ message: "created", email_sent: false });
+    submitValidRegister();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't send the verification email/);
+    expect(screen.queryByText(/We sent a verification link/)).not.toBeInTheDocument();
+  });
 });
 
 // ── MFA challenge flow ────────────────────────────────────────────────────────
