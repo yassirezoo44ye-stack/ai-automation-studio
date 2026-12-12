@@ -789,17 +789,24 @@ def create_app() -> FastAPI:
     # ── API-only mode: redirect browser navigation to the Vercel frontend ─────
     _frontend = FRONTEND_URL.rstrip("/") if FRONTEND_URL else None
 
+    def _with_query(url: str, request: Request) -> str:
+        """Append the incoming query string unchanged (None-safe, no re-encoding)."""
+        query = request.url.query
+        return f"{url}?{query}" if query else url
+
     @app.get("/", include_in_schema=False)
-    async def root():
+    async def root(request: Request):
         if _frontend:
-            return RedirectResponse(url=_frontend, status_code=302)
+            return RedirectResponse(url=_with_query(_frontend, request), status_code=302)
         return JSONResponse({"status": "ok", "service": "Flow API"})
 
     # ── SPA catch-all (MUST be last — only reached if no API route matched) ─
     @app.get("/{full_path:path}", include_in_schema=False)
-    async def spa_fallback(full_path: str):
+    async def spa_fallback(full_path: str, request: Request):
         if _frontend:
-            return RedirectResponse(url=f"{_frontend}/{full_path}", status_code=302)
+            # Keep the query string: links such as /reset-password?token=… and
+            # Stripe's /?subscribed=1 return URL need it on the frontend.
+            return RedirectResponse(url=_with_query(f"{_frontend}/{full_path}", request), status_code=302)
         return JSONResponse({"status": "not_found", "path": full_path}, status_code=404)
 
     return app

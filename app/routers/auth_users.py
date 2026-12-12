@@ -98,8 +98,10 @@ async def get_current_user(
 async def _get_user_by_email(conn, email: str):
     return await conn.fetchrow(
         "SELECT id, email, name, password_hash, email_verified, avatar_url, created_at "
-        "FROM users WHERE email=$1",
-        email,
+        "FROM users WHERE lower(email)=$1 "
+        # Older rows may differ only by case: prefer the verified, oldest one.
+        "ORDER BY email_verified DESC, created_at ASC LIMIT 1",
+        normalize_email(email),
     )
 
 
@@ -142,30 +144,50 @@ def _user_response(user) -> dict:
 # ── Models ────────────────────────────────────────────────────────────────────
 
 
-class RegisterRequest(BaseModel):
-    name: str
+def normalize_email(value: str) -> str:
+    """Emails are matched case-insensitively. A phone keyboard that capitalises
+    the first letter must not create a second account or fail sign-in."""
+    return value.strip().lower()
+
+
+def _check_password_strength(value: str) -> str:
+    if len(value) < 8:
+        raise ValueError("Password must be at least 8 characters")
+    if len(value) > 128:
+        raise ValueError("Password must be at most 128 characters")
+    return value
+
+
+class _EmailField(BaseModel):
     email: EmailStr
+
+    @field_validator("email", mode="after")
+    @classmethod
+    def _normalize(cls, v: str) -> str:
+        return normalize_email(v)
+
+
+
+class RegisterRequest(_EmailField):
+    name: str
     password: str
 
     @field_validator("password")
     @classmethod
     def strong_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
-        if len(v) > 128:
-            raise ValueError("Password must be at most 128 characters")
-        return v
+        return _check_password_strength(v)
 
     @field_validator("name")
     @classmethod
     def non_empty_name(cls, v: str) -> str:
         if not v.strip():
             raise ValueError("Name cannot be empty")
+        if len(v.strip()) > 100:
+            raise ValueError("Name must be at most 100 characters")
         return v.strip()
 
 
-class LoginRequest(BaseModel):
-    email: EmailStr
+class LoginRequest(_EmailField):
     password: str
     remember: bool = False
 
@@ -174,8 +196,8 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
-class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
+class ForgotPasswordRequest(_EmailField):
+    pass
 
 
 class ResetPasswordRequest(BaseModel):
@@ -185,11 +207,7 @@ class ResetPasswordRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def strong_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
-        if len(v) > 128:
-            raise ValueError("Password must be at most 128 characters")
-        return v
+        return _check_password_strength(v)
 
 
 class UpdateProfileRequest(BaseModel):
@@ -215,15 +233,11 @@ class ChangePasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def strong_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
-        if len(v) > 128:
-            raise ValueError("Password must be at most 128 characters")
-        return v
+        return _check_password_strength(v)
 
 
-class ResendVerificationRequest(BaseModel):
-    email: EmailStr
+class ResendVerificationRequest(_EmailField):
+    pass
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -241,6 +255,10 @@ async def register(body: RegisterRequest, request: Request, _rl: None = _auth_rl
 
         async with get_pool().acquire() as conn:
             async with conn.transaction():
+                # The UNIQUE constraint is case-sensitive; catch "Yassir@" vs "yassir@" too.
+                if await conn.fetchval("SELECT 1 FROM users WHERE lower(email)=$1", body.email):
+                    span.set_tag("error", "email_already_registered")
+                    raise HTTPException(409, "Email already registered")
                 try:
                     await conn.execute(
                         """INSERT INTO users (id, email, name, password_hash, email_verified)
@@ -257,10 +275,23 @@ async def register(body: RegisterRequest, request: Request, _rl: None = _auth_rl
                     ev_token, user_id, expires,
                 )
 
-        await send_verification_email(body.email, ev_token)
+        # The account is committed at this point. If SMTP fails, answering 500
+        # would tell the user sign-up failed, and retrying gives "already
+        # registered". Say what really happened so the UI can offer a resend.
+        email_sent = True
+        try:
+            await send_verification_email(body.email, ev_token)
+        except Exception:
+            email_sent = False
+            log.exception("verification email failed after register")
         await write_audit(body.email, "register", ip_address=_client_ip(request))
 
-        return {"message": "Account created. Check your email to verify your account."}
+        if not email_sent:
+            return {
+                "message": "Account created, but we couldn't send the verification email. Use resend to try again.",
+                "email_sent": False,
+            }
+        return {"message": "Account created. Check your email to verify your account.", "email_sent": True}
 
 
 async def _finish_login(conn, user, *, remember: bool, ip: str, ua: str) -> dict:
@@ -474,23 +505,25 @@ async def logout_all(current: Annotated[dict, Depends(get_current_user)], reques
 @router.get("/verify-email/{token}")
 async def verify_email(token: str):
     async with get_pool().acquire() as conn:
-        row = await conn.fetchrow(
-            "SELECT user_id, expires_at FROM email_verification_tokens WHERE token=$1", token
-        )
-        if not row:
-            raise HTTPException(400, "Invalid or already-used verification link")
-        if row["expires_at"] < datetime.datetime.now(datetime.timezone.utc):
-            await conn.execute(
-                "DELETE FROM email_verification_tokens WHERE token=$1", token
+        # Consume the token atomically: two clicks on the same link can't both
+        # run, and the user update happens in the same transaction.
+        expired = False
+        async with conn.transaction():
+            row = await conn.fetchrow(
+                "DELETE FROM email_verification_tokens WHERE token=$1 "
+                "RETURNING user_id, expires_at",
+                token,
             )
+            if not row:
+                raise HTTPException(400, "Invalid or already-used verification link")
+            if row["expires_at"] < datetime.datetime.now(datetime.timezone.utc):
+                expired = True  # token stays deleted, as before
+            else:
+                await conn.execute(
+                    "UPDATE users SET email_verified=true WHERE id=$1", row["user_id"]
+                )
+        if expired:
             raise HTTPException(400, "Verification link expired")
-
-        await conn.execute(
-            "UPDATE users SET email_verified=true WHERE id=$1", row["user_id"]
-        )
-        await conn.execute(
-            "DELETE FROM email_verification_tokens WHERE token=$1", token
-        )
 
     return {"message": "Email verified successfully"}
 
@@ -499,7 +532,8 @@ async def verify_email(token: str):
 async def resend_verification(body: ResendVerificationRequest, _rl: None = _auth_rl):
     async with get_pool().acquire() as conn:
         user = await conn.fetchrow(
-            "SELECT id, email_verified FROM users WHERE email=$1", body.email
+            "SELECT id, email_verified FROM users WHERE lower(email)=$1 "
+            "ORDER BY email_verified DESC, created_at ASC LIMIT 1", body.email
         )
         if not user or user["email_verified"]:
             # Don't reveal whether email exists
@@ -525,7 +559,10 @@ async def resend_verification(body: ResendVerificationRequest, _rl: None = _auth
 @router.post("/forgot-password")
 async def forgot_password(body: ForgotPasswordRequest, _rl: None = _auth_rl):
     async with get_pool().acquire() as conn:
-        user = await conn.fetchrow("SELECT id FROM users WHERE email=$1", body.email)
+        user = await conn.fetchrow(
+            "SELECT id FROM users WHERE lower(email)=$1 "
+            "ORDER BY email_verified DESC, created_at ASC LIMIT 1", body.email,
+        )
         if not user:
             return {"message": "If that email is registered, a reset link has been sent"}
 
@@ -551,34 +588,34 @@ async def reset_password(body: ResetPasswordRequest, _rl: None = _auth_rl):
     user_email: str | None = None
     user_id_str: str | None = None
     async with get_pool().acquire() as conn:
-        row = await conn.fetchrow(
-            """SELECT prt.user_id, prt.expires_at, u.email
-               FROM password_reset_tokens prt
-               JOIN users u ON u.id = prt.user_id
-               WHERE prt.token=$1""",
-            body.token,
-        )
-        if not row:
-            raise HTTPException(400, "Invalid or expired reset link")
-        if row["expires_at"] < datetime.datetime.now(datetime.timezone.utc):
-            await conn.execute(
-                "DELETE FROM password_reset_tokens WHERE token=$1", body.token
+        # Consume the token atomically so a reset link works exactly once,
+        # even with two concurrent submits.
+        expired = False
+        async with conn.transaction():
+            row = await conn.fetchrow(
+                """DELETE FROM password_reset_tokens prt
+                   USING users u
+                   WHERE prt.token=$1 AND u.id = prt.user_id
+                   RETURNING prt.user_id, prt.expires_at, u.email""",
+                body.token,
             )
+            if not row:
+                raise HTTPException(400, "Invalid or expired reset link")
+            if row["expires_at"] < datetime.datetime.now(datetime.timezone.utc):
+                expired = True  # token stays deleted, as before
+            else:
+                user_email = row["email"]
+                user_id_str = str(row["user_id"])
+                pw_hash = hash_password(body.password)
+                await conn.execute(
+                    "UPDATE users SET password_hash=$1 WHERE id=$2", pw_hash, row["user_id"]
+                )
+                # Invalidate all sessions on password reset
+                await conn.execute(
+                    "DELETE FROM user_sessions WHERE user_id=$1", row["user_id"]
+                )
+        if expired:
             raise HTTPException(400, "Reset link expired")
-
-        user_email = row["email"]
-        user_id_str = str(row["user_id"])
-        pw_hash = hash_password(body.password)
-        await conn.execute(
-            "UPDATE users SET password_hash=$1 WHERE id=$2", pw_hash, row["user_id"]
-        )
-        await conn.execute(
-            "DELETE FROM password_reset_tokens WHERE token=$1", body.token
-        )
-        # Invalidate all sessions on password reset
-        await conn.execute(
-            "DELETE FROM user_sessions WHERE user_id=$1", row["user_id"]
-        )
 
     if user_id_str:
         await revoke_user_tokens(user_id_str)
@@ -1026,7 +1063,12 @@ async def _upsert_oauth_user(
             f"{provider.capitalize()} did not verify this email address. "
             "Sign in with your Flow password and link this provider from Account Settings.",
         )
-    existing = await conn.fetchrow("SELECT * FROM users WHERE email=$1", email)
+    email = normalize_email(email)
+    existing = await conn.fetchrow(
+        "SELECT * FROM users WHERE lower(email)=$1 "
+        "ORDER BY email_verified DESC, created_at ASC LIMIT 1",
+        email,
+    )
     if existing:
         if existing["password_hash"] is not None:
             raise HTTPException(
