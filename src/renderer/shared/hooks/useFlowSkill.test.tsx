@@ -51,3 +51,24 @@ it("updates from another browser tab", async () => {
   fireEvent(window, new StorageEvent("storage", { key: "flow.skill-selection.v1" }));
   expect(screen.getByRole("combobox")).toHaveValue(skill.id);
 });
+
+it.each([{ }, null, { skills: null }, { skills: [null] }, { skills: [{ id: "missing-title" }] }])(
+  "keeps the assistant usable if the optional skills response is malformed (%j)",
+  async body => {
+    localStorage.setItem("flow.skill-selection.v1", JSON.stringify(skill.id));
+    vi.mocked(apiFetch).mockResolvedValueOnce(new Response(JSON.stringify(body)));
+    render(<Harness />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not load|failed to load|unable to load/i);
+    expect(screen.getByRole("combobox")).toBeEnabled();
+    expect(screen.getByTestId("active")).toBeEmptyDOMElement();
+    expect(localStorage.getItem("flow.skill-selection.v1")).toBe(JSON.stringify(skill.id));
+  },
+);
+
+it("accepts an explicitly empty catalog without a load error", async () => {
+  vi.mocked(apiFetch).mockResolvedValueOnce(new Response(JSON.stringify({ skills: [] })));
+  render(<Harness />);
+  expect(await screen.findByRole("option")).toBeVisible();
+  expect(screen.getByRole("combobox")).toHaveValue("");
+  expect(screen.queryByRole("alert")).toBeNull();
+});

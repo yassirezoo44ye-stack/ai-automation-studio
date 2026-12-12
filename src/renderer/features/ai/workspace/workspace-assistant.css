@@ -1,0 +1,22 @@
+.flow-wa { color: var(--t1); min-width: 0; padding: .25rem .75rem; }
+.flow-wa button, .flow-wa input, .flow-wa textarea, .flow-wa select {
+  font: inherit; color: var(--t1); background: var(--bg-hover); border: 1px solid var(--border);
+  border-radius: .5rem; padding: .45rem .65rem; min-height: 44px; max-width: 100%;
+}
+.flow-wa button:not(:disabled), .flow-wa summary { cursor: pointer; }
+.flow-wa button:focus-visible, .flow-wa summary:focus-visible, .flow-wa input:focus-visible, .flow-wa textarea:focus-visible, .flow-wa select:focus-visible {
+  outline: 2px solid var(--ta); outline-offset: 2px;
+}
+.flow-wa button:disabled { opacity: .55; }
+.flow-wa-body { max-height: min(55dvh, 32rem); overflow-y: auto; overflow-x: hidden; padding: .5rem; border: 1px solid var(--border); border-radius: .55rem; font-size: .85rem; overflow-wrap: anywhere; }
+.flow-wa-body form, .flow-wa label { display: grid; gap: .35rem; min-width: 0; }
+.flow-wa-body form { gap: .65rem; }
+.flow-wa-body p { margin: .45em 0; }
+.flow-wa textarea { width: 100%; min-height: 4.5rem; resize: vertical; }
+.flow-wa-result { margin-top: .7rem; }
+.flow-wa-result label { margin-block: .6rem; }
+.flow-wa-text { white-space: pre-wrap; }
+.flow-wa-notice { color: var(--t2); }
+.flow-wa-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.flow-wa ol { list-style: none; padding-inline: .2rem; }
+.flow-wa li { margin-block: .6rem; border-block-end: 1px solid var(--border); padding-bottom: .6rem; }

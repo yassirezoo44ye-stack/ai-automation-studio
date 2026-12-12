@@ -917,6 +917,10 @@ describe("Case N — Plan Mode: plan success shows BuildPlanPanel", () => {
       expect(screen.getByRole("button", { name: /Approve Plan/i })).toBeInTheDocument(),
     { timeout: 8000 });
 
+    const review = screen.getByRole("region", { name: /AI Build Plan/i });
+    expect(review).toHaveAttribute("tabindex", "0");
+    expect(review).toHaveFocus();
+
     // Plan name visible in the panel (appears in header + plan tree — use getAllByText)
     expect(screen.getAllByText("Test App").length).toBeGreaterThan(0);
     // streamBuild must NOT have been called — build waits for approval

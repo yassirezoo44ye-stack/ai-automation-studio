@@ -782,9 +782,11 @@ def create_app() -> FastAPI:
               agents, tasks, social, youtube, package, design, runtime, inference):
         app.include_router(r.router)
 
-    from app.routers import project_plans, project_runs
+    from app.routers import project_plans, project_runs, workspace_assistant
     app.include_router(project_plans.router)
     app.include_router(project_runs.router)
+    app.include_router(workspace_assistant.router)
+    app.include_router(workspace_assistant.channel_router)
 
     # ── API-only mode: redirect browser navigation to the Vercel frontend ─────
     _frontend = FRONTEND_URL.rstrip("/") if FRONTEND_URL else None

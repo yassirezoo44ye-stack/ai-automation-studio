@@ -1,3 +1,4 @@
+import { WorkspaceAssistant } from "../../ai/workspace/WorkspaceAssistant";
 /**
  * TeamChatPanel — message list + composer for one chat room.
  * teamId null renders the organization's org-wide "General" room.
@@ -13,12 +14,17 @@ interface Props {
   teamId: string | null;
 }
 
-export function TeamChatPanel({ organizationId, teamId }: Props) {
+export function TeamChatPanel(props: Props) {
+  return <TeamChatRoom key={`${props.organizationId}:${props.teamId ?? ""}`} {...props} />;
+}
+
+function TeamChatRoom({ organizationId, teamId }: Props) {
   const { t } = useTranslation("teams");
   const { user } = useAuth();
   const { messages, status, connectionStatus, sending, send } = useTeamChat(organizationId, teamId);
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
@@ -35,6 +41,13 @@ export function TeamChatPanel({ organizationId, teamId }: Props) {
     : "var(--t5)";
 
   return (
+    <div>
+    <WorkspaceAssistant organizationId={organizationId} teamId={teamId} onUseDraft={message => {
+      if (draft.trim() || sending || message.length > 4000) return false;
+      setDraft(message);
+      composerRef.current?.focus();
+      return true;
+    }} />
     <GlassCard lift={false} style={{ display: "flex", flexDirection: "column", height: 340 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexShrink: 0 }}>
         <span style={{ fontSize: 12, fontWeight: 600, color: "var(--t2)" }}>
@@ -74,6 +87,8 @@ export function TeamChatPanel({ organizationId, teamId }: Props) {
 
       <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
         <input
+          ref={composerRef}
+          maxLength={4000}
           value={draft}
           onChange={e => setDraft(e.target.value)}
           onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } }}
@@ -85,5 +100,6 @@ export function TeamChatPanel({ organizationId, teamId }: Props) {
         </GoldButton>
       </div>
     </GlassCard>
+    </div>
   );
 }

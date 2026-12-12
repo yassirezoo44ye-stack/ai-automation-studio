@@ -217,7 +217,6 @@ export function PageTransition({ children, pageKey }: { children: ReactNode; pag
     <div
       key={pageKey}
       className="page-enter"
-      style={{ height: "100%", minHeight: 0, display: "flex", flexDirection: "column" }}
     >
       {children}
     </div>
