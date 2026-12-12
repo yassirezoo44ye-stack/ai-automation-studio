@@ -37,6 +37,11 @@
   "toolbar": {
     "searchPlaceholder": "ابحث في المهام…"
   },
+  "taskLink": {
+    "all": "عرض كل المهام",
+    "unavailable": "هذه المهمة غير متاحة.",
+    "retry": "أعد المحاولة"
+  },
   "emptyTasks": {
     "titleDefault": "لا توجد مهام",
     "titleFiltered": "لا توجد مهام بحالة \"{{status}}\"",

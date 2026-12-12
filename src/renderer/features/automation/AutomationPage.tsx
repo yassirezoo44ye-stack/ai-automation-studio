@@ -33,6 +33,11 @@ const PRIORITY_DOT: Record<TaskPriority, string> = {
   high:   C.red,
 };
 
+function taskFromLocation() {
+  const id = new URLSearchParams(window.location.search).get("task");
+  return id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : null;
+}
+
 function TaskCard({ task, onStatusChange, onDelete }: {
   task: Task;
   onStatusChange: (id: string, status: TaskStatus) => void;
@@ -101,12 +106,18 @@ export function AutomationPage() {
   const toast = useToast();
   const { freshProjectEntry, setPage } = useAppContext();
   const [selectedRunId, setSelectedRunId] = useState(() => new URLSearchParams(window.location.search).get("run"));
-  const [tab, setTab] = useState<AutoTab>(() => freshProjectEntry || new URLSearchParams(window.location.search).get("run") ? "workflows" : "tasks");
+  const [linkedTaskId, setLinkedTaskId] = useState(taskFromLocation);
+  const [tab, setTab] = useState<AutoTab>(() =>
+    selectedRunId || (freshProjectEntry && !linkedTaskId) ? "workflows" : "tasks");
+  const [taskLoadFailed, setTaskLoadFailed] = useState(false);
   useEffect(() => {
     const sync = () => {
       const runId = new URLSearchParams(window.location.search).get("run");
       setSelectedRunId(runId);
+      const taskId = taskFromLocation();
+      setLinkedTaskId(taskId);
       if (runId) setTab("workflows");
+      else if (taskId) setTab("tasks");
     };
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
@@ -116,6 +127,12 @@ export function AutomationPage() {
     target.searchParams.delete("run");
     window.history.replaceState(null, "", target.pathname + target.search + target.hash);
     setSelectedRunId(null);
+  };
+  const closeTaskLink = () => {
+    const target = new URL(window.location.href);
+    target.searchParams.delete("task");
+    window.history.replaceState(null, "", target.pathname + target.search + target.hash);
+    setLinkedTaskId(null);
   };
   const [tasks, setTasks]     = useState<Task[]>([]);
   const [, setAgents]         = useState<Agent[]>([]);
@@ -139,11 +156,12 @@ export function AutomationPage() {
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
+    setTaskLoadFailed(false);
     try {
       const r = await apiFetch("/api/tasks?sort=created_at&limit=100");
       const d = await parseJSON<{ tasks?: Task[] }>(r, "/api/tasks");
       setTasks(d.tasks ?? []);
-    } catch { toast(t("toast.loadTasksFailed"), "err"); }
+    } catch { setTaskLoadFailed(true); toast(t("toast.loadTasksFailed"), "err"); }
     finally { setLoading(false); }
   }, [toast, t]);
 
@@ -211,7 +229,7 @@ export function AutomationPage() {
     catch { toast(t("toast.deleteTaskFailed"), "err"); await loadTasks(); }
   }
 
-  const filtered = tasks
+  const filtered = linkedTaskId ? tasks.filter(task => task.id === linkedTaskId) : tasks
     .filter(t => filter === "all" || t.status === filter)
     .filter(t => !search || t.title.toLowerCase().includes(search.toLowerCase()));
 
@@ -247,7 +265,7 @@ export function AutomationPage() {
             ))}
           </div>
         </div>
-        {tab === "tasks" && (
+        {tab === "tasks" && !linkedTaskId && (
           <GoldButton onClick={() => setCreating(c => !c)}>{t("header.newTask")}</GoldButton>
         )}
       </header>
@@ -256,7 +274,7 @@ export function AutomationPage() {
       {tab === "tasks" && (
         <div style={{ flex: 1, overflowY: "auto", padding: 24 }}>
           {/* New task form */}
-          {creating && (
+          {creating && !linkedTaskId && (
             <GlassCard style={{ marginBottom: 20, animation: "slideUp .2s ease" }}>
               <div style={{ ...S.cardTitle, marginBottom: 12 }}>{t("newTaskForm.title")}</div>
               <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
@@ -278,8 +296,11 @@ export function AutomationPage() {
             </GlassCard>
           )}
 
+          {linkedTaskId && <div style={{ marginBottom: 16 }}>
+            <GoldButton variant="ghost" onClick={closeTaskLink}>{t("taskLink.all")}</GoldButton>
+          </div>}
           {/* Filter bar */}
-          <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
+          {!linkedTaskId && <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
               {FILTERS.map(([id, label]) => (
                 <button key={id} onClick={() => setFilter(id)} style={{
@@ -294,13 +315,20 @@ export function AutomationPage() {
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ position: "absolute", left: 10, color: "var(--t4)", pointerEvents: "none" }}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("toolbar.searchPlaceholder")} style={{ ...S.textInput, paddingLeft: 30, fontSize: 12 }} />
             </div>
-          </div>
+          </div>}
 
           {/* Task list */}
           {loading ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {[1,2,3,4].map(i => <div key={i} className="skeleton" style={{ height: 72, borderRadius: 12 }} />)}
             </div>
+          ) : linkedTaskId && taskLoadFailed ? (
+            <div role="alert">
+              <p>{t("toast.loadTasksFailed")}</p>
+              <GoldButton onClick={() => void loadTasks()}>{t("taskLink.retry")}</GoldButton>
+            </div>
+          ) : linkedTaskId && filtered.length === 0 ? (
+            <p role="status">{t("taskLink.unavailable")}</p>
           ) : filtered.length === 0 ? (
             <div className="empty-state">
               <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" style={{ color: "var(--ta)" }}>

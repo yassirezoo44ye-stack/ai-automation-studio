@@ -1,0 +1,33 @@
+/* Scroll from anywhere in the review area, not only from inside the card. */
+.ab-plan-scroll {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: clamp(10px, 3vw, 24px);
+  padding-block-end: max(16px, env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, .6);
+  backdrop-filter: blur(6px);
+}
+.ab-plan-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ab-plan-card {
+  flex: none;
+  inline-size: min(100%, 620px);
+  min-inline-size: 0;
+  margin-block: auto;
+  padding: clamp(14px, 4vw, 28px) clamp(14px, 4vw, 32px);
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  background: var(--bg-surface);
+  border-radius: 20px;
+  border: 1px solid var(--b1);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .4);
+}

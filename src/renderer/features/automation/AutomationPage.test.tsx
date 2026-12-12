@@ -76,3 +76,28 @@ it("shows the organization prompt instead of failing when the account has no org
   expect(calledRuns).toBe(false);
   expect(toast).not.toHaveBeenCalledWith(expect.anything(), "err");
 });
+
+it("opens the exact saved task, without treating a check on its status as a workflow run", async () => {
+  const taskId = "98765432-6543-4321-a231-987654321234";
+  window.history.replaceState(null, "", `/automation?task=${taskId}`);
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => path.startsWith("/api/tasks")
+    ? Response.json({ tasks: [
+      { id: taskId, title: "Saved follow-up", status: "pending", priority: "medium" },
+      { id: "different", title: "Unrelated task", status: "pending", priority: "medium" },
+    ] }) : original(path, options));
+  render(<AutomationPage />);
+  expect(await screen.findByText("Saved follow-up")).toBeInTheDocument();
+  expect(screen.queryByText("Unrelated task")).not.toBeInTheDocument();
+  expect(apiFetch).not.toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: "POST" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show all tasks" }));
+  expect(window.location.search).toBe("");
+  expect(screen.getByText("Unrelated task")).toBeInTheDocument();
+});
+
+it("distinguishes an unavailable task link from an empty task list", async () => {
+  window.history.replaceState(null, "", "/automation?task=98765432-6543-4321-a231-987654321234");
+  render(<AutomationPage />);
+  expect(await screen.findByText("This task is unavailable.")).toBeInTheDocument();
+  expect(screen.queryByText("Keep this task")).not.toBeInTheDocument();
+});

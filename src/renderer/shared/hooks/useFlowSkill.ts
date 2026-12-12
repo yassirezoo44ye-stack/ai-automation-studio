@@ -4,6 +4,13 @@ import { apiFetch } from "../utils/api";
 type Skill = { id: string; title: string };
 const KEY = "flow.skill-selection.v1";
 
+function isSkill(value: unknown): value is Skill {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Partial<Skill>;
+  return typeof record.id === "string" && record.id.trim() !== ""
+    && typeof record.title === "string" && record.title.trim() !== "";
+}
+
 function readSelection(): string {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(KEY) ?? '""');
@@ -21,8 +28,10 @@ export function useFlowSkill() {
     void apiFetch("/api/agents/skills", { signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error("Could not load skills");
-        const body = await response.json() as { skills: Skill[] };
-        if (!controller.signal.aborted) setSkills(body.skills);
+        const body: unknown = await response.json();
+        const entries = body && typeof body === "object" && "skills" in body ? body.skills : null;
+        if (!Array.isArray(entries) || !entries.every(isSkill)) throw new Error("Invalid skills catalog");
+        if (!controller.signal.aborted) setSkills(entries);
       })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     const sync = (event: StorageEvent) => {

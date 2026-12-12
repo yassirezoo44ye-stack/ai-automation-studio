@@ -37,6 +37,11 @@
   "toolbar": {
     "searchPlaceholder": "Search tasks…"
   },
+  "taskLink": {
+    "all": "Show all tasks",
+    "unavailable": "This task is unavailable.",
+    "retry": "Try again"
+  },
   "emptyTasks": {
     "titleDefault": "No tasks",
     "titleFiltered": "No tasks with status \"{{status}}\"",

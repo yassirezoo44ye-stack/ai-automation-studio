@@ -8,9 +8,10 @@
  * All plan data comes from the real /api/build/plan backend response —
  * nothing here is mock or simulated.
  */
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BarrelButton } from "../../../shared/ui/BarrelButton";
+import "./build-plan-panel.css";
 
 export type BuildPlan = {
   name: string;
@@ -57,6 +58,9 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
   const label = (key: string, legacy: string) => reviewRequired ? t(`review.${key}`) : legacy;
   const [editing, setEditing] = useState(false);
   const [editedPrompt, setEditedPrompt] = useState(prompt);
+  const reviewTitleId = useId();
+  const scrollRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => { scrollRegion.current?.focus({ preventScroll: true }); }, []);
 
   const sections: PlanSection[] = [
     { label: "Pages",      icon: "📄", items: plan.pages,           color: "var(--blue)",   show: plan.pages.length > 0 },
@@ -68,25 +72,21 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
   ].filter(s => s.show);
 
   return (
-    <div style={{
-      position: "absolute", inset: 0,
-      background: "rgba(0,0,0,0.6)", backdropFilter: "blur(6px)",
-      display: "flex", alignItems: "center", justifyContent: "center",
-      zIndex: 20, padding: 24,
-    }}>
-      <div style={{
-        background: "var(--bg-surface)", borderRadius: 20, padding: "28px 32px",
-        maxWidth: 620, width: "100%", maxHeight: "100%", overflowY: "auto",
-        boxShadow: "0 24px 64px rgba(0,0,0,0.4)",
-        border: "1px solid var(--b1)", boxSizing: "border-box",
-      }}>
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users need a focusable scroll region.
+    <div tabIndex={0}
+      ref={scrollRegion}
+      className="ab-plan-scroll"
+      role="region"
+      aria-labelledby={reviewTitleId}
+    >
+      <div className="ab-plan-card">
 
         {/* Header */}
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 20 }}>
           <div>
-            <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", color: "var(--accent)", textTransform: "uppercase", marginBottom: 6 }}>
+            <h2 id={reviewTitleId} style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", color: "var(--accent)", textTransform: "uppercase", margin: "0 0 6px" }}>
               {label("title", "✦ AI Build Plan")}
-            </div>
+            </h2>
             <div style={{ fontSize: 20, fontWeight: 800, color: "var(--t1)", letterSpacing: "-0.3px" }}>
               {plan.name}
             </div>
@@ -138,7 +138,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
               {plan.name}
             </div>
             {sections.map((s, si) => (
-              <div key={s.label} style={{ marginLeft: 8 }}>
+              <div key={s.label} style={{ marginInlineStart: 8 }}>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 3 }}>
                   <span style={{ color: "var(--t5)", minWidth: 20, flexShrink: 0 }}>
                     {si === sections.length - 1 ? "└──" : "├──"}
@@ -146,7 +146,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
                   <span style={{ color: s.color, fontWeight: 600 }}>{s.icon} {s.label}</span>
                 </div>
                 {s.items.map((item, ii) => (
-                  <div key={ii} style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 2, marginLeft: 28 }}>
+                  <div key={ii} style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 2, marginInlineStart: 28 }}>
                     <span style={{ color: "var(--t5)", minWidth: 20, flexShrink: 0 }}>
                       {ii === s.items.length - 1 ? "└─" : "├─"}
                     </span>

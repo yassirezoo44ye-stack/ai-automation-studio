@@ -60,6 +60,7 @@
     "sidebar": {
       "demoProject": "Demo Project",
       "defaultAgent": "🤖 Claude (default)",
+      "conversations": "Conversations",
       "newChat": "+ New Chat",
       "exportTitle": "Export as Markdown",
       "extractTasksTitle": "Extract tasks",

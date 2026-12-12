@@ -1,3 +1,4 @@
+import { WorkspaceAssistant } from "../workspace/WorkspaceAssistant";
 import { readSSE } from "../../../shared/utils/sse";
 import { loadPrefs } from "../../../shared/utils/preferences";
 import { WorkspaceDetails } from "../../../shared/ui/WorkspaceDetails";
@@ -14,7 +15,7 @@ import { SecondaryActions } from "../../../shared/ui/SecondaryActions";
  * from the original implementation. RTL is handled via CSS logical
  * properties in chat.css and `marginInlineStart` etc. in inline styles.
  */
-import { useState, useRef, useEffect, useMemo, memo, type CSSProperties } from "react";
+import { useState, useRef, useEffect, useId, useMemo, memo, type CSSProperties } from "react";
 import { useFlowSkill } from "../../../shared/hooks/useFlowSkill";
 import { FlowSkillSelect } from "../../../shared/ui/FlowSkillSelect";
 import ReactMarkdown from "react-markdown";
@@ -76,6 +77,15 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 
   // Layout state
   const [contextPanelOpen, setContextPanelOpen] = useState(true);
+  const [mobileRailOpen, setMobileRailOpen] = useState(false);
+  const railId = useId();
+  const railToggle = useRef<HTMLButtonElement>(null);
+
+  function closeMobileRail() {
+    if (!mobileRailOpen) return;
+    setMobileRailOpen(false);
+    railToggle.current?.focus();
+  }
 
   const {
     data: convs = [], status: convsStatus, error: convsError, suggestedFix: convsFix, refetch: loadConvs,
@@ -297,16 +307,27 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
   // ── Render ────────────────────────────────────────────────────────
   return (
     <div className="chat-layout">
+      <button type="button" className="chat-rail-toggle" ref={railToggle} aria-expanded={mobileRailOpen}
+        aria-controls={railId} onClick={() => setMobileRailOpen(open => !open)}>
+        {t("chatTab.sidebar.conversations")}
+      </button>
 
       {/* ═══════════════════════════════════════════════════════════
           COLUMN 1 — Conversation Rail
           ════════════════════════════════════════════════════════ */}
-      <aside className="chat-rail" aria-label={t("chatTab.sidebar.loading")}>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape closes the mobile disclosure from its descendants. */}
+      <aside id={railId} className={`chat-rail${mobileRailOpen ? " chat-rail--mobile-open" : ""}`}
+        aria-label={t("chatTab.sidebar.conversations")} onKeyDown={event => {
+          if (mobileRailOpen && event.key === "Escape") {
+            event.stopPropagation();
+            closeMobileRail();
+          }
+        }}>
 
         {/* Top controls */}
         <div className="chat-rail__top">
           <GoldButton
-            onClick={() => { setActiveConv(null); setMessages([]); setMessagesConvId(null); setShowTasks(false); }}
+            onClick={() => { setActiveConv(null); setMessages([]); setMessagesConvId(null); setShowTasks(false); closeMobileRail(); }}
             style={{ fontSize: 12 }}
           >
             {t("chatTab.sidebar.newChat")}
@@ -373,10 +394,10 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
                     tabIndex={0}
                     aria-label={c.title}
                     aria-current={c.id === activeConv ? "page" : undefined}
-                    onClick={() => { if (!isDeleting) setActiveConv(c.id); }}
+                    onClick={() => { if (!isDeleting) { setActiveConv(c.id); closeMobileRail(); } }}
                     onKeyDown={e => {
-                      if (!isDeleting && (e.key === "Enter" || e.key === " ")) {
-                        e.preventDefault(); setActiveConv(c.id);
+                      if (e.target === e.currentTarget && !isDeleting && (e.key === "Enter" || e.key === " ")) {
+                        e.preventDefault(); setActiveConv(c.id); closeMobileRail();
                       }
                     }}
                     style={isDeleting ? { opacity: 0.5, pointerEvents: "none" } : undefined}
@@ -442,6 +463,9 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
             </svg>
           </button>
         </div>
+
+        <WorkspaceAssistant key={`${projectId}:${activeConv ?? ""}`} projectId={projectId}
+          projectName={activeProjectName} conversationId={activeConv} onOpenConversation={setActiveConv} />
 
         {/* Inline tasks strip */}
         {showTasks && (inlineTasksStatus === "loading" || inlineTasksStatus === "error" || inlineTasks.length > 0) && (

@@ -60,6 +60,7 @@
     "sidebar": {
       "demoProject": "مشروع تجريبي",
       "defaultAgent": "🤖 Claude (افتراضي)",
+      "conversations": "المحادثات",
       "newChat": "+ محادثة جديدة",
       "exportTitle": "تصدير كملف Markdown",
       "extractTasksTitle": "استخراج المهام",
