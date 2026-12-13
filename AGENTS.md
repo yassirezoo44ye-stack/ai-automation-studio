@@ -1,6 +1,6 @@
 # Flow — instructions for future development sessions
 
-This repository includes nine local skills in `.agents/skills/`. Discover them at
+This repository includes ten local skills in `.agents/skills/`. Discover them at
 session start by reading `.agents/skills/README.md`; read the relevant `SKILL.md`
 before using it. Select only skills relevant to the user's task. They are reusable
 instructions, not proof of available tools or completed work.
@@ -13,6 +13,7 @@ instructions, not proof of available tools or completed work.
 - Source-backed metrics: `flow-business-analysis`.
 - Jobs and career drafts: `flow-career-assistance`.
 - Arabic lessons and print materials: `flow-arabic-visual-learning`.
+- Arabic pronunciation from speech references: `flow-arabic-pronunciation`.
 - Device status and authorized actions: `flow-device-management`.
 
 Consult `docs/FLOW_DEVELOPMENT_SKILLS.md` for available external development skills.
