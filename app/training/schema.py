@@ -7,6 +7,7 @@ All statements use CREATE TABLE IF NOT EXISTS so re-running is safe.
 from __future__ import annotations
 
 import asyncpg
+from app.training.saved_shorts import SQL as SAVED_SHORTS_SQL
 
 
 _SQL = """
@@ -237,3 +238,4 @@ CREATE INDEX IF NOT EXISTS idx_training_jobs_created ON training_jobs(created_at
 async def init_training_schema(conn: asyncpg.Connection) -> None:
     """Create all Training Studio tables (idempotent — safe to call on every startup)."""
     await conn.execute(_SQL)
+    await conn.execute(SAVED_SHORTS_SQL)
