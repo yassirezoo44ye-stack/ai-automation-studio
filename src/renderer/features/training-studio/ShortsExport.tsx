@@ -4,6 +4,7 @@ import { previewShortNarration, renderShort } from "./services/trainingService";
 
 type NarrationSample = { url: string; text: string; audio: Blob; duration?: number };
 
+const PROMO_OPENING = "/flow-promo-opening.jpg";
 const PROMO_SECONDS = [4, 13, 12, 9, 7] as const;
 
 export function ShortsExport() {
@@ -132,6 +133,18 @@ export function ShortsExport() {
     setOperation("export");
     setError("");
     try {
+      if (promo) {
+        const [opening, ...visuals] = body.getAll("visuals");
+        if (opening instanceof File && !opening.size) {
+          const response = await fetch(PROMO_OPENING, { signal: request.signal });
+          if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/jpeg") {
+            throw new Error(t("shorts.openingUnavailable"));
+          }
+          body.delete("visuals");
+          body.append("visuals", await response.blob(), "flow-opening.jpg");
+          for (const visual of visuals) body.append("visuals", visual);
+        }
+      }
       const video = await renderShort(body, request.signal);
       if (!request.signal.aborted) setDownload(URL.createObjectURL(video));
     } catch (cause) {
@@ -172,6 +185,7 @@ export function ShortsExport() {
         )}
         {scenes.map((id, index) => {
           const sample = samples.get(id);
+          const defaultOpening = promo && index === 0;
           const sceneKey = `shorts.promoScenes.${index}`;
           const overTime = promo && sample?.duration !== undefined
             && Math.ceil(sample.duration * 30) > PROMO_SECONDS[index] * 30;
@@ -181,7 +195,12 @@ export function ShortsExport() {
                 ? t("shorts.promoScene", { title: t(`${sceneKey}.title`), seconds: PROMO_SECONDS[index] })
                 : t("shorts.scene", { number: index + 1 })}</legend>
               {promo && <p>{t(`${sceneKey}.visual`)}</p>}
-              <label>{t("shorts.visual")} <input name="visuals" type="file" accept="image/png,image/jpeg,video/mp4,video/webm" required /></label>
+              {defaultOpening && <img src={PROMO_OPENING} alt={t("shorts.openingAlt")}
+                width={96} loading="lazy" />}
+              <label>{t(defaultOpening ? "shorts.replaceOpening" : "shorts.visual")}
+                <input name="visuals" type="file" accept="image/png,image/jpeg,video/mp4,video/webm"
+                  required={!defaultOpening} />
+              </label>
               <label hidden={synthesize}>{t("shorts.audio")} <input name="narration" type="file" accept="audio/mpeg,audio/wav,audio/aac,audio/ogg,audio/mp4,audio/webm,audio/flac,.wav,.m4a,.webm,.flac,.opus" required={!synthesize} disabled={synthesize} /></label>
               <label>{t("shorts.caption")} <textarea name="captions" maxLength={220} required defaultValue={promo ? t(`${sceneKey}.caption`) : ""} onChange={event => clearOutdatedSample(event, id)} /></label>
               <label hidden={!synthesize}>

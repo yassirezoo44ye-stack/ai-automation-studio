@@ -61,6 +61,40 @@ def timestamp(frame):
     return f"00:{seconds // 60:02d}:{seconds % 60:02d},{millis:03d}"
 
 
+def promo_scene_filter(base_filter, index, path, frames):
+    seconds = frames / 30
+    if index == 0:
+        with path.open("rb") as source:
+            header = source.read(8)
+        if header.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
+            return (
+                "scale=1440:2560:force_original_aspect_ratio=increase,"
+                "crop=1440:2560,zoompan=z='1+0.0006*on':"
+                "x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':"
+                f"d={frames}:s=1080x1920:fps=30,setsar=1,"
+                "eq=contrast=1.04:saturation=0.92,fade=t=in:d=0.35"
+            )
+    tail = f"{base_filter},tpad=stop_mode=clone:stop_duration={seconds}"
+    if index == 0:
+        return tail + ",eq=contrast=1.04:saturation=0.92,fade=t=in:d=0.35"
+    if index == len(FLOW_PROMO_SECONDS) - 1:
+        return tail + f",fade=t=out:st={seconds - 0.45}:d=0.45"
+    return tail
+
+
+def promo_sound_mix():
+    # Original low-volume tones under the opening and closing, with clean dialogue in the demo.
+    bed = (
+        "aevalsrc='0.028*(sin(2*PI*98*t)+0.35*sin(2*PI*146.83*t))"
+        "*(exp(-0.3*t)*clip(5*(4-t),0,1)+0.75*clip(2*(t-38),0,1))'"
+        ":sample_rate=48000:duration=45,"
+        "afade=t=in:d=0.4,afade=t=out:st=43:d=2[bed];"
+        "[0:a]acompressor=threshold=0.14:ratio=3:attack=10:release=180[voice];"
+        "[voice][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9[mix]"
+    )
+    return ["-filter_complex", bed, "-map", "0:v:0", "-map", "[mix]"]
+
+
 def render(storyboard, output):
     storyboard = storyboard.resolve()
     output = output.resolve()
@@ -131,7 +165,7 @@ def render(storyboard, output):
             visual_input = ["-stream_loop", "-1"]
             if promo:
                 visual_input = []
-                visual_filter += f",tpad=stop_mode=clone:stop_duration={frames / 30}"
+                visual_filter = promo_scene_filter(visual_filter, index, visual, frames)
             encode(
                 *visual_input, "-protocol_whitelist", "file",
                 "-format_whitelist", VISUAL_FORMATS,
@@ -149,9 +183,13 @@ def render(storyboard, output):
             start = end
         (work / "list.txt").write_text("".join(playlist), encoding="utf-8")
         (work / "captions.srt").write_text("".join(captions), encoding="utf-8")
+        subtitle_style = "FontName=DejaVu Sans,FontSize=16,MarginV=38"
+        if promo:
+            subtitle_style += ",MarginL=32,MarginR=32,Outline=2,Shadow=0"
         encode(
             "-f", "concat", "-safe", "1", "-i", "list.txt",
-            "-vf", "subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=16,MarginV=38'",
+            "-vf", f"subtitles=captions.srt:force_style='{subtitle_style}'",
+            *(promo_sound_mix() if promo else []),
             "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-pix_fmt", "yuv420p",
             "-t", str(total_frames / 30), "-c:a", "aac", "-movflags", "+faststart", "short.mp4",
         )

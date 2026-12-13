@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import shutil
 import subprocess
 
@@ -246,6 +247,8 @@ def test_flow_promo_exports_fixed_45_second_timeline(client, tmp_path):
         ("visuals", (visual.name, visual.read_bytes(), "image/jpeg")),
         ("narration", (voice.name, voice.read_bytes(), "audio/wav")),
     ] * 5
+    opening = Path(__file__).resolve().parents[1] / "public" / "flow-promo-opening.jpg"
+    files[0] = ("visuals", (opening.name, opening.read_bytes(), "image/jpeg"))
     files[2] = ("visuals", (clip.name, clip.read_bytes(), "video/mp4"))
     data = {"captions": ["ابدأ بفكرتك", "مساعدي الذكي", "مشروع جديد", "الأتمتة", "جرّب Flow"],
             "preset": "flow-promo"}

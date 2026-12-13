@@ -238,15 +238,18 @@
     "saving":  "Saving…"
   },
   "shorts": {
-    "flowPromo": "Flow promo · 45 seconds",
+    "openingUnavailable": "The default opening could not load. Upload your own opening shot and retry.",
+    "replaceOpening": "Replace the opening shot (optional)",
+    "openingAlt": "An entrepreneur at a laptop in a room lit by a desk lamp",
+    "flowPromo": "Cinematic Flow promo · 45 seconds",
     "blankTemplate": "Start with a blank Short",
-    "promoRequirements": "Upload five shots from Flow and review the narration. Upload a voice recording for each scene or choose AI narration. Exports as vertical 1080×1920.",
+    "promoRequirements": "Start with the built-in opening. Upload real Flow shots for the demo and closing, then upload or generate narration.",
     "promoScene": "{{title}} · {{seconds}} s",
     "promoTooLong": "Shorten the narration to {{seconds}} seconds or less.",
     "promoScenes": {
       "0": {
         "title": "Opening",
-        "visual": "Upload a screen recording of the project idea being typed.",
+        "visual": "Use the built-in opening or upload your own footage.",
         "caption": "Got a project idea? What’s your first step?"
       },
       "1": {
