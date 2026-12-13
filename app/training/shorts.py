@@ -17,6 +17,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 
+FLOW_PROMO_SECONDS = (4, 13, 12, 9, 7)
+
 AUDIO_FORMATS = "mp3,wav,mov,aac,ogg,flac,matroska,webm"
 VISUAL_FORMATS = "png_pipe,jpeg_pipe,image2,mov,matroska,webm"
 
@@ -64,7 +66,12 @@ def render(storyboard, output):
     output = output.resolve()
     if output.suffix.lower() != ".mp4":
         raise ValueError("Output must be an MP4 file")
-    scenes = json.loads(storyboard.read_text(encoding="utf-8"))["scenes"]
+    brief = json.loads(storyboard.read_text(encoding="utf-8"))
+    scenes = brief["scenes"]
+    promo = brief.get("preset") == "flow-promo"
+    if promo and len(scenes) != len(FLOW_PROMO_SECONDS):
+        raise ValueError("Flow promo requires five scenes")
+    width, height = (1080, 1920) if promo else (720, 1280)
     if not 1 <= len(scenes) <= 20:
         raise ValueError("Supply 1–20 scenes")
 
@@ -88,6 +95,13 @@ def render(storyboard, output):
         if duration > 60:
             raise ShortsDurationError(f"Scene {index}: narration exceeds 60 seconds.")
         frames = math.ceil(duration * 30)
+        if promo:
+            scene_seconds = FLOW_PROMO_SECONDS[index - 1]
+            if frames > scene_seconds * 30:
+                raise ShortsDurationError(
+                    f"Scene {index}: shorten the narration to {scene_seconds} seconds or less."
+                )
+            frames = scene_seconds * 30
         assets.append((visual, audio, caption, frames))
 
     total_frames = sum(asset[3] for asset in assets)
@@ -110,14 +124,21 @@ def render(storyboard, output):
         start = 0
         for index, (visual, audio, caption, frames) in enumerate(assets):
             clip = f"scene-{index}.mov"
+            visual_filter = (
+                f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+                f"fps=30,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+            )
+            visual_input = ["-stream_loop", "-1"]
+            if promo:
+                visual_input = []
+                visual_filter += f",tpad=stop_mode=clone:stop_duration={frames / 30}"
             encode(
-                "-stream_loop", "-1", "-protocol_whitelist", "file",
+                *visual_input, "-protocol_whitelist", "file",
                 "-format_whitelist", VISUAL_FORMATS,
                 "-i", str(visual), "-protocol_whitelist", "file",
                 "-format_whitelist", AUDIO_FORMATS, "-i", str(audio),
                 "-map", "0:v:0", "-map", "1:a:0",
-                "-vf", "scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-                       "fps=30,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                "-vf", visual_filter,
                 "-af", "apad", "-t", str(frames / 30), "-c:v", "libx264",
                 "-threads", "2", "-preset", "fast", "-pix_fmt", "yuv420p",
                 "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "1", clip,
@@ -138,9 +159,10 @@ def render(storyboard, output):
         tracks = {track["codec_type"]: track for track in result["streams"]}
         video = tracks.get("video", {})
         if not (
-            (video.get("width"), video.get("height")) == (720, 1280)
+            (video.get("width"), video.get("height")) == (width, height)
             and "audio" in tracks
             and 30 <= float(result["format"]["duration"]) <= 60
+            and (not promo or float(video["duration"]) == sum(FLOW_PROMO_SECONDS))
         ):
             raise ValueError("Export did not meet video, audio or duration requirements")
         encode("-i", "short.mp4", "-f", "null", "-")
@@ -164,7 +186,8 @@ def render_with_piper(storyboard: Path, output: Path, model: Path) -> None:
     storyboard = storyboard.resolve()
     model = model.resolve(strict=True)
     config = Path(f"{model}.json").resolve(strict=True)
-    scenes = json.loads(storyboard.read_text(encoding="utf-8"))["scenes"]
+    brief = json.loads(storyboard.read_text(encoding="utf-8"))
+    scenes = brief["scenes"]
     if not 1 <= len(scenes) <= 20:
         raise ValueError("Supply 1–20 scenes")
     if output.resolve() in (storyboard, model, config):
@@ -184,7 +207,7 @@ def render_with_piper(storyboard: Path, output: Path, model: Path) -> None:
             synthesize_piper(model, config, speech, wav)
             scene["audio"] = str(wav)
         staged = work / "storyboard.json"
-        staged.write_text(json.dumps({"scenes": scenes}, ensure_ascii=False), encoding="utf-8")
+        staged.write_text(json.dumps(brief, ensure_ascii=False), encoding="utf-8")
         render(staged, output)
 
 

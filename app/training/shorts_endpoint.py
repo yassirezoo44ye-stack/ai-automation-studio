@@ -16,7 +16,10 @@ from starlette.background import BackgroundTask
 
 from app.core.rate_limit import ai_rate_limit, require_rate_limit
 from app.tenancy.context import OrgContext, org_context
-from app.training.shorts import ShortsAudioError, ShortsDurationError, ShortsVisualError, render, render_with_piper, synthesize_piper, validate_visuals
+from app.training.shorts import (
+    FLOW_PROMO_SECONDS, ShortsAudioError, ShortsDurationError, ShortsVisualError,
+    render, render_with_piper, synthesize_piper, validate_visuals,
+)
 
 router = APIRouter(prefix="/api/training", tags=["training"])
 log = logging.getLogger(__name__)
@@ -80,9 +83,12 @@ async def render_short(
     speech_provider: Annotated[Literal["openai", "piper"], Form()] = "openai",
     preview_audio: Annotated[list[UploadFile] | None, File()] = None,
     preview_scene: Annotated[list[int] | None, Form()] = None,
+    preset: Annotated[Literal["flow-promo"] | None, Form()] = None,
 ):
     ai_rate_limit(request, max_calls=5)
     narration = narration or []
+    if preset == "flow-promo" and len(visuals) != len(FLOW_PROMO_SECONDS):
+        raise HTTPException(422, "The Flow promo requires five scenes.")
     if not 1 <= len(visuals) == len(captions) <= 6:
         raise HTTPException(422, "Provide matching visuals and captions for 1–6 scenes")
     if (synthesize and narration) or (not synthesize and len(narration) != len(visuals)):
@@ -150,7 +156,7 @@ async def render_short(
             elif synthesize:
                 await generate_narration(speech_key, directory, scenes, speech_inputs)
             brief = directory / "storyboard.json"
-            brief.write_text(json.dumps({"scenes": scenes}), encoding="utf-8")
+            brief.write_text(json.dumps({"scenes": scenes, "preset": preset}), encoding="utf-8")
             output = directory / "short.mp4"
 
             if piper_model is not None:

@@ -223,3 +223,42 @@ def test_exports_two_reviewed_samples_without_piper(client, monkeypatch, tmp_pat
     output = tmp_path / "short.mp4"
     output.write_bytes(result.content)
     assert float(probe(output)["format"]["duration"]) == 30
+
+
+@pytest.mark.skipif(not all(map(shutil.which, ("ffmpeg", "ffprobe"))), reason="Requires FFmpeg")
+def test_flow_promo_exports_fixed_45_second_timeline(client, tmp_path):
+    visual = tmp_path / "scene.jpg"
+    clip = tmp_path / "clip.mp4"
+    voice = tmp_path / "voice.wav"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=navy:s=360x640",
+        "-frames:v", "1", "-threads", "1", str(visual),
+    ], check=True)
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=360x640:d=2",
+        "-c:v", "libx264", "-threads", "1", str(clip),
+    ], check=True)
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=3",
+        str(voice),
+    ], check=True)
+    files = [
+        ("visuals", (visual.name, visual.read_bytes(), "image/jpeg")),
+        ("narration", (voice.name, voice.read_bytes(), "audio/wav")),
+    ] * 5
+    files[2] = ("visuals", (clip.name, clip.read_bytes(), "video/mp4"))
+    data = {"captions": ["ابدأ بفكرتك", "مساعدي الذكي", "مشروع جديد", "الأتمتة", "جرّب Flow"],
+            "preset": "flow-promo"}
+    url = "/api/training/shorts/render"
+    assert client.post(url, data=data, files=files[:-2]).status_code == 422
+
+    response = client.post(url, data=data, files=files)
+    assert response.status_code == 200, response.text if response.status_code != 200 else ""
+    output = tmp_path / "flow-promo.mp4"
+    output.write_bytes(response.content)
+    info = probe(output)
+    tracks = {stream["codec_type"]: stream for stream in info["streams"]}
+    assert (tracks["video"]["width"], tracks["video"]["height"]) == (1080, 1920)
+    assert tracks["video"]["nb_frames"] == "1350"
+    assert float(info["format"]["duration"]) == 45
+    assert tracks["audio"]["codec_name"] == "aac"
