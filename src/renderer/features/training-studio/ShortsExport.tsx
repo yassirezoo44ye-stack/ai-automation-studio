@@ -4,8 +4,12 @@ import { previewShortNarration, renderShort } from "./services/trainingService";
 
 type NarrationSample = { url: string; text: string; audio: Blob; duration?: number };
 
+const PROMO_OPENING = "/flow-promo-opening.jpg";
+const PROMO_SECONDS = [4, 13, 12, 9, 7] as const;
+
 export function ShortsExport() {
   const { t } = useTranslation("trainingStudio");
+  const [promo, setPromo] = useState(false);
   const [scenes, setScenes] = useState([0]);
   const [synthesize, setSynthesize] = useState(false);
   const [speechProvider, setSpeechProvider] = useState("openai");
@@ -63,6 +67,15 @@ export function ShortsExport() {
     setSamples(currentSamples.current);
   }
 
+  function switchTemplate() {
+    const ids = Array.from({ length: promo ? 1 : PROMO_SECONDS.length }, () => nextId.current++);
+    clearSamples();
+    setDownload("");
+    setError("");
+    setScenes(ids);
+    setPromo(!promo);
+  }
+
   function narrationText(scene: HTMLFieldSetElement | null) {
     const speech = scene?.querySelector<HTMLTextAreaElement>('[name="speech_texts"]')?.value.trim();
     const caption = scene?.querySelector<HTMLTextAreaElement>('[name="captions"]')?.value.trim();
@@ -102,6 +115,7 @@ export function ShortsExport() {
     event.preventDefault();
     if (active.current) return;
     const body = new FormData(event.currentTarget);
+    if (promo) body.set("preset", "flow-promo");
     if (synthesize && speechProvider === "piper") {
       const speeches = body.getAll("speech_texts");
       const captions = body.getAll("captions");
@@ -119,6 +133,18 @@ export function ShortsExport() {
     setOperation("export");
     setError("");
     try {
+      if (promo) {
+        const [opening, ...visuals] = body.getAll("visuals");
+        if (opening instanceof File && !opening.size) {
+          const response = await fetch(PROMO_OPENING, { signal: request.signal });
+          if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/jpeg") {
+            throw new Error(t("shorts.openingUnavailable"));
+          }
+          body.delete("visuals");
+          body.append("visuals", await response.blob(), "flow-opening.jpg");
+          for (const visual of visuals) body.append("visuals", visual);
+        }
+      }
       const video = await renderShort(body, request.signal);
       if (!request.signal.aborted) setDownload(URL.createObjectURL(video));
     } catch (cause) {
@@ -134,7 +160,10 @@ export function ShortsExport() {
   return (
     <section aria-label={t("shorts.title")}>
       <h3>{t("shorts.title")}</h3>
-      <p>{t("shorts.requirements")}</p>
+      <button type="button" onClick={switchTemplate} disabled={busy}>
+        {t(promo ? "shorts.blankTemplate" : "shorts.flowPromo")}
+      </button>
+      <p>{t(promo ? "shorts.promoRequirements" : "shorts.requirements")}</p>
       <form onSubmit={submit}>
         <label>
           <input type="checkbox" name="synthesize" value="true" checked={synthesize}
@@ -156,12 +185,24 @@ export function ShortsExport() {
         )}
         {scenes.map((id, index) => {
           const sample = samples.get(id);
+          const defaultOpening = promo && index === 0;
+          const sceneKey = `shorts.promoScenes.${index}`;
+          const overTime = promo && sample?.duration !== undefined
+            && Math.ceil(sample.duration * 30) > PROMO_SECONDS[index] * 30;
           return (
             <fieldset key={id} disabled={busy} style={{ display: "grid", gap: 8, marginBlockEnd: 12 }}>
-              <legend>{t("shorts.scene", { number: index + 1 })}</legend>
-              <label>{t("shorts.visual")} <input name="visuals" type="file" accept="image/png,image/jpeg,video/mp4,video/webm" required /></label>
+              <legend>{promo
+                ? t("shorts.promoScene", { title: t(`${sceneKey}.title`), seconds: PROMO_SECONDS[index] })
+                : t("shorts.scene", { number: index + 1 })}</legend>
+              {promo && <p>{t(`${sceneKey}.visual`)}</p>}
+              {defaultOpening && <img src={PROMO_OPENING} alt={t("shorts.openingAlt")}
+                width={96} loading="lazy" />}
+              <label>{t(defaultOpening ? "shorts.replaceOpening" : "shorts.visual")}
+                <input name="visuals" type="file" accept="image/png,image/jpeg,video/mp4,video/webm"
+                  required={!defaultOpening} />
+              </label>
               <label hidden={synthesize}>{t("shorts.audio")} <input name="narration" type="file" accept="audio/mpeg,audio/wav,audio/aac,audio/ogg,audio/mp4,audio/webm,audio/flac,.wav,.m4a,.webm,.flac,.opus" required={!synthesize} disabled={synthesize} /></label>
-              <label>{t("shorts.caption")} <textarea name="captions" maxLength={220} required onChange={event => clearOutdatedSample(event, id)} /></label>
+              <label>{t("shorts.caption")} <textarea name="captions" maxLength={220} required defaultValue={promo ? t(`${sceneKey}.caption`) : ""} onChange={event => clearOutdatedSample(event, id)} /></label>
               <label hidden={!synthesize}>
                 {t("shorts.speechText")}
                 <textarea name="speech_texts" maxLength={220} disabled={!synthesize}
@@ -182,11 +223,12 @@ export function ShortsExport() {
                         {t("shorts.downloadNarration")}
                       </a>
                       <p>{t("shorts.reuseNarration")}</p>
+                      {overTime && <p role="alert">{t("shorts.promoTooLong", { seconds: PROMO_SECONDS[index] })}</p>}
                     </div>
                   )}
                 </>
               )}
-              {scenes.length > 1 && (
+              {!promo && scenes.length > 1 && (
                 <button type="button" onClick={() => {
                   if (sample) updateSample(id);
                   setScenes(scenes.filter(scene => scene !== id));
@@ -197,15 +239,15 @@ export function ShortsExport() {
             </fieldset>
           );
         })}
-        {synthesize && speechProvider === "piper" && measured.length > 0 && (
+        {!promo && synthesize && speechProvider === "piper" && measured.length > 0 && (
           <p role="status">{t(`shorts.${durationHint}`, {
             seconds: totalSeconds, measured: measured.length, total: scenes.length,
           })}</p>
         )}
-        <button type="button" disabled={busy || scenes.length >= 6} onClick={() => {
+        {!promo && <button type="button" disabled={busy || scenes.length >= 6} onClick={() => {
           const id = nextId.current++;
           setScenes(current => [...current, id]);
-        }}>{t("shorts.add")}</button>{" "}
+        }}>{t("shorts.add")}</button>}{" "}
         <button type="submit" disabled={busy}>{t("shorts.export")}</button>
       </form>
       {busy && <p role="status">{t(operation === "preview" ? "shorts.previewGenerating" : "shorts.rendering")}</p>}
@@ -216,7 +258,7 @@ export function ShortsExport() {
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           <video controls playsInline src={download} aria-label={t("shorts.preview")}
             style={{ display: "block", width: "100%", maxWidth: 240 }} />
-          <p><a href={download} download="short.mp4">{t("shorts.download")}</a></p>
+          <p><a href={download} download={promo ? "flow-promo.mp4" : "short.mp4"}>{t("shorts.download")}</a></p>
         </div>
       )}
     </section>

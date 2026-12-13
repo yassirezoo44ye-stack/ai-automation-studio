@@ -150,3 +150,35 @@ it("keeps separate audio previews and sends all matching scenes in order", async
   expect(payload.getAll("preview_scene")).toEqual(["0", "1"]);
   expect(payload.getAll("preview_audio")).toHaveLength(2);
 });
+
+it("loads five editable scenes and exports the Flow promo preset", async () => {
+  await i18n.changeLanguage("en");
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => "blob:promo"),
+    revokeObjectURL: vi.fn(),
+  }));
+  vi.mocked(renderShort).mockClear();
+  vi.mocked(renderShort).mockResolvedValue(new Blob(["video"], { type: "video/mp4" }));
+
+  render(<ShortsExport />);
+  const opening = new Blob(["opening"], { type: "image/jpeg" });
+  const fetchOpening = vi.fn().mockResolvedValue(new Response(opening, { headers: { "content-type": "image/jpeg" } }));
+  vi.stubGlobal("fetch", fetchOpening);
+  fireEvent.click(screen.getByRole("button", { name: "Cinematic Flow promo · 45 seconds" }));
+  expect(screen.getByText("Opening · 4 s")).toBeInTheDocument();
+  const captions = screen.getAllByLabelText("Caption");
+  expect(captions).toHaveLength(5);
+  expect(captions[0]).toHaveValue("Got a project idea? What’s your first step?");
+  expect(screen.queryByRole("button", { name: "Add scene" })).toBeNull();
+  fireEvent.change(captions[0], { target: { value: "ابدأ بفكرتك" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Export MP4" }).closest("form")!);
+
+  expect(await screen.findByRole("link", { name: "Download MP4" }))
+    .toHaveAttribute("download", "flow-promo.mp4");
+  const [payload] = vi.mocked(renderShort).mock.calls[0];
+  expect(fetchOpening).toHaveBeenCalledWith("/flow-promo-opening.jpg", expect.any(Object));
+  expect(payload.getAll("visuals")).toHaveLength(5);
+  expect((payload.getAll("visuals")[0] as File).name).toBe("flow-opening.jpg");
+  expect(payload.get("preset")).toBe("flow-promo");
+  expect(payload.getAll("captions")[0]).toBe("ابدأ بفكرتك");
+});

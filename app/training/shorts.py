@@ -17,6 +17,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 
+FLOW_PROMO_SECONDS = (4, 13, 12, 9, 7)
+
 AUDIO_FORMATS = "mp3,wav,mov,aac,ogg,flac,matroska,webm"
 VISUAL_FORMATS = "png_pipe,jpeg_pipe,image2,mov,matroska,webm"
 
@@ -59,12 +61,51 @@ def timestamp(frame):
     return f"00:{seconds // 60:02d}:{seconds % 60:02d},{millis:03d}"
 
 
+def promo_scene_filter(base_filter, index, path, frames):
+    seconds = frames / 30
+    if index == 0:
+        with path.open("rb") as source:
+            header = source.read(8)
+        if header.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
+            return (
+                "scale=1440:2560:force_original_aspect_ratio=increase,"
+                "crop=1440:2560,zoompan=z='1+0.0006*on':"
+                "x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':"
+                f"d={frames}:s=1080x1920:fps=30,setsar=1,"
+                "eq=contrast=1.04:saturation=0.92,fade=t=in:d=0.35"
+            )
+    tail = f"{base_filter},tpad=stop_mode=clone:stop_duration={seconds}"
+    if index == 0:
+        return tail + ",eq=contrast=1.04:saturation=0.92,fade=t=in:d=0.35"
+    if index == len(FLOW_PROMO_SECONDS) - 1:
+        return tail + f",fade=t=out:st={seconds - 0.45}:d=0.45"
+    return tail
+
+
+def promo_sound_mix():
+    # Original low-volume tones under the opening and closing, with clean dialogue in the demo.
+    bed = (
+        "aevalsrc='0.028*(sin(2*PI*98*t)+0.35*sin(2*PI*146.83*t))"
+        "*(exp(-0.3*t)*clip(5*(4-t),0,1)+0.75*clip(2*(t-38),0,1))'"
+        ":sample_rate=48000:duration=45,"
+        "afade=t=in:d=0.4,afade=t=out:st=43:d=2[bed];"
+        "[0:a]acompressor=threshold=0.14:ratio=3:attack=10:release=180[voice];"
+        "[voice][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9[mix]"
+    )
+    return ["-filter_complex", bed, "-map", "0:v:0", "-map", "[mix]"]
+
+
 def render(storyboard, output):
     storyboard = storyboard.resolve()
     output = output.resolve()
     if output.suffix.lower() != ".mp4":
         raise ValueError("Output must be an MP4 file")
-    scenes = json.loads(storyboard.read_text(encoding="utf-8"))["scenes"]
+    brief = json.loads(storyboard.read_text(encoding="utf-8"))
+    scenes = brief["scenes"]
+    promo = brief.get("preset") == "flow-promo"
+    if promo and len(scenes) != len(FLOW_PROMO_SECONDS):
+        raise ValueError("Flow promo requires five scenes")
+    width, height = (1080, 1920) if promo else (720, 1280)
     if not 1 <= len(scenes) <= 20:
         raise ValueError("Supply 1–20 scenes")
 
@@ -88,6 +129,13 @@ def render(storyboard, output):
         if duration > 60:
             raise ShortsDurationError(f"Scene {index}: narration exceeds 60 seconds.")
         frames = math.ceil(duration * 30)
+        if promo:
+            scene_seconds = FLOW_PROMO_SECONDS[index - 1]
+            if frames > scene_seconds * 30:
+                raise ShortsDurationError(
+                    f"Scene {index}: shorten the narration to {scene_seconds} seconds or less."
+                )
+            frames = scene_seconds * 30
         assets.append((visual, audio, caption, frames))
 
     total_frames = sum(asset[3] for asset in assets)
@@ -110,14 +158,21 @@ def render(storyboard, output):
         start = 0
         for index, (visual, audio, caption, frames) in enumerate(assets):
             clip = f"scene-{index}.mov"
+            visual_filter = (
+                f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+                f"fps=30,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+            )
+            visual_input = ["-stream_loop", "-1"]
+            if promo:
+                visual_input = []
+                visual_filter = promo_scene_filter(visual_filter, index, visual, frames)
             encode(
-                "-stream_loop", "-1", "-protocol_whitelist", "file",
+                *visual_input, "-protocol_whitelist", "file",
                 "-format_whitelist", VISUAL_FORMATS,
                 "-i", str(visual), "-protocol_whitelist", "file",
                 "-format_whitelist", AUDIO_FORMATS, "-i", str(audio),
                 "-map", "0:v:0", "-map", "1:a:0",
-                "-vf", "scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-                       "fps=30,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                "-vf", visual_filter,
                 "-af", "apad", "-t", str(frames / 30), "-c:v", "libx264",
                 "-threads", "2", "-preset", "fast", "-pix_fmt", "yuv420p",
                 "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "1", clip,
@@ -128,9 +183,13 @@ def render(storyboard, output):
             start = end
         (work / "list.txt").write_text("".join(playlist), encoding="utf-8")
         (work / "captions.srt").write_text("".join(captions), encoding="utf-8")
+        subtitle_style = "FontName=DejaVu Sans,FontSize=16,MarginV=38"
+        if promo:
+            subtitle_style += ",MarginL=32,MarginR=32,Outline=2,Shadow=0"
         encode(
             "-f", "concat", "-safe", "1", "-i", "list.txt",
-            "-vf", "subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=16,MarginV=38'",
+            "-vf", f"subtitles=captions.srt:force_style='{subtitle_style}'",
+            *(promo_sound_mix() if promo else []),
             "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-pix_fmt", "yuv420p",
             "-t", str(total_frames / 30), "-c:a", "aac", "-movflags", "+faststart", "short.mp4",
         )
@@ -138,9 +197,10 @@ def render(storyboard, output):
         tracks = {track["codec_type"]: track for track in result["streams"]}
         video = tracks.get("video", {})
         if not (
-            (video.get("width"), video.get("height")) == (720, 1280)
+            (video.get("width"), video.get("height")) == (width, height)
             and "audio" in tracks
             and 30 <= float(result["format"]["duration"]) <= 60
+            and (not promo or float(video["duration"]) == sum(FLOW_PROMO_SECONDS))
         ):
             raise ValueError("Export did not meet video, audio or duration requirements")
         encode("-i", "short.mp4", "-f", "null", "-")
@@ -164,7 +224,8 @@ def render_with_piper(storyboard: Path, output: Path, model: Path) -> None:
     storyboard = storyboard.resolve()
     model = model.resolve(strict=True)
     config = Path(f"{model}.json").resolve(strict=True)
-    scenes = json.loads(storyboard.read_text(encoding="utf-8"))["scenes"]
+    brief = json.loads(storyboard.read_text(encoding="utf-8"))
+    scenes = brief["scenes"]
     if not 1 <= len(scenes) <= 20:
         raise ValueError("Supply 1–20 scenes")
     if output.resolve() in (storyboard, model, config):
@@ -184,7 +245,7 @@ def render_with_piper(storyboard: Path, output: Path, model: Path) -> None:
             synthesize_piper(model, config, speech, wav)
             scene["audio"] = str(wav)
         staged = work / "storyboard.json"
-        staged.write_text(json.dumps({"scenes": scenes}, ensure_ascii=False), encoding="utf-8")
+        staged.write_text(json.dumps(brief, ensure_ascii=False), encoding="utf-8")
         render(staged, output)
 
 

@@ -238,6 +238,41 @@
     "saving":  "Saving…"
   },
   "shorts": {
+    "openingUnavailable": "The default opening could not load. Upload your own opening shot and retry.",
+    "replaceOpening": "Replace the opening shot (optional)",
+    "openingAlt": "An entrepreneur at a laptop in a room lit by a desk lamp",
+    "flowPromo": "Cinematic Flow promo · 45 seconds",
+    "blankTemplate": "Start with a blank Short",
+    "promoRequirements": "Start with the built-in opening. Upload real Flow shots for the demo and closing, then upload or generate narration.",
+    "promoScene": "{{title}} · {{seconds}} s",
+    "promoTooLong": "Shorten the narration to {{seconds}} seconds or less.",
+    "promoScenes": {
+      "0": {
+        "title": "Opening",
+        "visual": "Use the built-in opening or upload your own footage.",
+        "caption": "Got a project idea? What’s your first step?"
+      },
+      "1": {
+        "title": "My AI Assistant",
+        "visual": "Show the restaurant social design prompt and the response.",
+        "caption": "Enter your idea in My AI Assistant. Here we turn a restaurant social design service into three clear steps."
+      },
+      "2": {
+        "title": "New Project",
+        "visual": "Show New Project and the service name being entered.",
+        "caption": "Open a new project, name it Restaurant Social Design, and start organizing your work in one place."
+      },
+      "3": {
+        "title": "Automation",
+        "visual": "Show the automation workspace and where to start setting up a task.",
+        "caption": "When a task keeps coming up, open Automation and set up a workflow for it."
+      },
+      "4": {
+        "title": "Try Flow",
+        "visual": "Upload the Flow tk logo or a clean shot of the Flow home page.",
+        "caption": "Flow. Think, create, run, and automate. Try Flow and start with your first idea."
+      }
+    },
     "durationPartial": "Known duration: {{seconds}} seconds from {{measured}} of {{total}} scenes. Preview the remaining scenes to estimate the total.",
     "durationTooShort": "Estimated duration: {{seconds}} seconds. Extend narration to at least 30 seconds.",
     "durationTooLong": "Known duration: {{seconds}} seconds, already over 60 seconds. Shorten the narration.",
