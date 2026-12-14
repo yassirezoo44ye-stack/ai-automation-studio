@@ -58,6 +58,7 @@
   },
   "chatTab": {
     "sidebar": {
+      "conversations": "المحادثات",
       "demoProject": "مشروع تجريبي",
       "defaultAgent": "🤖 Claude (افتراضي)",
       "newChat": "+ محادثة جديدة",
@@ -78,6 +79,10 @@
       "loadError": "فشل تحميل المهام."
     },
     "messages": {
+      "openShortsStudio": "افتح استوديو Shorts",
+      "waiting": "جارٍ انتظار الرد",
+      "emptyReply": "لم يصل نص في الرد. يمكنك إعادة صياغة طلبك والمحاولة.",
+      "stopped": "أوقفتَ الرد.",
       "loading": "جارٍ تحميل المحادثة…",
       "loadError": "فشل تحميل هذه المحادثة.",
       "emptyAgentName": "Flow AI",

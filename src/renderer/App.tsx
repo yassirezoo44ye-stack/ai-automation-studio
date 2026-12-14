@@ -1,5 +1,6 @@
 import { VerifyEmailPage } from "./features/auth/VerifyEmailPage";
 import { lazy, Suspense, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { OrgProvider }   from "./contexts/OrgContext";
 import { AppProvider }   from "./contexts/AppContext";
@@ -25,6 +26,7 @@ const StudyLibraryPage = lazy(() => import("./features/study-library/StudyLibrar
 function AppInner() {
   const { user, loading, bootstrapError, pendingMfaChallenge, oauthError } = useAuth();
   const [authView, setAuthView] = useState<AuthView>(() => initialAuthView(window.location.pathname));
+  const { t } = useTranslation("common");
 
   if (window.location.pathname === "/verify-email") {
     return <VerifyEmailPage onSignIn={() => {
@@ -38,7 +40,7 @@ function AppInner() {
   // and AuthPage respectively — no URL manipulation needed here.
 
   if (loading) {
-    return <LoadingSpinner fullPage label="Starting Flow…" />;
+    return <LoadingSpinner fullPage label={t("boot.starting")} />;
   }
 
   if (bootstrapError) {
@@ -50,13 +52,13 @@ function AppInner() {
       }}>
         <div style={{ textAlign: "center", maxWidth: 360 }}>
           <div style={{ fontSize: 36, marginBottom: 12 }}>⚠️</div>
-          <p style={{ fontSize: 15, color: "var(--t1)", marginBottom: 8 }}>Connection error</p>
+          <p style={{ fontSize: 15, color: "var(--t1)", marginBottom: 8 }}>{t("boot.connectionError")}</p>
           <p style={{ fontSize: 13, marginBottom: 20 }}>{bootstrapError}</p>
           <button
             onClick={() => window.location.reload()}
             style={{ padding: "9px 20px", borderRadius: 8, border: "none", background: "var(--accent)", color: "var(--on-accent)", cursor: "pointer", fontSize: 14 }}
           >
-            Retry
+            {t("boot.retry")}
           </button>
         </div>
       </div>

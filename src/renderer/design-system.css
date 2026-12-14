@@ -2425,3 +2425,25 @@ button, [role="button"], input, textarea, select, a,
 }
 .brand-wordmark__suffix { font-size: .72em; color: var(--accent); }
 .auth-brand-lockup { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; color: var(--t1); }
+
+
+/* ── Social page: stack the side panel above the results on phones ──
+   The fixed 300–340px panel left the results ~50px wide at 390px. */
+@media (max-width: 768px) {
+  .social-split {
+    flex-direction: column !important;
+    overflow-y: auto !important;
+  }
+  .social-split__panel {
+    width: 100% !important;
+    flex-shrink: 0;
+    border-inline-end: none !important;
+    border-bottom: 1px solid var(--border);
+    overflow: visible !important;
+  }
+  .social-split__main {
+    flex: 0 0 auto !important;
+    min-height: 60vh;
+    overflow: visible !important;
+  }
+}
