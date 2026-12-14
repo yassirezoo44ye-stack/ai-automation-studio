@@ -16,6 +16,7 @@ from starlette.background import BackgroundTask
 
 from app.core.rate_limit import ai_rate_limit, require_rate_limit
 from app.tenancy.context import OrgContext, org_context
+from app.training.cinematic import Motion, Orientation, render_shot
 from app.training.shorts import ShortsAudioError, ShortsDurationError, ShortsVisualError, render, render_with_piper, synthesize_piper, validate_visuals
 
 router = APIRouter(prefix="/api/training", tags=["training"])
@@ -175,6 +176,55 @@ async def render_short(
         except BaseException:
             shutil.rmtree(directory, ignore_errors=True)
             raise
+
+@router.post("/cinematic-shot/render", response_class=FileResponse)
+async def render_cinematic_shot(
+    request: Request,
+    image: Annotated[UploadFile, File()],
+    motion: Annotated[Motion, Form()],
+    orientation: Annotated[Orientation, Form()],
+    seconds: Annotated[int, Form(ge=4, le=10)],
+    ctx: Annotated[OrgContext, Depends(org_context)],
+):
+    ai_rate_limit(request, max_calls=5)
+    max_bytes = 12 * 1024 * 1024
+    if (image.size or 0) > max_bytes:
+        raise HTTPException(413, "Choose an image under 12 MiB.")
+    if render_lock.locked():
+        raise HTTPException(429, "Video renderer is busy. Retry shortly.")
+
+    async with render_lock:
+        content = await image.read(max_bytes + 1)
+        if len(content) > max_bytes:
+            raise HTTPException(413, "Choose an image under 12 MiB.")
+        if content.startswith(b"\x89PNG\r\n\x1a\n"):
+            image_format = "png_pipe"
+        elif content.startswith(b"\xff\xd8\xff"):
+            image_format = "jpeg_pipe"
+        else:
+            raise HTTPException(422, "Choose a JPEG or PNG image.")
+        directory = Path(mkdtemp(prefix="flow-shot-"))
+        output = directory / "cinematic-shot.mp4"
+        try:
+            source = directory / "image"
+            source.write_bytes(content)
+            await run_media_worker(render_shot, source, output, image_format, motion, orientation, seconds)
+        except FileNotFoundError:
+            shutil.rmtree(directory, ignore_errors=True)
+            raise HTTPException(503, "Video renderer is unavailable.") from None
+        except (ValueError, subprocess.SubprocessError):
+            shutil.rmtree(directory, ignore_errors=True)
+            log.info("Cinematic render failed for organization %s", ctx.org_id)
+            raise HTTPException(422, "Could not render the image. Try another JPEG or PNG.") from None
+        except BaseException:
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
+        return FileResponse(
+            output, media_type="video/mp4", filename=output.name,
+            headers={"Cache-Control": "private, no-store"},
+            background=BackgroundTask(shutil.rmtree, directory, ignore_errors=True),
+        )
+
 
 async def run_media_worker(operation, *args):
     worker = asyncio.create_task(asyncio.to_thread(operation, *args))

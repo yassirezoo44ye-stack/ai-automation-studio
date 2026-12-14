@@ -1,3 +1,4 @@
+import { CinematicShot } from "./CinematicShot";
 import { ShortsExport } from "./ShortsExport";
 import { WorkspaceDetails } from "../../shared/ui/WorkspaceDetails";
 /**
@@ -1062,6 +1063,7 @@ function VideoStudioSection() {
         </div>
 
         <div style={{ padding: "20px 24px" }}>
+          <CinematicShot />
           <ShortsExport />
           {!selLesson ? (
             <EmptyState icon={<VideoIconLg />} title={t("videoStudio.selectLesson")} description="" />

@@ -298,7 +298,14 @@ export async function listProviders(): Promise<VideoProvider[]> {
 }
 
 export async function renderShort(body: FormData, signal: AbortSignal): Promise<Blob> {
-  const endpoint = "/api/training/shorts/render";
+  return renderVideo("/api/training/shorts/render", body, signal);
+}
+
+export function renderCinematicShot(body: FormData, signal: AbortSignal): Promise<Blob> {
+  return renderVideo("/api/training/cinematic-shot/render", body, signal);
+}
+
+async function renderVideo(endpoint: string, body: FormData, signal: AbortSignal): Promise<Blob> {
   const response = await apiFetch(endpoint, { method: "POST", body, signal });
   if (!response.ok) await parseJSON<never>(response, endpoint);
   if (response.headers.get("content-type")?.split(";")[0] !== "video/mp4") {
