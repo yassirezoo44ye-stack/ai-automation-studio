@@ -212,5 +212,11 @@
     "saving": "Saving…",
     "organizationUnavailable": "The linked workspace is unavailable. Refresh or check your access."
   },
-  "stream": {"interrupted": "The reply was interrupted. Please retry."}
+  "stream": {"interrupted": "The reply was interrupted. Please retry."},
+  "boot": {
+    "starting": "Starting Flow…",
+    "connectionError": "Connection error",
+    "serverError": "Server error ({{status}}). Please try again.",
+    "retry": "Retry"
+  }
 }

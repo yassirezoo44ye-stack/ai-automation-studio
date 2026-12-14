@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { parseJSON } from "../utils/api";
+import i18n from "../i18n";
 
 const API = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
 const REFRESH_KEY = "flow_refresh_token";
@@ -175,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (!res.ok) {
           // 5xx or unexpected — backend problem, keep the stored token for retry
-          return { token: null, networkError: `Server error (${res.status}). Please try again.` };
+          return { token: null, networkError: i18n.t("common:boot.serverError", { status: res.status }) };
         }
         const data = await parseJSON<{ access_token: string; refresh_token: string; sub_token?: string }>(res, "/api/auth/refresh");
         localStorage.setItem(REFRESH_KEY, data.refresh_token);

@@ -54,7 +54,7 @@ export function DeviceCard({ device, role, selected, onSelect, onRevoke, onDelet
 
   const bgColor = selected
     ? "var(--bg-elevated, #1a1a2e)"
-    : STATUS_BG[device.status] ?? "var(--card, #161622)";
+    : STATUS_BG[device.status] ?? "var(--bg-card)";
 
   return (
     <div
@@ -133,7 +133,7 @@ export function DeviceCard({ device, role, selected, onSelect, onRevoke, onDelet
               onClick={e => { e.stopPropagation(); onDelete(); }}
               aria-label={t("devices.actions.delete")}
               title={t("devices.actions.delete")}
-              style={{ ...btnStyle, color: "var(--err, #e74c3c)" }}
+              style={{ ...btnStyle, color: "var(--red)" }}
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/>

@@ -12,6 +12,7 @@
   },
   "terminal": {
     "title": "🧠 Natural Language Terminal",
+    "noProject": "No active project — open App Builder first",
     "modes": { "run": "run", "deliberate": "deliberate", "plan": "plan" },
     "placeholder": {
       "plan": "Describe your goal: build and deploy a web scraper",
@@ -35,7 +36,10 @@
   },
   "agentGrid": {
     "title": "⚡ Registered Agents ({{count}})",
-    "running": "RUNNING"
+    "running": "RUNNING",
+    "idle": "Idle",
+    "ready": "Ready",
+    "runs": "runs"
   },
   "executionLog": {
     "title": "📋 Execution Memory ({{count}})",
