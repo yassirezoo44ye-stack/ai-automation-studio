@@ -2425,3 +2425,35 @@ button, [role="button"], input, textarea, select, a,
 }
 .brand-wordmark__suffix { font-size: .72em; color: var(--accent); }
 .auth-brand-lockup { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; color: var(--t1); }
+
+
+/* ── Section tabs: the pages of the current sidebar section ── */
+.section-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 clamp(12px, 2.5vw, 28px);
+  border-bottom: 1px solid var(--b1);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  flex-shrink: 0;
+}
+.section-tabs__tab {
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  min-height: 44px;
+  padding: 0 14px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--t3);
+  cursor: pointer;
+}
+.section-tabs__tab:hover { color: var(--t1); }
+.section-tabs__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.section-tabs__tab--active {
+  color: var(--accent-2);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
