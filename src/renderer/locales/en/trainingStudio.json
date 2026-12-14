@@ -1,4 +1,22 @@
 {
+  "cinematic": {
+    "title": "Cinematic shot maker",
+    "help": "Animate a still image and export a silent MP4. Image edges may be cropped to fit the frame.",
+    "image": "JPEG or PNG image (up to 12 MiB)",
+    "motion": "Camera move",
+    "push": "Push in",
+    "pull": "Pull out",
+    "pan": "Pan",
+    "orientation": "Frame orientation",
+    "vertical": "Vertical 9:16",
+    "wide": "Wide 16:9",
+    "seconds": "Duration in seconds",
+    "render": "Render shot",
+    "rendering": "Rendering shot…",
+    "failed": "Could not render the shot.",
+    "preview": "Silent shot preview",
+    "download": "Download MP4"
+  },
   "title": "Training Studio",
   "subtitle": "Create AI-powered courses, videos & quizzes",
   "nav": {
