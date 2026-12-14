@@ -592,7 +592,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
                         onBlur={onBlur}
                         style={{
                           width: "100%", padding: "10px 14px", borderRadius: 10,
-                          border: `1px solid ${mfaForm.touched.code && mfaForm.errors.code ? "var(--error)" : "var(--b1)"}`,
+                          border: `1px solid ${mfaForm.touched.code && mfaForm.errors.code ? "var(--red)" : "var(--b1)"}`,
                           background: "var(--bg-input)", color: "var(--t1)", fontSize: 20,
                           fontWeight: 700, letterSpacing: "0.3em", textAlign: "center",
                           outline: "none", boxSizing: "border-box",
