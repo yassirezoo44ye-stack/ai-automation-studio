@@ -52,6 +52,12 @@ async def test_api_redirects_to_frontend_keep_query_string(monkeypatch):
         r = await client.get("/automation")
         assert r.headers["location"] == "https://flow.example/automation"
 
+        # The path can never move the redirect to another host.
+        for raw in ("http://test//evil.example/x", "http://test/%5Cevil.example/x", "http://test/%2F%2Fevil.example"):
+            r = await client.get(raw)
+            assert r.status_code == 302
+            assert r.headers["location"].startswith("https://flow.example/"), r.headers["location"]
+
 
 # ── Model rules: email case, name length, one password rule ─────────────────
 
