@@ -290,8 +290,11 @@ def test_app_layout_has_discover_page():
 
 
 def test_sidebar_has_discover_nav_item():
-    src = (_ROOT / "src/renderer/components/layout/Sidebar.tsx").read_text(encoding="utf-8")
-    assert '"discover"' in src
+    # The sidebar renders its items from app/navSections.ts (Discover sits under More).
+    sidebar = (_ROOT / "src/renderer/components/layout/Sidebar.tsx").read_text(encoding="utf-8")
+    sections = (_ROOT / "src/renderer/app/navSections.ts").read_text(encoding="utf-8")
+    assert "MORE_PAGES" in sidebar
+    assert 'id: "discover"' in sections
 
 
 def test_icons_has_discover():

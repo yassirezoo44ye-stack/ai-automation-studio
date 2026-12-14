@@ -146,24 +146,18 @@ describe("navigation", () => {
 
   it("clicking each sidebar item renders that page and marks it active — never disagreeing", async () => {
     renderApp();
-    // Default page is home (path "/home" → home in PATH_TO_PAGE).
     await screen.findByText("HOME_PAGE_CONTENT", {}, { timeout: 8000 });
 
-    // [title in sidebar, expected main content] pairs — new consolidated nav
+    // Four sections, then the specialist pages under More.
     const cases: [string, string][] = [
-      ["New Project", "NEW_PROJECT_PAGE_CONTENT"],
-      ["My AI Assistant", "AI_PAGE_CONTENT"],
+      ["Automate", "AUTOMATION_PAGE_CONTENT"],
+      ["Customers", "LEADS_PAGE_CONTENT"],
+      ["Settings", "SETTINGS_PAGE_CONTENT"],
       ["Flow Feed", "FEED_PAGE_CONTENT"],
       ["Career Assistant", "CAREERS_PAGE_CONTENT"],
-      ["Leads", "LEADS_PAGE_CONTENT"],
-      ["Automate", "AUTOMATION_PAGE_CONTENT"],
-      ["Devices", "DEVICES_PAGE_CONTENT"],
       ["Discover", "DISCOVER_PAGE_CONTENT"],
       ["Visual Study Library", "STUDY_PAGE_CONTENT"],
-      ["Teams", "TEAMS_PAGE_CONTENT"],
-      ["Billing", "BILLING_PAGE_CONTENT"],
-      ["Settings",    "SETTINGS_PAGE_CONTENT"],
-      ["Home",        "HOME_PAGE_CONTENT"],
+      ["Home", "HOME_PAGE_CONTENT"],
     ];
 
     for (const [label, expectedContent] of cases) {
@@ -171,11 +165,23 @@ describe("navigation", () => {
       const disclosure = navButton.closest("details");
       if (disclosure && !disclosure.open) fireEvent.click(disclosure.querySelector("summary")!);
       fireEvent.click(navButton);
-
-      // The content that actually appears must match the button that's
-      // marked active — this is the exact invariant that broke before.
       await waitFor(() => expect(screen.getByText(expectedContent)).toBeInTheDocument(), { timeout: 8000 });
       expect(screen.getByTitle(label)).toHaveAttribute("aria-current", "page");
+    }
+  }, 60000);
+
+  it("reaches every page of a section from its tabs and keeps the section active", async () => {
+    renderApp();
+    await screen.findByText("HOME_PAGE_CONTENT", {}, { timeout: 8000 });
+    fireEvent.click(screen.getByTitle("Settings"));
+    await screen.findByText("SETTINGS_PAGE_CONTENT", {}, { timeout: 8000 });
+
+    const tabs = screen.getByRole("navigation", { name: "Settings" });
+    for (const [label, content] of [["Teams", "TEAMS"], ["Billing", "BILLING"], ["Devices", "DEVICES"], ["Integrations", "INTEGRATIONS"]]) {
+      fireEvent.click(within(tabs).getByRole("button", { name: label }));
+      await screen.findByText(`${content}_PAGE_CONTENT`, {}, { timeout: 8000 });
+      expect(within(tabs).getByRole("button", { name: label })).toHaveAttribute("aria-current", "page");
+      expect(screen.getByTitle("Settings")).toHaveAttribute("aria-current", "page");
     }
   }, 60000);
 
@@ -203,8 +209,8 @@ describe("navigation", () => {
     expect(open).toHaveAttribute("aria-expanded", "false");
 
     fireEvent.click(open);
-    fireEvent.click(screen.getByRole("button", { name: "New Project" }));
-    await screen.findByText("NEW_PROJECT_PAGE_CONTENT");
+    fireEvent.click(screen.getByTitle("Customers"));
+    await screen.findByText("LEADS_PAGE_CONTENT");
     expect(open).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -214,14 +220,14 @@ describe("navigation", () => {
 
     // Fire clicks back-to-back with no awaits in between — the scenario
     // that used to desync Sidebar from <main>.
-    fireEvent.click(screen.getByTitle("New Project"));
-    fireEvent.click(screen.getByTitle("Leads"));
+    fireEvent.click(screen.getByTitle("Automate"));
+    fireEvent.click(screen.getByTitle("Customers"));
     fireEvent.click(screen.getByTitle("Settings"));
 
     await waitFor(() => expect(screen.getByText("SETTINGS_PAGE_CONTENT")).toBeInTheDocument(), { timeout: 8000 });
     expect(screen.getByTitle("Settings")).toHaveAttribute("aria-current", "page");
     // No other page's content should be left mounted alongside it.
-    expect(screen.queryByText("NEW_PROJECT_PAGE_CONTENT")).not.toBeInTheDocument();
+    expect(screen.queryByText("AUTOMATION_PAGE_CONTENT")).not.toBeInTheDocument();
     expect(screen.queryByText("LEADS_PAGE_CONTENT")).not.toBeInTheDocument();
   }, 60000);
 
@@ -230,7 +236,7 @@ describe("navigation", () => {
     renderApp();
     await screen.findByText("HOME_PAGE_CONTENT", {}, { timeout: 8000 });
 
-    fireEvent.click(screen.getByTitle("New Project"));
+    fireEvent.click(screen.getByRole("button", { name: "New Project" }));
     await waitFor(() => expect(screen.getByText(/Error in new-project/i)).toBeInTheDocument(), { timeout: 8000 });
 
     // The crash must not leak into the next page's view.

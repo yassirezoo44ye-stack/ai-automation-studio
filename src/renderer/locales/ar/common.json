@@ -28,6 +28,7 @@
       "saasFactory": "مصنع SaaS"
     },
     "mainNav": "التنقل الرئيسي",
+    "sections": {"customers": "العملاء"},
     "collapse": "طي الشريط الجانبي",
     "expand": "توسيع الشريط الجانبي",
     "selectOrg": "اختر المؤسسة",

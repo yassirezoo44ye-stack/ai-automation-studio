@@ -51,6 +51,7 @@
       "saasFactory": "SaaS Factory"
     },
     "mainNav": "Main navigation",
+    "sections": {"customers": "Customers"},
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "selectOrg": "Select organization",
