@@ -185,15 +185,19 @@ async def render_cinematic_shot(
     orientation: Annotated[Orientation, Form()],
     seconds: Annotated[list[int], Form()],
     ctx: Annotated[OrgContext, Depends(org_context)],
+    start: Annotated[list[int] | None, Form()] = None,
 ):
     ai_rate_limit(request, max_calls=5)
     if not 1 <= len(image) == len(motion) == len(seconds) <= 3:
-        raise HTTPException(422, "Provide matching images, moves and durations for 1–3 shots.")
+        raise HTTPException(422, "Provide matching media, moves and durations for 1–3 shots.")
     if any(not 4 <= duration <= 10 for duration in seconds):
         raise HTTPException(422, "Every shot must last 4–10 seconds.")
-    max_bytes = 12 * 1024 * 1024
+    starts = start if start is not None else [0] * len(image)
+    if len(starts) != len(image) or any(not 0 <= offset <= 3600 for offset in starts):
+        raise HTTPException(422, "Provide a start time between 0 and 3600 seconds for each shot.")
+    max_bytes = 40 * 1024 * 1024
     if sum(upload.size or 0 for upload in image) > max_bytes:
-        raise HTTPException(413, "Images must total at most 12 MiB.")
+        raise HTTPException(413, "Media must total at most 40 MiB.")
     if render_lock.locked():
         raise HTTPException(429, "Video renderer is busy. Retry shortly.")
 
@@ -203,20 +207,24 @@ async def render_cinematic_shot(
         try:
             remaining = max_bytes
             shots = []
-            for index, (upload, move, duration) in enumerate(zip(image, motion, seconds, strict=True)):
+            for index, (upload, move, duration, offset) in enumerate(zip(image, motion, seconds, starts, strict=True)):
                 content = await upload.read(remaining + 1)
                 remaining -= len(content)
                 if remaining < 0:
-                    raise HTTPException(413, "Images must total at most 12 MiB.")
+                    raise HTTPException(413, "Media must total at most 40 MiB.")
                 if content.startswith(b"\x89PNG\r\n\x1a\n"):
                     image_format = "png_pipe"
                 elif content.startswith(b"\xff\xd8\xff"):
                     image_format = "jpeg_pipe"
+                elif content[4:8] == b"ftyp":
+                    image_format = "mov"
+                elif content.startswith(b"\x1a\x45\xdf\xa3"):
+                    image_format = "matroska"
                 else:
-                    raise HTTPException(422, f"Shot {index + 1} needs a JPEG or PNG image.")
+                    raise HTTPException(422, f"Shot {index + 1} needs a JPEG, PNG, MP4 or WebM file.")
                 source = directory / f"image-{index}"
                 source.write_bytes(content)
-                shots.append((source, image_format, move, duration))
+                shots.append((source, image_format, move, duration, offset))
             await run_media_worker(render_sequence, shots, output, orientation)
         except FileNotFoundError:
             shutil.rmtree(directory, ignore_errors=True)
@@ -224,7 +232,7 @@ async def render_cinematic_shot(
         except (ValueError, subprocess.SubprocessError):
             shutil.rmtree(directory, ignore_errors=True)
             log.info("Cinematic render failed for organization %s", ctx.org_id)
-            raise HTTPException(422, "Could not render the image. Try another JPEG or PNG.") from None
+            raise HTTPException(422, "Could not render the shot. Check the media and start time.") from None
         except BaseException:
             shutil.rmtree(directory, ignore_errors=True)
             raise

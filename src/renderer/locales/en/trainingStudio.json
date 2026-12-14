@@ -5,9 +5,9 @@
     "remove": "Remove shot",
     "add": "Add shot",
     "title": "Cinematic shot maker",
-    "help": "Animate up to three images and assemble the shots in order into a silent MP4. Edges may be cropped to fit.",
-    "image": "JPEG or PNG image (12 MiB total)",
-    "motion": "Camera move",
+    "help": "Combine up to three images or clips into a silent MP4. Images animate and videos trim from their start time. Shorter videos hold their last frame.",
+    "image": "JPEG, PNG, MP4 or WebM (40 MiB total)",
+    "motion": "Camera move for images",
     "push": "Push in",
     "pull": "Pull out",
     "pan": "Pan",
@@ -19,7 +19,8 @@
     "rendering": "Rendering shot…",
     "failed": "Could not render the shot.",
     "preview": "Silent shot preview",
-    "download": "Download MP4"
+    "download": "Download MP4",
+    "start": "Video start time in seconds"
   },
   "title": "Training Studio",
   "subtitle": "Create AI-powered courses, videos & quizzes",

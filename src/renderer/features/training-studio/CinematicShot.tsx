@@ -52,7 +52,7 @@ export function CinematicShot() {
           {shots.map((id, index) => (
             <fieldset key={id}>
               <legend>{t("cinematic.shot", { number: index + 1 })}</legend>
-              <label>{t("cinematic.image")} <input name="image" type="file" accept="image/jpeg,image/png" required /></label>
+              <label>{t("cinematic.image")} <input name="image" type="file" accept="image/jpeg,image/png,video/mp4,video/webm" required /></label>
               <label>{t("cinematic.motion")}
                 <select name="motion">
                   <option value="push-in">{t("cinematic.push")}</option>
@@ -61,6 +61,7 @@ export function CinematicShot() {
                 </select>
               </label>
               <label>{t("cinematic.seconds")} <input name="seconds" type="number" defaultValue={6} min={4} max={10} step={1} required /></label>
+              <label>{t("cinematic.start")} <input name="start" type="number" defaultValue={0} min={0} max={3600} step={1} required /></label>
               <button type="button" disabled={index === 0} onClick={() => {
                 setShots(current => {
                   const reordered = [...current];
