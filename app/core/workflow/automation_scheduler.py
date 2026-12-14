@@ -100,8 +100,12 @@ async def _handle_automation_run(job: Any) -> None:
             final_status = run.status.value
             error = run.error[:1000] if run.error else None
         else:
-            # Bare run without a saved definition — no steps to execute.
-            log.info("automation: bare run (no definition) run_id=%s", run_id)
+            # A run without a saved definition has nothing to execute. Report it
+            # as failed instead of a step-less "completed" (see REAL_EXECUTION.md:
+            # nothing may pass as success without an executed step).
+            log.warning("automation: run without definition run_id=%s", run_id)
+            error = "no_definition: this run has no saved workflow definition, so nothing was executed."
+            final_status = "failed"
     except Exception as exc:
         log.exception("automation run failed run_id=%s", run_id)
         error = str(exc)[:1000]
@@ -218,6 +222,11 @@ async def _execute_definition(
             requires_approval= bool(spec.get("requires_approval", False)),
         )
         steps_dict[step_id] = step
+
+    if not steps_dict:
+        raise ValueError(
+            "empty_definition: the workflow definition has no steps, so nothing was executed."
+        )
 
     run = WorkflowRun(
         run_id  = run_id,

@@ -11,6 +11,7 @@
     "jobs": "Jobs"
   },
   "terminal": {
+    "noProject": "no active project — open App Builder first",
     "title": "🧠 Natural Language Terminal",
     "modes": { "run": "run", "deliberate": "deliberate", "plan": "plan" },
     "placeholder": {
@@ -34,6 +35,9 @@
     }
   },
   "agentGrid": {
+    "idle": "Idle",
+    "ready": "Ready",
+    "runs": "runs",
     "title": "⚡ Registered Agents ({{count}})",
     "running": "RUNNING"
   },
