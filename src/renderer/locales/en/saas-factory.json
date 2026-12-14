@@ -18,7 +18,8 @@
     "ariaLabel": "Describe your SaaS idea",
     "cta": "Build My SaaS ⚡",
     "building": "Building…",
-    "examplesLabel": "Need inspiration?"
+    "examplesLabel": "Need inspiration?",
+    "orgLoading": "Loading organization…"
   },
   "pipeline": {
     "idea": "Idea",

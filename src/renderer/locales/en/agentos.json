@@ -11,7 +11,9 @@
     "jobs": "Jobs"
   },
   "terminal": {
+    "noProject": "no active project — open App Builder first",
     "title": "🧠 Natural Language Terminal",
+    "noProject": "No active project — open App Builder first",
     "modes": { "run": "run", "deliberate": "deliberate", "plan": "plan" },
     "placeholder": {
       "plan": "Describe your goal: build and deploy a web scraper",
@@ -34,8 +36,14 @@
     }
   },
   "agentGrid": {
+    "idle": "Idle",
+    "ready": "Ready",
+    "runs": "runs",
     "title": "⚡ Registered Agents ({{count}})",
-    "running": "RUNNING"
+    "running": "RUNNING",
+    "idle": "Idle",
+    "ready": "Ready",
+    "runs": "runs"
   },
   "executionLog": {
     "title": "📋 Execution Memory ({{count}})",
