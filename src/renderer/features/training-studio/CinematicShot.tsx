@@ -5,6 +5,8 @@ import { renderCinematicShot } from "./services/trainingService";
 export function CinematicShot() {
   const { t } = useTranslation("trainingStudio");
   const active = useRef<AbortController | null>(null);
+  const nextShot = useRef(1);
+  const [shots, setShots] = useState([0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState("");
@@ -41,21 +43,41 @@ export function CinematicShot() {
       <p>{t("cinematic.help")}</p>
       <form onSubmit={submit}>
         <fieldset disabled={busy}>
-          <label>{t("cinematic.image")} <input name="image" type="file" accept="image/jpeg,image/png" required /></label>
-          <label>{t("cinematic.motion")}
-            <select name="motion">
-              <option value="push-in">{t("cinematic.push")}</option>
-              <option value="pull-out">{t("cinematic.pull")}</option>
-              <option value="pan">{t("cinematic.pan")}</option>
-            </select>
-          </label>
           <label>{t("cinematic.orientation")}
             <select name="orientation">
               <option value="vertical">{t("cinematic.vertical")}</option>
               <option value="wide">{t("cinematic.wide")}</option>
             </select>
           </label>
-          <label>{t("cinematic.seconds")} <input name="seconds" type="number" defaultValue={6} min={4} max={10} step={1} required /></label>
+          {shots.map((id, index) => (
+            <fieldset key={id}>
+              <legend>{t("cinematic.shot", { number: index + 1 })}</legend>
+              <label>{t("cinematic.image")} <input name="image" type="file" accept="image/jpeg,image/png" required /></label>
+              <label>{t("cinematic.motion")}
+                <select name="motion">
+                  <option value="push-in">{t("cinematic.push")}</option>
+                  <option value="pull-out">{t("cinematic.pull")}</option>
+                  <option value="pan">{t("cinematic.pan")}</option>
+                </select>
+              </label>
+              <label>{t("cinematic.seconds")} <input name="seconds" type="number" defaultValue={6} min={4} max={10} step={1} required /></label>
+              <button type="button" disabled={index === 0} onClick={() => {
+                setShots(current => {
+                  const reordered = [...current];
+                  [reordered[index - 1], reordered[index]] = [reordered[index], reordered[index - 1]];
+                  return reordered;
+                });
+              }}>{t("cinematic.moveEarlier")}</button>
+              <button type="button" disabled={shots.length === 1}
+                onClick={() => setShots(current => current.filter(shot => shot !== id))}>
+                {t("cinematic.remove")}
+              </button>
+            </fieldset>
+          ))}
+          <button type="button" disabled={shots.length >= 3} onClick={() => {
+            const id = nextShot.current++;
+            setShots(current => [...current, id]);
+          }}>{t("cinematic.add")}</button>
           <button type="submit">{t("cinematic.render")}</button>
         </fieldset>
       </form>

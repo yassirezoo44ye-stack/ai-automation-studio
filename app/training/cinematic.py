@@ -38,3 +38,26 @@ def render_shot(
     ], check=True, timeout=60)
     if not output.stat().st_size:
         raise ValueError("Empty cinematic shot")
+
+
+def render_sequence(
+    shots: list[tuple[Path, str, Motion, int]], output: Path, orientation: Orientation,
+) -> None:
+    if len(shots) == 1:
+        source, image_format, motion, seconds = shots[0]
+        render_shot(source, output, image_format, motion, orientation, seconds)
+        return
+
+    files = []
+    for index, (source, image_format, motion, seconds) in enumerate(shots):
+        clip = output.with_name(f"shot-{index}.mp4")
+        render_shot(source, clip, image_format, motion, orientation, seconds)
+        files.append(f"file {clip.name}\n")
+
+    playlist = output.with_name("shots.txt")
+    playlist.write_text("".join(files), encoding="ascii")
+    subprocess.run([
+        "ffmpeg", "-nostdin", "-v", "error", "-xerror",
+        "-protocol_whitelist", "file", "-f", "concat", "-safe", "1",
+        "-i", str(playlist), "-map", "0:v:0", "-c", "copy", "-movflags", "+faststart", str(output),
+    ], check=True, timeout=20)

@@ -1,8 +1,12 @@
 {
   "cinematic": {
+    "shot": "Shot {{number}}",
+    "moveEarlier": "Move earlier",
+    "remove": "Remove shot",
+    "add": "Add shot",
     "title": "Cinematic shot maker",
-    "help": "Animate a still image and export a silent MP4. Image edges may be cropped to fit the frame.",
-    "image": "JPEG or PNG image (up to 12 MiB)",
+    "help": "Animate up to three images and assemble the shots in order into a silent MP4. Edges may be cropped to fit.",
+    "image": "JPEG or PNG image (12 MiB total)",
     "motion": "Camera move",
     "push": "Push in",
     "pull": "Pull out",

@@ -16,7 +16,7 @@ from starlette.background import BackgroundTask
 
 from app.core.rate_limit import ai_rate_limit, require_rate_limit
 from app.tenancy.context import OrgContext, org_context
-from app.training.cinematic import Motion, Orientation, render_shot
+from app.training.cinematic import Motion, Orientation, render_sequence
 from app.training.shorts import ShortsAudioError, ShortsDurationError, ShortsVisualError, render, render_with_piper, synthesize_piper, validate_visuals
 
 router = APIRouter(prefix="/api/training", tags=["training"])
@@ -180,35 +180,44 @@ async def render_short(
 @router.post("/cinematic-shot/render", response_class=FileResponse)
 async def render_cinematic_shot(
     request: Request,
-    image: Annotated[UploadFile, File()],
-    motion: Annotated[Motion, Form()],
+    image: Annotated[list[UploadFile], File()],
+    motion: Annotated[list[Motion], Form()],
     orientation: Annotated[Orientation, Form()],
-    seconds: Annotated[int, Form(ge=4, le=10)],
+    seconds: Annotated[list[int], Form()],
     ctx: Annotated[OrgContext, Depends(org_context)],
 ):
     ai_rate_limit(request, max_calls=5)
+    if not 1 <= len(image) == len(motion) == len(seconds) <= 3:
+        raise HTTPException(422, "Provide matching images, moves and durations for 1–3 shots.")
+    if any(not 4 <= duration <= 10 for duration in seconds):
+        raise HTTPException(422, "Every shot must last 4–10 seconds.")
     max_bytes = 12 * 1024 * 1024
-    if (image.size or 0) > max_bytes:
-        raise HTTPException(413, "Choose an image under 12 MiB.")
+    if sum(upload.size or 0 for upload in image) > max_bytes:
+        raise HTTPException(413, "Images must total at most 12 MiB.")
     if render_lock.locked():
         raise HTTPException(429, "Video renderer is busy. Retry shortly.")
 
     async with render_lock:
-        content = await image.read(max_bytes + 1)
-        if len(content) > max_bytes:
-            raise HTTPException(413, "Choose an image under 12 MiB.")
-        if content.startswith(b"\x89PNG\r\n\x1a\n"):
-            image_format = "png_pipe"
-        elif content.startswith(b"\xff\xd8\xff"):
-            image_format = "jpeg_pipe"
-        else:
-            raise HTTPException(422, "Choose a JPEG or PNG image.")
         directory = Path(mkdtemp(prefix="flow-shot-"))
         output = directory / "cinematic-shot.mp4"
         try:
-            source = directory / "image"
-            source.write_bytes(content)
-            await run_media_worker(render_shot, source, output, image_format, motion, orientation, seconds)
+            remaining = max_bytes
+            shots = []
+            for index, (upload, move, duration) in enumerate(zip(image, motion, seconds, strict=True)):
+                content = await upload.read(remaining + 1)
+                remaining -= len(content)
+                if remaining < 0:
+                    raise HTTPException(413, "Images must total at most 12 MiB.")
+                if content.startswith(b"\x89PNG\r\n\x1a\n"):
+                    image_format = "png_pipe"
+                elif content.startswith(b"\xff\xd8\xff"):
+                    image_format = "jpeg_pipe"
+                else:
+                    raise HTTPException(422, f"Shot {index + 1} needs a JPEG or PNG image.")
+                source = directory / f"image-{index}"
+                source.write_bytes(content)
+                shots.append((source, image_format, move, duration))
+            await run_media_worker(render_sequence, shots, output, orientation)
         except FileNotFoundError:
             shutil.rmtree(directory, ignore_errors=True)
             raise HTTPException(503, "Video renderer is unavailable.") from None
