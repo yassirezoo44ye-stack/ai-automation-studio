@@ -493,7 +493,7 @@ export function SettingsPage() {
                     </div>
                   </GlassCard>
                 </div>
-              )}
+              ) : null}
 
               <WorkspaceDetails kind="summary">
 {statsErr ? (
