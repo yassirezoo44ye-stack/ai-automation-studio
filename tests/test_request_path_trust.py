@@ -90,7 +90,7 @@ def test_inspect_workspace_needs_an_owned_project(tmp_path):
     assert "/etc" not in result.output
 
 
-def test_inspect_execution_only_shows_the_callers_own(monkeypatch):
+def test_inspect_execution_only_shows_the_callers_own(monkeypatch, tmp_path):
     from app.commands.builtin.inspect_cmd import _inspect_execution
     from app.routers import runtime_api
 
@@ -102,7 +102,7 @@ def test_inspect_execution_only_shows_the_callers_own(monkeypatch):
     assert theirs.error_code == missing.error_code == "NOT_FOUND"
     assert theirs.output == missing.output
 
-    with patch("app.execution.platform.artifacts._ARTIFACT_ROOT", __import__("pathlib").Path("/nonexistent-root")):
+    with patch("app.execution.platform.artifacts._ARTIFACT_ROOT", tmp_path):
         mine = run(_inspect_execution(_ctx(command="inspect", args=["execution", "exec-mine"])))
     assert mine.success
 
