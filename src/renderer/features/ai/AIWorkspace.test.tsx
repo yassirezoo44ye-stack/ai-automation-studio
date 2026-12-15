@@ -1,11 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import { apiFetch } from "../../utils/api";
+import type * as ApiModule from "../../utils/api";
 import i18n from "../../i18n";
 import { AIWorkspace } from "./AIWorkspace";
 
 const toast = vi.hoisted(() => vi.fn());
-vi.mock("../../utils/api", async original => ({ ...await original<typeof import("../../utils/api")>(), apiFetch: vi.fn() }));
+vi.mock("../../utils/api", async original => ({ ...await original<typeof ApiModule>(), apiFetch: vi.fn() }));
 vi.mock("../../contexts/toast", () => ({ useToast: () => toast }));
 vi.mock("./tabs/ChatTab", () => ({ ChatTab: () => null }));
 vi.mock("./tabs/PlansTab", () => ({ PlansTab: () => null }));
