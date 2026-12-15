@@ -883,7 +883,7 @@ export function JobsMonitor() {
     <GlassCard lift={false}>
       <div style={S.cardHeader}>
         <span>{t("jobsMonitor.title")}</span>
-        <GoldButton variant="ghost" onClick={load} disabled={loading} aria-label={t("jobsMonitor.retry")} style={{ padding: "4px 10px", fontSize: 11 }}>
+        <GoldButton variant="ghost" onClick={load} disabled={loading} ariaLabel={t("jobsMonitor.retry")} style={{ padding: "4px 10px", fontSize: 11 }}>
           {loading ? "…" : "↻"}
         </GoldButton>
       </div>
