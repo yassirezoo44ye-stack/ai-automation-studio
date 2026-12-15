@@ -61,6 +61,7 @@ class _StreamChunks:
 class TestAgentChatStreamSSEReshaping(unittest.IsolatedAsyncioTestCase):
     async def _drive(self, agents_mod, agent_id, req, scripted_chunks):
         pool, conn = _fake_pool()
+        conn.fetchrow.return_value["avatar"] = "luffy"
         with unittest.mock.patch.object(
             agents_mod, "ai_rate_limit", MagicMock(),
         ), unittest.mock.patch.object(
