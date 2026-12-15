@@ -298,9 +298,8 @@ async def agentos_agents(request: Request):
     from app.agents.kernel import get_agent_kernel
     from app.agents.memory import get_memory
     from app.agents.liveness import snapshot as liveness_snapshot
-    from app.core.auth import owner_user_id
     from app.core.db import ensure_agents_table, get_pool
-    from app.tenancy.context import optional_org_id
+    from app.tenancy.context import optional_org_id, optional_user_id
     kernel = get_agent_kernel()
     memory = get_memory()
     org_id = await optional_org_id(request)
@@ -316,13 +315,15 @@ async def agentos_agents(request: Request):
     # AI Workspace agents are persisted per user in ai_agents; they are
     # separate from AgentKernel's process-wide registry. Include only this
     # authenticated user's saved agents in the AgentOS inventory.
-    await ensure_agents_table()
-    async with get_pool().acquire() as conn:
-        user_id = await owner_user_id(conn, request)
-        custom_agents = await conn.fetch(
-            "SELECT id, name, avatar, description FROM ai_agents WHERE user_id=$1 ORDER BY created_at DESC",
-            user_id,
-        )
+    user_id = await optional_user_id(request)
+    custom_agents = []
+    if user_id is not None:
+        await ensure_agents_table()
+        async with get_pool().acquire() as conn:
+            custom_agents = await conn.fetch(
+                "SELECT id, name, avatar, description FROM ai_agents WHERE user_id=$1::uuid ORDER BY created_at DESC",
+                str(user_id),
+            )
     for ag in custom_agents:
         name = ag["name"]
         agents.append({
