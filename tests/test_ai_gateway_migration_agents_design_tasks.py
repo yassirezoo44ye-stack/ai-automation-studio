@@ -61,6 +61,7 @@ class _StreamChunks:
 class TestAgentChatStreamSSEReshaping(unittest.IsolatedAsyncioTestCase):
     async def _drive(self, agents_mod, agent_id, req, scripted_chunks):
         pool, conn = _fake_pool()
+        conn.fetchrow.return_value["avatar"] = "luffy"
         with unittest.mock.patch.object(
             agents_mod, "ai_rate_limit", MagicMock(),
         ), unittest.mock.patch.object(
@@ -109,8 +110,9 @@ class TestAgentChatStreamSSEReshaping(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent_request.model, "claude-sonnet-4-6")
         self.assertEqual(sent_request.system, "You are helpful.")
         self.assertIsNone(sent_request.conversation_id)
+        self.assertEqual({tool.name for tool in sent_request.tools}, {"get_current_time", "calculate"})
         _, kwargs = mock_stream.call_args
-        self.assertFalse(kwargs["auto_tools"])
+        self.assertTrue(kwargs["auto_tools"])
         self.assertIsNone(kwargs["org_id"])
 
     async def test_error_chunk_translated_to_message_key(self):
