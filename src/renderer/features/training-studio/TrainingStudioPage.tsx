@@ -1,3 +1,4 @@
+import { isShortsWorkspace } from "../../shared/utils/shortsWorkspace";
 import { ShortsExport } from "./ShortsExport";
 import { WorkspaceDetails } from "../../shared/ui/WorkspaceDetails";
 /**
@@ -18,6 +19,7 @@ import {
   type ReactNode, type FormEvent, type CSSProperties, type MouseEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useOrg } from "../../contexts/OrgContext";
 import { useToast } from "../../contexts/toast";
 import {
   GoldButton, GlassCard, Dialog, KpiCard,
@@ -66,11 +68,14 @@ const SECTIONS: { id: Section; icon: ReactNode }[] = [
 export function TrainingStudioPage() {
   const { t } = useTranslation("trainingStudio");
   const [section, setSection] = useState<Section>("courses");
+  if (isShortsWorkspace(window.location.search)) {
+    return <ShortsWorkspace />;
+  }
 
   return (
-    <div style={{ display: "flex", height: "100%", overflow: "hidden", background: "var(--bg-base)" }}>
+    <div className="flow-training" style={{ display: "flex", height: "100%", overflow: "hidden", background: "var(--bg-base)" }}>
       {/* ── Left sub-nav ──────────────────────────────────────────────────── */}
-      <aside style={{
+      <aside className="flow-training__nav" style={{
         width: 200, flexShrink: 0,
         borderInlineEnd: "1px solid var(--b1)",
         background: "var(--bg-surface)",
@@ -125,9 +130,24 @@ export function TrainingStudioPage() {
       </aside>
 
       {/* ── Main content ──────────────────────────────────────────────────── */}
-      <main style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" }}>
+      <main className="flow-training__main" style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" }}>
         <SectionRouter section={section} onNavigate={setSection} />
       </main>
+    </div>
+  );
+}
+
+function ShortsWorkspace() {
+  const { t } = useTranslation("trainingStudio");
+  const org = useOrg({ optional: true });
+  return (
+    <div className="shorts-workspace">
+      <a href="/ai">{t("shorts.backToAssistant")}</a>
+      <h1>{t("shorts.workspaceTitle")}</h1>
+      <p>{t("shorts.privateExportNote")}</p>
+      {org?.loading ? <p role="status">{t("shorts.loadingWorkspace")}</p>
+        : org?.currentOrg ? <ShortsExport key={org.currentOrg.id} orgId={org.currentOrg.id} />
+          : <p><a href="/organizations">{t("shorts.selectWorkspace")}</a></p>}
     </div>
   );
 }
@@ -1009,9 +1029,9 @@ function VideoStudioSection() {
   };
 
   return (
-    <div style={{ display: "flex", height: "100%" }}>
+    <div className="flow-training__video" style={{ display: "flex", height: "100%" }}>
       {/* Left: course + lesson selector */}
-      <aside style={{ width: 220, flexShrink: 0, borderInlineEnd: "1px solid var(--b1)", background: "var(--bg-surface)", display: "flex", flexDirection: "column", overflowY: "auto" }}>
+      <aside className="flow-training__lessons" style={{ width: 220, flexShrink: 0, borderInlineEnd: "1px solid var(--b1)", background: "var(--bg-surface)", display: "flex", flexDirection: "column", overflowY: "auto" }}>
         <div style={{ padding: "14px 14px 8px" }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--t4)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
             {t("courses.title")}
@@ -1049,7 +1069,7 @@ function VideoStudioSection() {
       </aside>
 
       {/* Center: video preview */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflowY: "auto" }}>
+      <div className="flow-training__editor" style={{ flex: 1, display: "flex", flexDirection: "column", overflowY: "auto" }}>
         <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--b1)", display: "flex", alignItems: "center", gap: 12 }}>
           <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--t1)", flex: 1 }}>
             {selLesson?.title || t("videoStudio.selectLesson")}
@@ -1062,7 +1082,7 @@ function VideoStudioSection() {
         </div>
 
         <div style={{ padding: "20px 24px" }}>
-          <ShortsExport />
+          <ScopedShortsExport />
           {!selLesson ? (
             <EmptyState icon={<VideoIconLg />} title={t("videoStudio.selectLesson")} description="" />
           ) : videos.length === 0 ? (
@@ -1879,3 +1899,9 @@ function SearchIcon() { return <svg width="13" height="13" viewBox="0 0 24 24" f
 function ChevronLeftIcon(){return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>; }
 function CheckCircleIcon(){return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>; }
 function SpinnerIcon(){return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>; }
+
+
+function ScopedShortsExport() {
+  const orgId = useOrg({ optional: true })?.currentOrg?.id ?? null;
+  return <ShortsExport key={orgId ?? "no-org"} orgId={orgId} />;
+}

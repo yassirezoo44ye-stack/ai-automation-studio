@@ -52,6 +52,8 @@ HTMLElement.prototype.scrollIntoView = vi.fn();
 
 const routeContext = vi.hoisted(() => ({
   fresh: false,
+  userId: "test-user",
+  orgId: "test-org",
   projectId: null as string | null,
   setActiveProject: vi.fn(),
   setPage: vi.fn(),
@@ -64,6 +66,10 @@ vi.mock("../../../contexts/app", () => ({
     setActiveProject: routeContext.setActiveProject,
   }),
 }));
+
+vi.mock("../../../contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: routeContext.userId } }) }));
+vi.mock("../../../contexts/OrgContext", () => ({ useOrg: () => ({ currentOrgId: routeContext.orgId }) }));
+const draftKey = (project = "legacy") => `flow:app-builder:draft:v2:${JSON.stringify([routeContext.userId, routeContext.orgId])}:${project}`;
 
 vi.mock("../../../contexts/toast", () => ({
   useToast: () => vi.fn(),
@@ -166,10 +172,12 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   routeContext.fresh = false;
+  routeContext.userId = "test-user";
+  routeContext.orgId = "test-org";
   routeContext.projectId = null;
   routeContext.setActiveProject.mockReset();
   sessionStorage.removeItem("flow_active_project");
-  sessionStorage.removeItem("flow:app-builder:draft");
+  sessionStorage.clear();
 });
 
 /* ── Helper: submit a prompt from the AI chat panel ─────────────────────── */
@@ -522,7 +530,7 @@ describe("Case I — Orientation", () => {
    ══════════════════════════════════════════════════════════════════════════ */
 
 describe("Case J — App Builder draft persistence", () => {
-  const DRAFT_KEY = "flow:app-builder:draft";
+  const DRAFT_KEY = draftKey();
 
   beforeEach(() => {
     sessionStorage.removeItem(DRAFT_KEY);
@@ -617,7 +625,7 @@ describe("Case J — App Builder draft persistence", () => {
    ══════════════════════════════════════════════════════════════════════════ */
 
 describe("Case K — Prompt never erased by any lifecycle event", () => {
-  const DRAFT_KEY = "flow:app-builder:draft";
+  const DRAFT_KEY = draftKey();
 
   beforeEach(() => { sessionStorage.removeItem(DRAFT_KEY); });
   afterEach(() => { sessionStorage.removeItem(DRAFT_KEY); });
@@ -767,7 +775,7 @@ describe("Case K — Prompt never erased by any lifecycle event", () => {
    ══════════════════════════════════════════════════════════════════════════ */
 
 describe("Case L — AI Independence: storage security", () => {
-  const DRAFT_KEY = "flow:app-builder:draft";
+  const DRAFT_KEY = draftKey();
   // Pattern that would indicate a provider API key leaked into storage
   const CREDENTIAL_PATTERN = /sk-ant|sk-proj|sk-or-v1|gsk_|AIzaSy|ANTHROPIC_API_KEY|Bearer\s+[A-Za-z0-9]/i;
 
@@ -1114,7 +1122,7 @@ describe("entry from New Project", () => {
   it("ignores the previous project and draft, and does not create anything on planning failure", async () => {
     routeContext.fresh = true;
     sessionStorage.setItem("flow_active_project", "previous-project");
-    sessionStorage.setItem("flow:app-builder:draft", "previous draft");
+    sessionStorage.setItem(draftKey(), "previous draft");
     vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 503 }));
     render(<AppBuilderPage />);
     expect(screen.getByRole("textbox")).toHaveValue("");
@@ -1124,7 +1132,7 @@ describe("entry from New Project", () => {
     expect(_getProjectSpy).not.toHaveBeenCalled();
     expect(_createProjectSpy).not.toHaveBeenCalled();
     expect(streamBuildSpy).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem("flow:app-builder:draft")).toBe("previous draft");
+    expect(sessionStorage.getItem(draftKey())).toBe("previous draft");
   });
 
   it("only creates and begins building the approved new project once", async () => {
@@ -1148,11 +1156,69 @@ describe("entry from New Project", () => {
     expect(streamBuildSpy.mock.calls[0][3]).toEqual(plan);
   });
 
-  it("keeps a failed explicitly selected project from generating a duplicate", async () => {
+  it("copies the approved Arabic idea into the created project before a failed build, then restores it after reload", async () => {
+    routeContext.fresh = true;
+    const idea = "أنشئ عداد مهام عربي بدون خادم";
+    vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 200 }));
+    vi.mocked(parseJSON).mockResolvedValue({ plan });
+    _createProjectSpy.mockResolvedValue({ id: newId, name: "عداد المهام" });
+    streamBuildSpy.mockReturnValue(makeEventStream([{
+      type: "error", message: "Build incomplete: generation ended before all files and startup metadata were delivered.",
+    }]));
+    const view = render(<AppBuilderPage />);
+    submitPrompt(idea);
+    fireEvent.click(await screen.findByRole("button", { name: "review.approve" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("delivery.interrupted");
+    expect(sessionStorage.getItem(draftKey(newId))).toBe(idea);
+    view.unmount();
+    routeContext.fresh = false;
     routeContext.projectId = newId;
+    render(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue(idea);
+    expect(_createProjectSpy).toHaveBeenCalledTimes(1);
+    expect(streamBuildSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("never restores project drafts to a different project, organization, or user", () => {
+    routeContext.projectId = newId;
+    const view = render(<AppBuilderPage />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "private project draft" } });
+    routeContext.projectId = "other-project";
+    view.rerender(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    routeContext.projectId = newId;
+    view.rerender(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("private project draft");
+    routeContext.orgId = "other-org";
+    view.rerender(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    routeContext.orgId = "test-org";
+    routeContext.userId = "other-user";
+    view.rerender(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+  });
+
+  it("restores a pre-fix project description and refuses to retry without a reviewable plan", async () => {
+    routeContext.projectId = newId;
+    const idea = "فكرة محفوظة في المشروع";
+    _getProjectSpy.mockResolvedValue({ id: newId, name: "Test", description: idea });
     vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 503 }));
     render(<AppBuilderPage />);
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue(idea));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("entry.retryPlanUnavailable");
+    expect(screen.getByRole("textbox")).toHaveValue(idea);
+    expect(_createProjectSpy).not.toHaveBeenCalled();
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps a failed explicitly selected project from generating a duplicate", async () => {
+    routeContext.projectId = newId;
+    vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 200 }));
+    vi.mocked(parseJSON).mockResolvedValue({ plan });
+    render(<AppBuilderPage />);
     submitPrompt("Continue inventory app");
+    fireEvent.click(await screen.findByRole("button", { name: "review.approve" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("entry.projectMissing");
     expect(_createProjectSpy).not.toHaveBeenCalled();
     expect(streamBuildSpy).not.toHaveBeenCalled();

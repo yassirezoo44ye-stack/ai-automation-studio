@@ -3,6 +3,7 @@ import ast
 import json
 import re
 import shlex
+import unicodedata
 from pathlib import PurePosixPath
 
 from fastapi import HTTPException
@@ -89,6 +90,38 @@ def _startup_entry(files: dict[str, str], command: str) -> None:
             raise HTTPException(422, 'Build incomplete: the npm startup script was not delivered.')
 
 
+# Only exact, role-specific aliases are equivalent to the canonical "none".
+# Do not infer absence from partial phrases (e.g. "serverless FastAPI").
+_COMMON_ABSENCE = frozenset({'', 'none', 'n/a', 'not applicable', 'لا يوجد', 'غير مطلوب', 'لا ينطبق'})
+_STACK_ABSENCE = {
+    'backend': _COMMON_ABSENCE | {'static', 'no backend', 'بدون خادم', 'دون خادم', 'لا خادم', 'بدون خلفية', 'لا يوجد خادم', 'واجهة فقط'},
+    'database': _COMMON_ABSENCE | {'no database', 'بدون قاعدة بيانات', 'دون قاعدة بيانات', 'لا توجد قاعدة بيانات', 'لا يوجد قاعدة بيانات'},
+    'frontend': _COMMON_ABSENCE | {'no frontend', 'api only', 'بدون واجهة', 'دون واجهة', 'واجهة برمجية فقط'},
+}
+
+
+def _stack_absent(role: str, value: object) -> bool:
+    if value is None:
+        return True
+    if not isinstance(value, str):
+        return False
+    folded = unicodedata.normalize('NFKC', value).casefold()
+    folded = ''.join(char for char in folded if unicodedata.category(char) != 'Mn' and char != 'ـ')
+    return ' '.join(folded.split()) in _STACK_ABSENCE[role]
+
+
+def normalize_plan_stack(plan: dict) -> dict:
+    # Preserve concrete framework names.
+    stack = plan.get('tech_stack')
+    if not isinstance(stack, dict):
+        return plan
+    return {**plan, 'tech_stack': {
+        role: 'none' if role in _STACK_ABSENCE and isinstance(value, str) and value.strip()
+        and _stack_absent(role, value) else value
+        for role, value in stack.items()
+    }}
+
+
 def validate_delivery(prompt: str, plan: dict | None, files: dict[str, str], run_command: str) -> dict:
     if not files or not run_command.strip():
         raise HTTPException(422, 'Build incomplete: files and a startup command are required.')
@@ -99,12 +132,17 @@ def validate_delivery(prompt: str, plan: dict | None, files: dict[str, str], run
     python_calls = _python_calls(files)
     plan = plan or {}
     stack = plan.get('tech_stack') or {}
-    backend = str(stack.get('backend', '')).strip().lower()
-    transactional = bool(plan.get('database_tables')) or backend not in ('', 'none', 'n/a', 'static', 'no backend') or bool(re.search(
-        r'متجر|مخزون|طلبات|حسابات|عملاء|حجوزات|e[- ]?commerce|checkout|inventory|crm|booking|authentication|user accounts', prompt, re.I))
+    transactional = (
+        bool(plan.get('database_tables') or plan.get('api_routes'))
+        or not _stack_absent('backend', stack.get('backend'))
+        or not _stack_absent('database', stack.get('database'))
+        or bool(re.search(
+            r'متجر|مخزون|طلبات|حسابات|عملاء|حجوزات|e[- ]?commerce|checkout|inventory|crm|booking|authentication|user accounts', prompt, re.I))
+    )
+    frontend = stack.get('frontend')
     requires_frontend = transactional and not (
         not plan.get('pages') and (
-            str(stack.get('frontend', '')).strip().lower() in ('none', 'n/a', 'no frontend', 'api only')
+            (isinstance(frontend, str) and frontend.strip() and _stack_absent('frontend', frontend))
             or re.search(r'\b(?:backend|api)[ -]only\b|(?:خلفية|خلفيه|واجهة برمجية) فقط', prompt, re.I)))
     if transactional:
         sources = {name: text for name, text in files.items() if _application_source(name) and PurePosixPath(name).suffix in ('.js', '.ts', '.mjs', '.cjs', '.go', '.rb', '.php', '.cs', '.java')}

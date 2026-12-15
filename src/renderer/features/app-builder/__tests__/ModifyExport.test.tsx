@@ -39,6 +39,9 @@ vi.mock("../../../contexts/app", () => ({
   useAppContext: () => ({ setPage: vi.fn() }),
 }));
 
+vi.mock("../../../contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "test-user" } }) }));
+vi.mock("../../../contexts/OrgContext", () => ({ useOrg: () => null }));
+
 vi.mock("../../../contexts/toast", () => ({
   useToast: () => vi.fn(),
 }));

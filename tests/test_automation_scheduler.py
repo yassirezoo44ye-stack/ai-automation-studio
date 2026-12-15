@@ -515,8 +515,10 @@ class TestExecuteDefinitionStepIdRequirement(unittest.TestCase):
 
         return _Pool(conn), conn
 
-    def test_steps_without_id_are_silently_skipped(self):
-        """Definitions with steps missing 'id' produce a run with zero steps executed."""
+    def test_steps_without_id_are_skipped_and_run_refused(self):
+        """Steps missing 'id' are never registered; a definition left with no
+        steps is refused (empty_definition) instead of running as a hollow
+        success."""
         # Old (broken) LeadFollowupCard payload
         broken_steps = [{"kind": "email", "subject": "X", "body": "Y"}]
         pool, _ = self._make_pool_with_definition(broken_steps)
@@ -546,7 +548,8 @@ class TestExecuteDefinitionStepIdRequirement(unittest.TestCase):
             finally:
                 engine.execute = original_execute
 
-        asyncio.run(_t())
+        with self.assertRaisesRegex(ValueError, "empty_definition"):
+            asyncio.run(_t())
         self.assertEqual(executed_step_ids, [],
                          "Steps without 'id' must not be registered in the run")
 

@@ -78,6 +78,8 @@ export interface AgentLiveStatus {
 }
 
 export interface AgentInfo {
+  id?         : string;
+  avatar?     : string | null;
   name        : string;
   description : string;
   group       : string;

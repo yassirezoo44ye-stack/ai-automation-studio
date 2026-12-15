@@ -348,11 +348,11 @@ function HeroSection({ onSignUp }: Pick<Props, "onSignUp">) {
   const reduce = useReducedMotion();
 
   const pipelineSteps: PipelineStep[] = [
-    { icon: "💡", name: t("hero.pipeline.step1"), detail: "Natural language input" },
-    { icon: "🤖", name: t("hero.pipeline.step2"), detail: "Specialized AI worker" },
-    { icon: "⚙️", name: t("hero.pipeline.step3"), detail: "Sequential + parallel" },
-    { icon: "🔄", name: t("hero.pipeline.step4"), detail: "Scheduled & triggered" },
-    { icon: "✅", name: t("hero.pipeline.step5"), detail: "Delivered & monitored" },
+    { icon: "💡", name: t("hero.pipeline.step1"), detail: t("hero.pipeline.detail1") },
+    { icon: "🤖", name: t("hero.pipeline.step2"), detail: t("hero.pipeline.detail2") },
+    { icon: "⚙️", name: t("hero.pipeline.step3"), detail: t("hero.pipeline.detail3") },
+    { icon: "🔄", name: t("hero.pipeline.step4"), detail: t("hero.pipeline.detail4") },
+    { icon: "✅", name: t("hero.pipeline.step5"), detail: t("hero.pipeline.detail5") },
   ];
 
   const container = {

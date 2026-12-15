@@ -8,6 +8,7 @@
  * Observability all import it directly); this file used to define a
  * second, near-identical component instead of reusing it.
  */
+import { useTranslation } from "react-i18next";
 import { GoldButton } from "./gold";
 
 export { EmptyState } from "./EmptyState";
@@ -20,6 +21,7 @@ export function ErrorState({
   onRetry: () => void;
   compact?: boolean;
 }) {
+  const { t } = useTranslation("common");
   return (
     <div
       role="alert"
@@ -36,7 +38,7 @@ export function ErrorState({
       {suggestedFix && (
         <div style={{ fontSize: 12, color: "var(--t5)", maxWidth: 340 }}>{suggestedFix}</div>
       )}
-      <GoldButton variant="ghost" onClick={onRetry}>Retry</GoldButton>
+      <GoldButton variant="ghost" onClick={onRetry}>{t("actions.retry")}</GoldButton>
     </div>
   );
 }

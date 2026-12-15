@@ -29,7 +29,7 @@ class CommandContext:
     raw_input: str = ""
 
     # Resolved helpers
-    workspace: Path | None = None        # --workspace or first positional arg
+    workspace: Path | None = None        # never set from the request; see app/core/project_access.py
     project_id: str = ""                    # --project or inferred from workspace
     execution_id: str | None = None      # --execution (for status/report queries)
 
@@ -51,13 +51,3 @@ class CommandContext:
     def flag_bool(self, key: str) -> bool:
         v = self.flag(key)
         return v.lower() not in ("", "false", "0", "no") if v else key in self.flags
-
-    def resolved_workspace(self) -> Path | None:
-        """Return the workspace path, resolved from --workspace, first arg, or CWD."""
-        if self.workspace:
-            return self.workspace
-        if self.args:
-            p = Path(self.args[0]).expanduser().resolve()
-            if p.exists():
-                return p
-        return None

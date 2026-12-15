@@ -84,16 +84,16 @@ export function DevWorkspace() {
           }
         }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => toast(t("header.loadProjectsFailed"), "err"));
+  }, [toast, t]);
 
   useEffect(() => {
     const path = `/api/projects/${projectId}/files`;
     apiFetch(path)
       .then(r => parseJSON<{ files?: { path: string; size: number }[] }>(r, path))
       .then(d => setExistingFiles(d.files ?? []))
-      .catch(() => {});
-  }, [projectId]);
+      .catch(() => toast(t("header.loadFilesFailed"), "err"));
+  }, [projectId, toast, t]);
 
   const clearWorkspace = async () => {
     if (!confirm(t("header.confirmClear"))) return;

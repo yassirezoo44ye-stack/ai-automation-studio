@@ -17,6 +17,7 @@
  *   proxy URL  (/api/projects/{id}/proxy/) → iframe (same-origin relative URL)
  *   blob URL   (object URL from html driver) → iframe (blob: URL)
  */
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef } from "react";
 
 export type RuntimeState =
@@ -90,6 +91,7 @@ const BTN_DANGER: React.CSSProperties = {
 /* ── Sub-views ────────────────────────────────────────────────────────────── */
 
 function IdleView({ buildDone, onRun }: { buildDone: boolean; onRun: () => void }) {
+  const { t } = useTranslation("appBuilder");
   if (!buildDone) {
     return (
       <div style={CENTER}>
@@ -108,17 +110,16 @@ function IdleView({ buildDone, onRun }: { buildDone: boolean; onRun: () => void 
       <div style={CARD}>
         <div style={{ fontSize: 36, marginBottom: 12 }}>🚀</div>
         <div style={{ fontSize: 16, fontWeight: 700, color: "var(--t1)", marginBottom: 8 }}>
-          Ready to Run
+          {t("delivery.ready")}
         </div>
         <div style={{ fontSize: 13, color: "var(--t4)", lineHeight: 1.6, marginBottom: 20 }}>
-          Your app has been built. Click <strong>Run Project</strong> to start the runtime
-          and preview it live.
+          {t("delivery.readyDetail")}
         </div>
-        <button style={BTN_PRIMARY} onClick={onRun}>
-          ▶ Run Project
+        <button style={{ ...BTN_PRIMARY, minHeight: 44 }} onClick={onRun}>
+          ▶ {t("delivery.run")}
         </button>
         <div style={{ fontSize: 11, color: "var(--t5)", marginTop: 12 }}>
-          Run = local preview · not a production deployment
+          {t("delivery.previewOnly")}
         </div>
       </div>
     </div>
@@ -185,8 +186,7 @@ function RunningView({
   /** Status label shown in the toolbar. "Running" = real server; "Preview" = static blob. */
   label?: string;
 }) {
-  // proxy URL is relative (/api/projects/.../proxy/) → same-origin iframe is safe
-  // blob URL is object URL → also safe in iframe
+  // Browser-only generated HTML runs in an opaque iframe, not the Flow origin.
   const iframeSrc = previewType === "proxy"
     ? `${window.location.origin}${previewUrl}`
     : previewUrl;
@@ -235,7 +235,7 @@ function RunningView({
         src={iframeSrc}
         title="App Preview"
         style={{ flex: 1, border: "none", width: "100%", height: "100%" }}
-        sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
+        sandbox={previewType === "blob" ? "allow-scripts" : "allow-scripts allow-forms allow-same-origin allow-popups allow-modals"}
       />
     </div>
   );
