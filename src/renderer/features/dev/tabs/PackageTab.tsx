@@ -107,7 +107,7 @@ export function PackageTab({ projects, projectId: defaultProjectId, onToast }: P
     }
   }, [projectId]);
 
-  useEffect(() => { void loadProjectFiles(); }, [loadProjectFiles]);
+  useEffect(() => { void Promise.resolve().then(loadProjectFiles); }, [loadProjectFiles]);
 
   const addLog = (text: string, kind: LogEntry["kind"] = "info") =>
     setLogs(p => [...p, { text, kind }]);
