@@ -9,7 +9,9 @@
     "confirmClear": "Clear all files in this workspace?",
     "toastCleared": "Workspace cleared",
     "clearFailed": "Could not clear the workspace. Your files were kept.",
-    "downloadFailed": "Could not download the project. Please try again."
+    "downloadFailed": "Could not download the project. Please try again.",
+    "loadProjectsFailed": "Could not load projects. Check your connection or access and retry.",
+    "loadFilesFailed": "Could not load project files. Check your connection or access and retry."
   },
   "tabsAriaLabel": "Dev workspace tabs",
   "tabs": {
