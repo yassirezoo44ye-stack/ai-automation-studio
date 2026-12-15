@@ -429,7 +429,7 @@ function AgentGrid({ agents, isRunning }: { agents: AgentInfo[]; isRunning: (nam
               return (
                 <div
                   key={a.id ?? a.name}
-                  className={`agent-card${running ? " agent-card--running" : ""}`
+                  className={`agent-card${running ? " agent-card--running" : ""}`}
                 >
                   <div className="agent-card__header">
                     <span className={`agent-card__dot ${running ? "agent-card__dot--running" : "agent-card__dot--idle"}`} />
