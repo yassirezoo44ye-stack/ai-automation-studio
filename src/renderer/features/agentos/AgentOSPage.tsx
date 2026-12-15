@@ -428,7 +428,7 @@ function AgentGrid({ agents, isRunning }: { agents: AgentInfo[]; isRunning: (nam
                   : t("agentGrid.ready", { defaultValue: "Ready" });
               return (
                 <div
-                  key={a.name}
+                  key={a.id ?? a.name}
                   className={`agent-card${running ? " agent-card--running" : ""}`}
                 >
                   <div className="agent-card__header">
