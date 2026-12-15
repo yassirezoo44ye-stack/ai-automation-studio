@@ -495,13 +495,14 @@ export function SettingsPage() {
                 </div>
               ) : null}
 
-              <WorkspaceDetails kind="summary">
-{statsErr ? (
+              {statsErr && (
                 <div role="alert" style={{ padding: "10px 14px", borderRadius: 10, background: "var(--red-dim)", color: "var(--red)", fontSize: 13 }}>
                   {t("system.usageUnavailable")}{" "}
                   <button onClick={loadSystemInfo} style={{ color: "inherit", background: "none", border: "none", textDecoration: "underline", cursor: "pointer" }}>{t("system.refresh")}</button>
                 </div>
-              ) : stats && (
+              )}
+              <WorkspaceDetails kind="summary">
+{stats && (
                 <div>
                   <div className="section-label" style={{ marginBottom: 12 }}>{t("system.usage")}</div>
                   <GlassCard lift={false}>
