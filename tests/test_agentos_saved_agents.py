@@ -32,7 +32,7 @@ async def test_agentos_lists_only_the_authenticated_users_saved_agents():
          patch("app.agents.memory.get_memory"), \
          patch("app.agents.liveness.snapshot", return_value={}), \
          patch("app.tenancy.context.optional_org_id", AsyncMock(return_value=None)), \
-         patch("app.core.auth.owner_user_id", AsyncMock(return_value=user_id)), \
+         patch("app.tenancy.context.optional_user_id", AsyncMock(return_value=str(user_id))), \
          patch("app.core.db.ensure_agents_table", AsyncMock()), \
          patch("app.core.db.get_pool", return_value=pool):
         result = await agentos_agents(request)
@@ -43,5 +43,5 @@ async def test_agentos_lists_only_the_authenticated_users_saved_agents():
     assert saved["name"] == "لوفي - ون بيس"
     assert saved["group"] == "Custom"
     assert saved["live"] == {"status": "idle"}
-    assert conn.fetch.call_args.args[1] == user_id
+    assert conn.fetch.call_args.args[1] == str(user_id)
     assert "WHERE user_id=$1" in conn.fetch.call_args.args[0]
