@@ -808,7 +808,7 @@ export function AgentOSPage() {
 
 // ── Jobs Monitor ──────────────────────────────────────────────────────────────
 
-function JobsMonitor() {
+export function JobsMonitor() {
   type Job = {
     job_id: string; kind: string; status: string;
     progress: number; error?: string;
@@ -822,6 +822,7 @@ function JobsMonitor() {
   const [jobs, setJobs]       = useState<Job[]>([]);
   const [stats, setStats]     = useState<JobStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [now, setNow]         = useState(() => Date.now());
 
   useEffect(() => {
@@ -832,12 +833,25 @@ function JobsMonitor() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [jr, sr] = await Promise.all([
-        apiFetch("/api/jobs").then(r => r.json()).catch(() => ({ jobs: [] })),
-        apiFetch("/api/jobs/stats").then(r => r.json()).catch(() => null) as Promise<JobStats | null>,
+      const [jobsResult, statsResult] = await Promise.allSettled([
+        apiFetch("/api/jobs"),
+        apiFetch("/api/jobs/stats"),
       ]);
-      setJobs(jr.jobs ?? []);
-      setStats(sr);
+      if (jobsResult.status !== "fulfilled" || !jobsResult.value.ok) {
+        throw new Error("Background jobs could not be loaded");
+      }
+      const jobsPayload = await jobsResult.value.json();
+      setJobs(Array.isArray(jobsPayload.jobs) ? jobsPayload.jobs : []);
+
+      if (statsResult.status === "fulfilled" && statsResult.value.ok) {
+        try { setStats(await statsResult.value.json()); }
+        catch { setStats(null); }
+      } else {
+        setStats(null);
+      }
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
     } finally { setLoading(false); }
   }, []);
 
@@ -869,7 +883,7 @@ function JobsMonitor() {
     <GlassCard lift={false}>
       <div style={S.cardHeader}>
         <span>{t("jobsMonitor.title")}</span>
-        <GoldButton variant="ghost" onClick={load} disabled={loading} style={{ padding: "4px 10px", fontSize: 11 }}>
+        <GoldButton variant="ghost" onClick={load} disabled={loading} ariaLabel={t("jobsMonitor.retry")} style={{ padding: "4px 10px", fontSize: 11 }}>
           {loading ? "…" : "↻"}
         </GoldButton>
       </div>
@@ -887,6 +901,10 @@ function JobsMonitor() {
 
       {loading ? (
         <div style={{ color: "var(--t3)", fontSize: 13 }}>{t("jobsMonitor.loading")}</div>
+      ) : loadError ? (
+        <div role="alert" style={{ color: "var(--red)", fontSize: 13, padding: "12px 0" }}>
+          {t("jobsMonitor.loadError")}
+        </div>
       ) : jobs.length === 0 ? (
         <div style={{ color: "var(--t3)", fontSize: 13, textAlign: "center", padding: "20px 0" }}>
           {t("jobsMonitor.empty")}

@@ -12,7 +12,7 @@ import { BarrelEmoji, BarrelLabel, rollButtonLabel } from "./BarrelButton";
 /* ── Button ─────────────────────────────────────────────────────────────── */
 
 export function GoldButton({
-  children, onClick, variant = "primary", disabled, type = "button", title, style, emoji,
+  children, onClick, variant = "primary", disabled, type = "button", title, style, emoji, ariaLabel,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -21,6 +21,7 @@ export function GoldButton({
   type?: "button" | "submit";
   title?: string;
   emoji?: string;
+  ariaLabel?: string;
   /** Escape hatch for layout only (e.g. width: "100%") — visual styling stays in the g-btn* classes. */
   style?: CSSProperties;
 }) {
@@ -30,6 +31,7 @@ export function GoldButton({
     <motion.button
       type={type}
       title={title}
+      aria-label={ariaLabel}
       className={`g-btn g-btn--${variant}${barrel ? " barrel-action" : ""}`}
       onClick={event => {
         if (barrel) rollButtonLabel(event.currentTarget);

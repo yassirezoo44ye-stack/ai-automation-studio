@@ -72,6 +72,8 @@
     "title": "⚙ Background Jobs",
     "stats": { "total": "total", "active": "active", "dead": "dead" },
     "loading": "Loading…",
+    "loadError": "Could not load jobs. Check your access or connection, then retry.",
+    "retry": "Refresh jobs",
     "empty": "No jobs yet — jobs created via the API appear here.",
     "cancel": "Cancel",
     "status": {
