@@ -52,6 +52,7 @@ it("shows system usage and runtime load failures and recovers on refresh", async
   fireEvent.click(screen.getAllByRole("button", { name: "Refresh" })[0]);
 
   await waitFor(() => expect(screen.queryAllByRole("alert")).toHaveLength(0));
+  fireEvent.click(screen.getByText("Summary"));
   expect(screen.getByText("Usage")).toBeInTheDocument();
   expect(screen.getByText("node")).toBeInTheDocument();
 });
