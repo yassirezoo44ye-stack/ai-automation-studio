@@ -298,6 +298,8 @@ async def agentos_agents(request: Request):
     from app.agents.kernel import get_agent_kernel
     from app.agents.memory import get_memory
     from app.agents.liveness import snapshot as liveness_snapshot
+    from app.core.auth import owner_user_id
+    from app.core.db import ensure_agents_table, get_pool
     from app.tenancy.context import optional_org_id
     kernel = get_agent_kernel()
     memory = get_memory()
@@ -309,6 +311,34 @@ async def agentos_agents(request: Request):
         agents.append({
             **ag.to_dict(), "stats": stats.to_dict(),
             "live": running.get(ag.name, {"status": "idle"}),
+        })
+
+    # AI Workspace agents are persisted per user in ai_agents; they are
+    # separate from AgentKernel's process-wide registry. Include only this
+    # authenticated user's saved agents in the AgentOS inventory.
+    await ensure_agents_table()
+    async with get_pool().acquire() as conn:
+        user_id = await owner_user_id(conn, request)
+        custom_agents = await conn.fetch(
+            "SELECT id, name, avatar, description FROM ai_agents WHERE user_id=$1 ORDER BY created_at DESC",
+            user_id,
+        )
+    for ag in custom_agents:
+        name = ag["name"]
+        agents.append({
+            "id": f"custom:{ag['id']}",
+            "name": name,
+            "avatar": ag["avatar"],
+            "description": ag["description"] or "Custom agent created in Flow",
+            "group": "Custom",
+            "hints": {},
+            "stats": {
+                "name": name, "call_count": 0, "success_count": 0,
+                "fail_count": 0, "avg_ms": 0.0, "success_rate": 0.0,
+                "last_called": None,
+            },
+            "live": {"status": "idle"},
+            "custom": True,
         })
     return {"count": len(agents), "agents": agents}
 
