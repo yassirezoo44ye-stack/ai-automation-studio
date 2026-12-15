@@ -6,7 +6,8 @@
       "agents": "Agents"
     },
     "newAgent": "+ New Agent",
-    "loadAgentsError": "Could not load agents"
+    "loadAgentsError": "Could not load agents",
+    "loadProjectsError": "Could not load projects. Check your connection or access and try again."
   },
   "agentsTab": {
     "form": {

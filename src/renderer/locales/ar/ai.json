@@ -6,7 +6,8 @@
       "agents": "الوكلاء"
     },
     "newAgent": "+ وكيل جديد",
-    "loadAgentsError": "تعذر تحميل الوكلاء"
+    "loadAgentsError": "تعذر تحميل الوكلاء",
+    "loadProjectsError": "تعذّر تحميل المشاريع. تحقق من الاتصال أو الصلاحية ثم أعد المحاولة."
   },
   "agentsTab": {
     "form": {
