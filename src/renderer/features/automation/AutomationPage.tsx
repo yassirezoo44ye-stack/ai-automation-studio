@@ -489,12 +489,22 @@ function ApprovalsList({ reloadKey = 0 }: { reloadKey?: number }) {
   const toast = useToast();
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const r = await apiFetch("/api/automation-runs/pending-approvals");
-      if (r.ok) { const d = await r.json(); setApprovals(d.approvals ?? []); }
-    } catch {}
+      if (!r.ok) throw new Error("Pending approvals request failed");
+      const d = await r.json();
+      setApprovals(Array.isArray(d.approvals) ? d.approvals : []);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => { void Promise.resolve().then(load); }, [load, reloadKey]);
@@ -512,6 +522,17 @@ function ApprovalsList({ reloadKey = 0 }: { reloadKey?: number }) {
     } catch { toast(action === "approve" ? t("approvals.toast.approveFailed") : t("approvals.toast.rejectFailed"), "err"); }
     finally { setBusy(null); }
   };
+
+  if (loading && approvals.length === 0) return (
+    <div aria-live="polite" style={{ padding: "12px 18px", color: "var(--t4)", fontSize: 13 }}>{t("approvals.loading")}</div>
+  );
+
+  if (loadError) return (
+    <div role="alert" style={{ padding: "12px 18px", color: "var(--red)", fontSize: 13, display: "flex", alignItems: "center", gap: 12 }}>
+      <span>{t("approvals.loadFailed")}</span>
+      <GoldButton variant="ghost" onClick={() => void load()} disabled={loading}>{t("approvals.retry")}</GoldButton>
+    </div>
+  );
 
   if (approvals.length === 0) return (
     <div style={{ padding: "12px 18px", color: "var(--t4)", fontSize: 13 }}>{t("approvals.empty")}</div>
