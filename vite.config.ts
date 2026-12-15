@@ -27,7 +27,8 @@ const warnMissingApiUrl = {
 export default defineConfig({
   plugins: [react(), warnMissingApiUrl],
   server: {
-    port: 3000
+    port: 3000,
+    strictPort: true
   },
   resolve: {
     alias: {
