@@ -92,8 +92,11 @@ class ArtifactSystem:
     """
 
     def __init__(self, execution_id: str, root: Path | None = None) -> None:
-        self.execution_id = execution_id
-        self._root = (root or _ARTIFACT_ROOT) / execution_id
+        # The id becomes a directory name: one plain path segment only, so
+        # it can never point outside the artifact root.
+        from app.core.project_access import safe_execution_id
+        self.execution_id = safe_execution_id(execution_id)
+        self._root = (root or _ARTIFACT_ROOT) / self.execution_id
         self._artifacts: dict[str, Artifact] = {}
         self._initialized = False
 
