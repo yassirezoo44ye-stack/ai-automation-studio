@@ -15,7 +15,7 @@ import { WorkspaceDetails } from "../../shared/ui/WorkspaceDetails";
  * - Dark/light: 100% CSS token usage, no hardcoded colors
  */
 import {
-  useState, useEffect, useCallback, Fragment,
+  useState, useEffect, useCallback, useRef, Fragment,
   type ReactNode, type FormEvent, type CSSProperties, type MouseEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -308,6 +308,7 @@ function CoursesSection() {
 
   const load = useCallback(() => {
     setLoading(true);
+    setError(null);
     listCourses({ limit: 100 })
       .then(setCourses)
       .catch(() => setError(t("errors.loadFailed")))
@@ -499,6 +500,8 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
   const [lessons,     setLessons]     = useState<Lesson[]>([]);
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
   const [loadingL,    setLoadingL]    = useState(true);
+  const [lessonLoadError, setLessonLoadError] = useState(false);
+  const lessonRequest = useRef(0);
   const [dirty,       setDirty]       = useState(false);
   const [saving,      setSaving]      = useState(false);
   const [status, setStatus] = useState(course.status);
@@ -509,19 +512,29 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
   const [editDesc,  _setEditDesc] = useState(course.description ?? "");
 
   const loadLessons = useCallback(() => {
+    const request = ++lessonRequest.current;
     setLoadingL(true);
-    listLessons(course.id)
+    setLessonLoadError(false);
+    void listLessons(course.id)
       .then(ls => {
+        if (request !== lessonRequest.current) return;
         setLessons(ls);
-        // Functional update: auto-selects first lesson only if none is selected yet.
-        setActiveLesson(prev => prev ?? ls[0] ?? null);
+        setActiveLesson(prev => ls.find(l => l.id === prev?.id) ?? ls[0] ?? null);
       })
-      .catch(() => {})
-      .finally(() => setLoadingL(false));
+      .catch(() => {
+        if (request !== lessonRequest.current) return;
+        setLessons([]);
+        setActiveLesson(null);
+        setLessonLoadError(true);
+      })
+      .finally(() => { if (request === lessonRequest.current) setLoadingL(false); });
   }, [course.id]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- loadLessons sets loadingL=true before async fetch; intentional loading-indicator pattern
-  useEffect(() => { loadLessons(); }, [loadLessons]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) loadLessons(); });
+    return () => { active = false; lessonRequest.current += 1; };
+  }, [loadLessons]);
 
   const saveCourse = async () => {
     if (!dirty) return;
@@ -630,6 +643,7 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
             </span>
             <button
               onClick={addLesson}
+              disabled={loadingL || lessonLoadError}
               title={t("courseBuilder.lessons.add")}
               aria-label={t("courseBuilder.lessons.add")}
               style={{ background: "none", border: "none", cursor: "pointer", color: "var(--accent)", fontSize: 18, lineHeight: 1, padding: "2px 4px" }}
@@ -638,6 +652,8 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
 
           {loadingL ? (
             <div style={{ padding: 14 }}><SkeletonCard /></div>
+          ) : lessonLoadError ? (
+            <div style={{ padding: 10 }}><ErrorBanner message={t("errors.lessonsLoadFailed")} onRetry={loadLessons} /></div>
           ) : lessons.length === 0 ? (
             <div style={{ padding: "24px 14px", textAlign: "center", color: "var(--t4)", fontSize: 12 }}>
               {t("courseBuilder.lessons.empty")}
@@ -696,11 +712,15 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
         <div style={{ flex: 1, overflowY: "auto", padding: "24px 28px" }}>
           {activeLesson ? (
             <LessonEditor
+              key={activeLesson.id}
               lesson={activeLesson}
               courseId={course.id}
-              onChange={updated => setLessons(prev => prev.map(l => l.id === updated.id ? updated : l))}
+              onChange={updated => {
+                setLessons(prev => prev.map(l => l.id === updated.id ? updated : l));
+                setActiveLesson(prev => prev?.id === updated.id ? updated : prev);
+              }}
             />
-          ) : (
+          ) : !lessonLoadError && !loadingL && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: "var(--t4)", fontSize: 13 }}>
               {t("courseBuilder.lessons.empty")}
             </div>
@@ -743,6 +763,8 @@ function LessonEditor({ lesson, courseId: _courseId, onChange }: {
   const [videos,  setVideos]  = useState<Video[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [dataError, setDataError] = useState(false);
+  const [dataRevision, setDataRevision] = useState(0);
 
   // Script editor modal
   const [scriptOpen, setScriptOpen] = useState(false);
@@ -758,20 +780,30 @@ function LessonEditor({ lesson, courseId: _courseId, onChange }: {
   const [generatingVideo, setGeneratingVideo] = useState<string | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronously syncing editor state from new lesson prop, then loading associated data; batched in React 18
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync the editor after a confirmed lesson update
     setTitle(lesson.title);
     setDesc(lesson.description ?? "");
     setDirty(false);
+  }, [lesson.title, lesson.description]);
+
+  useEffect(() => {
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading state is reset for each request
     setLoadingData(true);
+    setDataError(false);
     Promise.all([
       listScripts(lesson.id),
       listVideos(lesson.id),
       listQuizzes(lesson.id),
     ])
-      .then(([s, v, q]) => { setScripts(s); setVideos(v); setQuizzes(q); })
-      .catch(() => {})
-      .finally(() => setLoadingData(false));
-  }, [lesson.id, lesson.title, lesson.description]);
+      .then(([s, v, q]) => {
+        if (!active) return;
+        setScripts(s); setVideos(v); setQuizzes(q);
+      })
+      .catch(() => { if (active) setDataError(true); })
+      .finally(() => { if (active) setLoadingData(false); });
+    return () => { active = false; };
+  }, [lesson.id, dataRevision]);
 
   const saveLesson = async () => {
     setSaving(true);
@@ -850,7 +882,9 @@ function LessonEditor({ lesson, courseId: _courseId, onChange }: {
         </div>
       </div>
 
-      {loadingData ? <SkeletonCard /> : (
+      {loadingData ? <SkeletonCard /> : dataError ? (
+        <ErrorBanner message={t("errors.lessonContentLoadFailed")} onRetry={() => setDataRevision(v => v + 1)} />
+      ) : (
         <>
           {/* Script */}
           <ContentSection
@@ -983,33 +1017,70 @@ function LessonEditor({ lesson, courseId: _courseId, onChange }: {
 function VideoStudioSection() {
   const { t } = useTranslation("trainingStudio");
   const toast = useToast();
-  const [courses,  setCourses]  = useState<Course[]>([]);
-  const [lessons,  setLessons]  = useState<Lesson[]>([]);
-  const [videos,   setVideos]   = useState<Video[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [videos, setVideos] = useState<Video[]>([]);
   const [selCourse, setSelCourse] = useState<Course | null>(null);
   const [selLesson, setSelLesson] = useState<Lesson | null>(null);
-  const [loading,  setLoading]  = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [loadingLessons, setLoadingLessons] = useState(false);
+  const [loadingVideos, setLoadingVideos] = useState(false);
+  const [courseError, setCourseError] = useState(false);
+  const [lessonError, setLessonError] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+  const [courseRevision, setCourseRevision] = useState(0);
+  const [lessonRevision, setLessonRevision] = useState(0);
+  const [videoRevision, setVideoRevision] = useState(0);
+  const [videoLoadedFor, setVideoLoadedFor] = useState<string | null>(null);
+  const [creatingVideo, setCreatingVideo] = useState(false);
+  const videoSelection = useRef(0);
   const [generating, setGenerating] = useState<string | null>(null);
+  const courseId = selCourse?.id;
+  const lessonId = selLesson?.id;
+  const videoReady = !!lessonId && videoLoadedFor === lessonId && !loadingVideos && !videoError;
 
   useEffect(() => {
-    listCourses({ limit: 100 })
-      .then(cs => { setCourses(cs); if (cs.length > 0) setSelCourse(cs[0]); })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset loading state for a new request
+    setLoading(true);
+    setCourseError(false);
+    void listCourses({ limit: 100 })
+      .then(cs => {
+        if (!active) return;
+        setCourses(cs);
+        setSelCourse(prev => cs.find(c => c.id === prev?.id) ?? cs[0] ?? null);
+      })
+      .catch(() => { if (active) { setCourses([]); setSelCourse(null); setCourseError(true); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [courseRevision]);
 
   useEffect(() => {
-    if (!selCourse) return;
-    listLessons(selCourse.id)
-      .then(ls => { setLessons(ls); setSelLesson(ls[0] ?? null); })
-      .catch(() => setLessons([]));
-  }, [selCourse]);
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clear the previous course selection
+    setLessons([]); setSelLesson(null); setLessonError(false);
+    if (!courseId) { setLoadingLessons(false); return; }
+    setLoadingLessons(true);
+    void listLessons(courseId)
+      .then(ls => { if (active) { setLessons(ls); setSelLesson(ls[0] ?? null); } })
+      .catch(() => { if (active) setLessonError(true); })
+      .finally(() => { if (active) setLoadingLessons(false); });
+    return () => { active = false; };
+  }, [courseId, lessonRevision]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale video list immediately when lesson is deselected; avoids async fetch for null lesson
-    if (!selLesson) { setVideos([]); return; }
-    listVideos(selLesson.id).then(setVideos).catch(() => setVideos([]));
-  }, [selLesson]);
+    let active = true;
+    videoSelection.current += 1;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clear data from the previous lesson
+    setVideos([]); setVideoLoadedFor(null); setVideoError(false);
+    if (!lessonId) { setLoadingVideos(false); return; }
+    setLoadingVideos(true);
+    void listVideos(lessonId)
+      .then(vs => { if (active) { setVideos(vs); setVideoLoadedFor(lessonId); } })
+      .catch(() => { if (active) setVideoError(true); })
+      .finally(() => { if (active) setLoadingVideos(false); });
+    return () => { active = false; };
+  }, [lessonId, videoRevision]);
 
   const handleGenerate = async (videoId: string) => {
     setGenerating(videoId);
@@ -1020,12 +1091,15 @@ function VideoStudioSection() {
   };
 
   const createAndGenerate = async () => {
-    if (!selLesson) return;
+    if (!selLesson || !videoReady || creatingVideo || generating) return;
+    const selection = videoSelection.current;
+    setCreatingVideo(true);
     try {
       const v = await createVideo(selLesson.id, { title: selLesson.title, language: "en" });
-      setVideos(prev => [...prev, v]);
+      if (selection === videoSelection.current) setVideos(prev => [...prev, v]);
       await handleGenerate(v.id);
     } catch { toast(t("errors.actionFailed"), "err"); }
+    finally { setCreatingVideo(false); }
   };
 
   return (
@@ -1036,10 +1110,15 @@ function VideoStudioSection() {
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--t4)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
             {t("courses.title")}
           </div>
-          {loading ? <SkeletonCard /> : (
+          {loading ? <SkeletonCard /> : courseError ? (
+            <ErrorBanner message={t("errors.coursesLoadFailed")} onRetry={() => setCourseRevision(v => v + 1)} />
+          ) : (
             <select
               value={selCourse?.id ?? ""}
-              onChange={e => setSelCourse(courses.find(c => c.id === e.target.value) ?? null)}
+              onChange={e => {
+                setSelLesson(null); setLessons([]); setVideos([]);
+                setSelCourse(courses.find(c => c.id === e.target.value) ?? null);
+              }}
               style={{ ...selectStyle, width: "100%" }}
             >
               {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
@@ -1050,7 +1129,9 @@ function VideoStudioSection() {
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--t4)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
             {t("courseBuilder.lessons.title")}
           </div>
-          {lessons.map(l => (
+          {loadingLessons ? <SkeletonCard /> : lessonError ? (
+            <ErrorBanner message={t("errors.lessonsLoadFailed")} onRetry={() => setLessonRevision(v => v + 1)} />
+          ) : lessons.map(l => (
             <button
               key={l.id}
               onClick={() => setSelLesson(l)}
@@ -1075,15 +1156,19 @@ function VideoStudioSection() {
             {selLesson?.title || t("videoStudio.selectLesson")}
           </h2>
           {selLesson && (
-            <GoldButton variant="primary" onClick={createAndGenerate} disabled={!!generating}>
-              {generating ? t("videoStudio.generating") : t("videoStudio.generate")}
+            <GoldButton variant="primary" onClick={createAndGenerate} disabled={creatingVideo || !!generating || !videoReady}>
+              {creatingVideo || generating ? t("videoStudio.generating") : t("videoStudio.generate")}
             </GoldButton>
           )}
         </div>
 
         <div style={{ padding: "20px 24px" }}>
           <ScopedShortsExport />
-          {!selLesson ? (
+          {videoError ? (
+            <ErrorBanner message={t("errors.videosLoadFailed")} onRetry={() => setVideoRevision(v => v + 1)} />
+          ) : loadingLessons || (selLesson && !videoReady) ? (
+            <SkeletonCard />
+          ) : !selLesson ? (
             <EmptyState icon={<VideoIconLg />} title={t("videoStudio.selectLesson")} description="" />
           ) : videos.length === 0 ? (
             <EmptyState
@@ -1091,8 +1176,8 @@ function VideoStudioSection() {
               title={t("videoStudio.noVideo")}
               description=""
               action={
-                <GoldButton variant="primary" onClick={createAndGenerate}>
-                  {t("videoStudio.generate")}
+                <GoldButton variant="primary" onClick={createAndGenerate} disabled={creatingVideo || !!generating}>
+                  {creatingVideo || generating ? t("videoStudio.generating") : t("videoStudio.generate")}
                 </GoldButton>
               }
             />
