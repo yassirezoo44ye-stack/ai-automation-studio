@@ -1,10 +1,19 @@
 // Source inventory, not an end-to-end test or a claim that an action succeeded.
 import fs from "node:fs";
-import { execFileSync } from "node:child_process";
 import ts from "typescript";
 
-const files = execFileSync("rg", ["--files", "src/renderer"], { encoding: "utf8" }).trim().split("\n")
-  .filter(path => path.endsWith(".tsx") && !/(__tests__|\.test\.)/.test(path)).sort();
+// Avoid requiring ripgrep on developer machines and CI runners. In particular,
+// Windows environments may not have `rg` on PATH.
+function listFiles(directory) {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+    const filePath = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) return listFiles(filePath);
+    if (entry.isFile() && filePath.endsWith(".tsx") && !/(__tests__|\\.test\\.)/.test(filePath)) return [filePath];
+    return [];
+  });
+}
+
+const files = listFiles("src/renderer").sort();
 const actions = [];
 for (const path of files) {
   const source = fs.readFileSync(path, "utf8");

@@ -141,6 +141,7 @@ async def delete_agent(agent_id: str, request: Request):
 
 @router.post("/api/agents/{agent_id}/chat/stream")
 async def agent_chat_stream(agent_id: str, req: AgentChatRequest, request: Request):
+    from app.ai.tools import get_schema
     from app.core.reliability import get_bulkhead
     bulkhead = get_bulkhead("agents", 16)
     ai_rate_limit(request)
@@ -220,7 +221,19 @@ async def agent_chat_stream(agent_id: str, req: AgentChatRequest, request: Reque
                 conversation_id=None,  # agents.py reuses chat.py's own conversations/messages
                 prompt_id=None,        # tables, distinct from AIGateway's ai_conversations/
                 memory_enabled=False,  # ai_messages — same isolation as chat.py's migration.
-                tools=None,
+                # Only the Luffy template receives these non-mutating
+                # built-ins. Other custom agents keep tools disabled. Never
+                # pass the platform-wide registry, which may contain plugins
+                # or external actions with broader permissions.
+                tools=(
+                    [
+                        schema
+                        for name in ("get_current_time", "calculate")
+                        if (schema := get_schema(name))
+                    ]
+                    if agent.get("avatar") == "luffy"
+                    else None
+                ),
                 stream=True,
             )
             engine = InferenceEngine(pool=get_pool())
@@ -228,7 +241,7 @@ async def agent_chat_stream(agent_id: str, req: AgentChatRequest, request: Reque
             stream_error: str | None = None
 
             async for chunk in engine.stream(
-                request_obj, user_id=str(uid), org_id=None, auto_tools=False,
+                request_obj, user_id=str(uid), org_id=None, auto_tools=agent.get("avatar") == "luffy",
             ):
                 ctype = chunk.get("type")
                 if ctype == "delta":

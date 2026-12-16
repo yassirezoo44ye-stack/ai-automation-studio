@@ -241,7 +241,7 @@ export function AICommandBar({ onClose, onAppReady }: Props) {
                 disabled={!prompt.trim()}
                 style={{
                   padding: "10px 22px",
-                  background: prompt.trim() ? "var(--fill-accent)" : "var(--surface-0)",
+                  background: prompt.trim() ? "var(--fill-accent)" : "var(--bg-input)",
                   color: prompt.trim() ? "#fff" : "var(--text-muted)",
                   border: "none", borderRadius: 8,
                   fontSize: 14, fontWeight: 600,

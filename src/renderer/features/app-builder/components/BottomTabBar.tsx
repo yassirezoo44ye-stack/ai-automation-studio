@@ -375,7 +375,7 @@ export function BottomTabBar({
             {/* Time */}
             <span style={{ fontSize: 10, fontFamily: "monospace", color: "var(--t5)", flexShrink: 0, paddingTop: 2, minWidth: 64 }}>
               {formatTs(ev.timestamp)}
-              {startTs > 0 && <span style={{ color: "var(--t6, var(--t5))", marginLeft: 4 }}>
+              {startTs > 0 && <span style={{ color: "var(--t5)", marginLeft: 4 }}>
                 +{elapsedSince(startTs, ev.timestamp)}
               </span>}
             </span>

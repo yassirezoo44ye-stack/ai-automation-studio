@@ -99,10 +99,13 @@ export function AgentsTab({ agents, loading, onRefresh, onChatWith }: AgentsTabP
             })}
           </fieldset>
           <div style={{ display: "flex", gap: 10 }}>
-            <div style={{ width: 70 }}>
+            <div style={{ width: 124 }}>
               <label className="g-label" htmlFor="agent-avatar">{t("agentsTab.form.avatarLabel")}</label>
-              <input id="agent-avatar" value={editing?.avatar ?? "🤖"} onChange={e => setEditing(p => ({ ...p, avatar: e.target.value }))}
-                className="g-input" style={{ textAlign: "center", fontSize: 24 }} maxLength={2} />
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <input id="agent-avatar" value={editing?.avatar ?? "🤖"} onChange={e => setEditing(p => ({ ...p, avatar: e.target.value }))}
+                  className="g-input" style={{ width: 70, textAlign: "center", fontSize: 24 }} maxLength={10} />
+                <AgentAvatar name={editing?.name ?? "Agent"} avatar={editing?.avatar} size={36} />
+              </div>
             </div>
             <div style={{ flex: 1 }}>
               <label className="g-label" htmlFor="agent-name">{t("agentsTab.form.nameLabel")}</label>
@@ -181,7 +184,7 @@ export function AgentsTab({ agents, loading, onRefresh, onChatWith }: AgentsTabP
                   <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: `linear-gradient(90deg, ${modelVar}, transparent)` }} />
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                     <div style={{ display: "flex", gap: 12, alignItems: "center", flex: 1, minWidth: 0 }}>
-                      <AgentAvatar name={a.name} />
+                      <AgentAvatar name={a.name} avatar={a.avatar} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 600, color: "var(--t1)", letterSpacing: "-0.1px", display: "flex", alignItems: "center", gap: 8 }}>
                           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.name}</span>
@@ -248,7 +251,7 @@ export function AgentsTab({ agents, loading, onRefresh, onChatWith }: AgentsTabP
               }}
             >
               <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-                <div style={{ width: 44, height: 44, borderRadius: 12, background: "var(--bg-hover)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>{tpl.avatar}</div>
+                <AgentAvatar name={tpl.name} avatar={tpl.avatar} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 600, color: "var(--t1)", letterSpacing: "-0.1px", marginBottom: 4 }}>{tpl.name}</div>
                   <div style={{ fontSize: 12, color: "var(--t4)", lineHeight: 1.5 }}>{tpl.description}</div>

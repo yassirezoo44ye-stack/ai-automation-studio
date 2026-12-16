@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import "./shorts.css";
+import { ShortsLibrary } from "./ShortsLibrary";
 import { previewShortNarration, renderShort } from "./services/trainingService";
 
 type NarrationSample = { url: string; text: string; audio: Blob; duration?: number };
 
-export function ShortsExport() {
+export function ShortsExport({ orgId = null }: { orgId?: string | null } = {}) {
   const { t } = useTranslation("trainingStudio");
   const [scenes, setScenes] = useState([0]);
   const [synthesize, setSynthesize] = useState(false);
@@ -16,7 +18,7 @@ export function ShortsExport() {
   const [samples, setSamples] = useState(new Map<number, NarrationSample>());
   const currentSamples = useRef(samples);
   const [error, setError] = useState("");
-  const [download, setDownload] = useState("");
+  const [download, setDownload] = useState<{ url: string; blob: Blob } | null>(null);
   const measured = scenes.flatMap(id => {
     const duration = samples.get(id)?.duration;
     return duration === undefined ? [] : [duration];
@@ -29,7 +31,7 @@ export function ShortsExport() {
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => () => {
-    if (download) URL.revokeObjectURL(download);
+    if (download) URL.revokeObjectURL(download.url);
   }, [download]);
 
   useEffect(() => () => {
@@ -120,7 +122,7 @@ export function ShortsExport() {
     setError("");
     try {
       const video = await renderShort(body, request.signal);
-      if (!request.signal.aborted) setDownload(URL.createObjectURL(video));
+      if (!request.signal.aborted) setDownload({ url: URL.createObjectURL(video), blob: video });
     } catch (cause) {
       if (!request.signal.aborted) {
         setError(cause instanceof Error ? cause.message : t("shorts.failed"));
@@ -132,7 +134,7 @@ export function ShortsExport() {
   }
 
   return (
-    <section aria-label={t("shorts.title")}>
+    <section className="shorts-export" aria-label={t("shorts.title")}>
       <h3>{t("shorts.title")}</h3>
       <p>{t("shorts.requirements")}</p>
       <form onSubmit={submit}>
@@ -214,11 +216,12 @@ export function ShortsExport() {
         <div>
           {/* Flow burns the scene captions into every exported MP4. */}
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-          <video controls playsInline src={download} aria-label={t("shorts.preview")}
+          <video controls playsInline src={download.url} aria-label={t("shorts.preview")}
             style={{ display: "block", width: "100%", maxWidth: 240 }} />
-          <p><a href={download} download="short.mp4">{t("shorts.download")}</a></p>
+          <p><a href={download.url} download="short.mp4">{t("shorts.download")}</a></p>
         </div>
       )}
+      <ShortsLibrary orgId={orgId} rendered={download?.blob ?? null} />
     </section>
   );
 }

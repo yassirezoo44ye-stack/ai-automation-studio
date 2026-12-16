@@ -17,20 +17,23 @@ class DeployAgent(EvolvableAgent):
     group       = "deployment"
 
     async def execute(self, ctx: AgentContext) -> AgentResult:
-        parts     = shlex.split(ctx.args) if ctx.args else []
-        workspace = parts[0] if parts else ctx.workspace
-        target    = parts[1] if len(parts) > 1 else "auto"
+        parts  = shlex.split(ctx.args) if ctx.args else []
+        target = parts[0] if parts else "auto"
 
-        if not workspace:
+        # SECURITY: the workspace used to be any path named in the request,
+        # and Render/Docker deploys ran with the server's own credentials.
+        # Now it is the caller's own project, and anything beyond a zip of
+        # it is limited to platform admins.
+        from app.core.project_access import AccessDenied, is_platform_admin, owned_project_workspace
+        try:
+            ws = await owned_project_workspace(ctx.user_id, ctx.project_id)
+        except AccessDenied as exc:
             return AgentResult.fail(
-                self.name,
-                "No workspace specified. Usage: deploy <path> [target]",
+                self.name, str(exc),
                 data={"targets": ["render", "docker", "zip", "auto"]},
             )
-
-        ws = Path(workspace).expanduser().resolve()
-        if not ws.exists():
-            return AgentResult.fail(self.name, f"Workspace not found: {workspace}")
+        if target != "zip" and not await is_platform_admin(ctx.user_id):
+            target = "zip"
 
         # Detect deploy target
         if target == "auto":

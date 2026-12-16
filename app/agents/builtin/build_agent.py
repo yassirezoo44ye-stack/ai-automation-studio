@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import shlex
 from pathlib import Path
 
 from app.agents.base import AgentContext, AgentPermissions, AgentResult, EvolvableAgent
@@ -33,15 +32,22 @@ class BuildAgent(EvolvableAgent):
         return AgentPermissions(can_execute_subprocess=True, max_execution_seconds=310.0)
 
     async def execute(self, ctx: AgentContext) -> AgentResult:
-        parts    = shlex.split(ctx.args) if ctx.args else []
-        workspace = parts[0] if parts else ctx.workspace
-        if not workspace:
-            return AgentResult.fail(self.name,
-                                    "No workspace specified. Usage: build <path>")
-
-        ws = Path(workspace).expanduser().resolve()
-        if not ws.exists():
-            return AgentResult.fail(self.name, f"Workspace not found: {workspace}")
+        # SECURITY: this ran the project's own build script (npm run build,
+        # make build…) directly on the server, in any directory the request
+        # named. A path from the request is no longer used: the workspace is
+        # the caller's own project, and because the script itself is user
+        # code running outside a sandbox, only platform admins may run it.
+        # Everyone else runs projects through `run`, which uses the sandbox.
+        from app.core.project_access import AccessDenied, is_platform_admin, owned_project_workspace
+        try:
+            ws = await owned_project_workspace(ctx.user_id, ctx.project_id)
+        except AccessDenied as exc:
+            return AgentResult.fail(self.name, str(exc))
+        if not await is_platform_admin(ctx.user_id):
+            return AgentResult.fail(
+                self.name,
+                "Building on the server is limited to platform admins. Use `run` to build and run your project in the sandbox.",
+            )
 
         await ctx.step(f"Detecting build system in {ws.name}…", "info")
         cmd = _detect_build_cmd(ws)

@@ -330,7 +330,9 @@ export function SettingsPage() {
   const [health, setHealth]     = useState<Record<string, string> | null>(null);
   const [healthErr, setHealthErr] = useState(false);
   const [stats, setStats]       = useState<Record<string, number> | null>(null);
+  const [statsErr, setStatsErr] = useState(false);
   const [runtimes, setRuntimes] = useState<Record<string, RuntimeInfo> | null>(null);
+  const [runtimesErr, setRuntimesErr] = useState(false);
   const [prefs, setPrefs]       = useState<UserPrefs>(loadPrefs);
   const [saved, setSaved]       = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -345,12 +347,12 @@ export function SettingsPage() {
         .catch(() => { setHealth(null); setHealthErr(true); }),
       apiFetch(`/api/stats`)
         .then(r => parseJSON<Record<string, number>>(r, "/api/stats"))
-        .then(setStats)
-        .catch(() => {}),
+        .then(data => { setStats(data); setStatsErr(false); })
+        .catch(() => { setStats(null); setStatsErr(true); }),
       apiFetch(`/api/runtimes`)
         .then(r => parseJSON<{ runtimes?: Record<string, RuntimeInfo> }>(r, "/api/runtimes"))
-        .then(d => setRuntimes(d.runtimes ?? {}))
-        .catch(() => {}),
+        .then(d => { setRuntimes(d.runtimes ?? {}); setRuntimesErr(false); })
+        .catch(() => { setRuntimes(null); setRuntimesErr(true); }),
     ]).finally(() => setRefreshing(false));
   }, [t]);
 
@@ -475,7 +477,12 @@ export function SettingsPage() {
                 </GlassCard>
               </div>
 
-              {runtimes && Object.keys(runtimes).length > 0 && (
+              {runtimesErr ? (
+                <div role="alert" style={{ padding: "10px 14px", borderRadius: 10, background: "var(--red-dim)", color: "var(--red)", fontSize: 13 }}>
+                  {t("system.runtimesUnavailable")}{" "}
+                  <button onClick={loadSystemInfo} style={{ color: "inherit", background: "none", border: "none", textDecoration: "underline", cursor: "pointer" }}>{t("system.refresh")}</button>
+                </div>
+              ) : runtimes && Object.keys(runtimes).length > 0 ? (
                 <div>
                   <div className="section-label" style={{ marginBottom: 12 }}>{t("system.runtimes")}</div>
                   <GlassCard lift={false}>
@@ -489,8 +496,14 @@ export function SettingsPage() {
                     </div>
                   </GlassCard>
                 </div>
-              )}
+              ) : null}
 
+              {statsErr && (
+                <div role="alert" style={{ padding: "10px 14px", borderRadius: 10, background: "var(--red-dim)", color: "var(--red)", fontSize: 13 }}>
+                  {t("system.usageUnavailable")}{" "}
+                  <button onClick={loadSystemInfo} style={{ color: "inherit", background: "none", border: "none", textDecoration: "underline", cursor: "pointer" }}>{t("system.refresh")}</button>
+                </div>
+              )}
               <WorkspaceDetails kind="summary">
 {stats && (
                 <div>
