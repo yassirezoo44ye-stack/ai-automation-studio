@@ -113,9 +113,9 @@ function YouTubePage({ toast }: { toast: (m: string, k?: "ok"|"err"|"info") => v
   const fmtNum = (n: number) => n >= 1e6 ? `${(n/1e6).toFixed(1)}M` : n >= 1e3 ? `${(n/1e3).toFixed(1)}K` : String(n);
 
   return (
-    <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
+    <div className="social-split" style={{ flex: 1, display: "flex", overflow: "hidden" }}>
       {/* Left panel */}
-      <div style={{ width: 340, borderRight: "1px solid var(--border)", display: "flex", flexDirection: "column", background: "var(--bg-panel)", flexShrink: 0 }}>
+      <div className="social-split__panel" style={{ width: 340, borderInlineEnd: "1px solid var(--border)", display: "flex", flexDirection: "column", background: "var(--bg-panel)", flexShrink: 0 }}>
         <div style={{ padding: 16, borderBottom: "1px solid var(--border)" }}>
           <div style={{ fontSize: 12, color: "var(--t4)", marginBottom: 8, fontWeight: 500 }}>{t("youtube.videoLink")}</div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -174,7 +174,7 @@ function YouTubePage({ toast }: { toast: (m: string, k?: "ok"|"err"|"info") => v
       </div>
 
       {/* Right panel — chat */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div className="social-split__main" style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {!info ? (
           <div style={{ margin: "auto", textAlign: "center", color: "var(--t5)" }}>
             <div style={{ fontSize: 64, marginBottom: 16 }}>▶</div>
@@ -279,9 +279,9 @@ function FacebookPage({ toast }: { toast: (m: string, k?: "ok"|"err"|"info") => 
 
   const platformIcon: Record<string,string> = { facebook:"📘", instagram:"📸", twitter:"🐦", linkedin:"💼" };
   return (
-    <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
+    <div className="social-split" style={{ flex: 1, display: "flex", overflow: "hidden" }}>
       {/* Settings panel */}
-      <div style={{ width: 300, borderRight: "1px solid var(--border)", overflowY: "auto", padding: 20, display: "flex", flexDirection: "column", gap: 16, background: "var(--bg-panel)", flexShrink: 0 }}>
+      <div className="social-split__panel" style={{ width: 300, borderInlineEnd: "1px solid var(--border)", overflowY: "auto", padding: 20, display: "flex", flexDirection: "column", gap: 16, background: "var(--bg-panel)", flexShrink: 0 }}>
         <div>
           <div className="g-label">{t("facebook.platform")}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
@@ -326,7 +326,7 @@ function FacebookPage({ toast }: { toast: (m: string, k?: "ok"|"err"|"info") => 
       </div>
 
       {/* Results panel */}
-      <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
+      <div className="social-split__main" style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
         {variations.length === 0 && !generating && (
           <div style={{ margin: "auto", textAlign: "center", color: "var(--t5)" }}>
             <div style={{ fontSize: 56, marginBottom: 14 }}>{platformIcon[platform]}</div>

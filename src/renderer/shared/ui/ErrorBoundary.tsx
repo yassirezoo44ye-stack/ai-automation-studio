@@ -1,6 +1,7 @@
 import { C } from "../../shared/lib/theme";
 import { Component } from "react";
 import type { ReactNode } from "react";
+import i18n from "../../i18n";
 
 interface Props {
   name?: string;
@@ -30,14 +31,14 @@ export class ErrorBoundary extends Component<Props, State> {
             <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
           </svg>
           <h3 style={{ color: C.redSoft }}>
-            {this.props.name ? `Error in ${this.props.name}` : "Something went wrong"}
+            {this.props.name ? i18n.t("common:actions.errorIn", { name: this.props.name }) : i18n.t("common:actions.somethingWrong")}
           </h3>
           <p style={{ color: "var(--t4)", fontSize: 13 }}>{this.state.error}</p>
           <button
             onClick={() => this.setState({ error: null })}
             style={{ marginTop: 12, padding: "8px 20px", borderRadius: 8, background: "var(--accent)", color: "var(--on-accent)", border: "none", cursor: "pointer", fontSize: 13 }}
           >
-            Retry
+            {i18n.t("common:actions.retry")}
           </button>
         </div>
       );

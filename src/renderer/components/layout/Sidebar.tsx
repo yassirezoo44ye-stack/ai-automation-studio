@@ -11,29 +11,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Icons } from "../../icons";
 import type { Page } from "../../types";
 
-type NavItem = { id: Page; navKey: string; icon: keyof typeof Icons };
-
-
-/** Daily destinations stay visible; specialist workspaces remain in More. */
-const NAV_GROUPS: { groupKey: string; showLabel: boolean; showSep: boolean; items: NavItem[] }[] = [
-  { groupKey: "main", showLabel: false, showSep: false, items: [
-    { id: "home", navKey: "home", icon: "home" },
-    { id: "ai", navKey: "ai", icon: "ai" },
-    { id: "new-project", navKey: "newProject", icon: "new-project" },
-    { id: "leads", navKey: "leads", icon: "leads" },
-    { id: "automation", navKey: "automation", icon: "automation" },
-    { id: "settings", navKey: "settings", icon: "settings" },
-  ] },
-  { groupKey: "more", showLabel: false, showSep: false, items: [
-    { id: "feed", navKey: "feed", icon: "feed" },
-    { id: "careers", navKey: "careers", icon: "careers" },
-    { id: "devices", navKey: "devices", icon: "devices" },
-    { id: "discover", navKey: "discover", icon: "discover" },
-    { id: "study-library", navKey: "studyLibrary", icon: "discover" },
-    { id: "teams", navKey: "teams", icon: "teams" },
-    { id: "billing", navKey: "billing", icon: "billing" },
-  ] },
-];
+import { NAV_SECTIONS, MORE_PAGES, sectionOf } from "../../app/navSections";
 
 function GlobeIcon() {
   return (
@@ -176,61 +154,62 @@ export function Sidebar({ mobileOpen, onMobileClose, onMobileNavigate }: Sidebar
 
         {/* Navigation */}
         <nav className="sidebar__nav" aria-label={t("sidebar.mainNav")}>
-          {NAV_GROUPS.map(group => {
-            const content = (
-            <div key={group.groupKey}>
-              {/* Group separator */}
-              {group.showSep && <div className="sidebar__sep" aria-hidden="true" />}
-
-              {/* Group label */}
-              {group.showLabel && !sidebarCollapsed && (
-                <div className="sidebar__group-label">
-                  {t(`sidebar.groups.${group.groupKey}`)}
-                </div>
-              )}
-
-              <div className="sidebar__group" style={{ marginBottom: 0 }}>
-                {group.items.map(item => {
-                  const Icon = Icons[item.icon];
-                  const active = page === item.id;
-                  const label = t(`sidebar.nav.${item.navKey}`);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`sidebar__item ${active ? "sidebar__item--active" : ""}`}
-                      onClick={() => handleNav(item.id)}
-                      aria-current={active ? "page" : undefined}
-                      title={label}
-                      aria-label={label}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId={reduceMotion ? undefined : "sidebar-active-pill"}
-                          className="sidebar__pill"
-                          transition={{ type: "spring", stiffness: 500, damping: 36 }}
-                        />
-                      )}
-                      <span className="sidebar__icon" aria-hidden="true">
-                        <Icon />
-                      </span>
-                      <span className="sidebar__label">{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+          {/* Four sections; each section's other pages show as tabs above the page. */}
+          <div className="sidebar__group" style={{ marginBottom: 0 }}>
+            {NAV_SECTIONS.map(section => {
+              const Icon = Icons[section.icon];
+              const active = sectionOf(page)?.id === section.id;
+              const label = t(`sidebar.${section.labelKey}`);
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  className={`sidebar__item ${active ? "sidebar__item--active" : ""}`}
+                  onClick={() => handleNav(section.pages[0].id)}
+                  aria-current={active ? "page" : undefined}
+                  title={label}
+                  aria-label={label}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId={reduceMotion ? undefined : "sidebar-active-pill"}
+                      className="sidebar__pill"
+                      transition={{ type: "spring", stiffness: 500, damping: 36 }}
+                    />
+                  )}
+                  <span className="sidebar__icon" aria-hidden="true"><Icon /></span>
+                  <span className="sidebar__label">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <details key={`more-${page}`} open={MORE_PAGES.some(item => item.id === page)}>
+            <summary className="sidebar__item" title={t("actions.more")} aria-label={t("actions.more")}>
+              <span className="sidebar__icon" aria-hidden="true">⋯</span>
+              <span className="sidebar__label">{t("actions.more")}</span>
+            </summary>
+            <div className="sidebar__group" style={{ marginBottom: 0 }}>
+              {MORE_PAGES.map(item => {
+                const Icon = Icons[item.icon];
+                const active = page === item.id;
+                const label = t(`sidebar.nav.${item.navKey}`);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`sidebar__item ${active ? "sidebar__item--active" : ""}`}
+                    onClick={() => handleNav(item.id)}
+                    aria-current={active ? "page" : undefined}
+                    title={label}
+                    aria-label={label}
+                  >
+                    <span className="sidebar__icon" aria-hidden="true"><Icon /></span>
+                    <span className="sidebar__label">{label}</span>
+                  </button>
+                );
+              })}
             </div>
-          );
-            return group.groupKey === "more" ? (
-              <details key={`more-${page}`} open={group.items.some(item => item.id === page)}>
-                <summary className="sidebar__item" title={t("actions.more")} aria-label={t("actions.more")}>
-                  <span className="sidebar__icon" aria-hidden="true">⋯</span>
-                  <span className="sidebar__label">{t("actions.more")}</span>
-                </summary>
-                {content}
-              </details>
-            ) : content;
-          })}
+          </details>
         </nav>
 
         {/* Footer */}

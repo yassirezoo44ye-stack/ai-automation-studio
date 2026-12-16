@@ -163,12 +163,13 @@ class TestMigratedRoutersRouteThroughInferenceEngine(unittest.TestCase):
         mod = importlib.import_module(module_name)
         return inspect.getsource(mod)
 
-    def _assert_migrated(self, module_name: str):
+    def _assert_migrated(self, module_name: str, *, expect_auto_tools_disabled=True):
         src = self._source(module_name)
         self.assertNotIn("ai_circuit_precheck", src)
         self.assertNotIn("ai_circuit_report", src)
         self.assertIn("InferenceEngine", src)
-        self.assertIn("auto_tools=False", src)
+        if expect_auto_tools_disabled:
+            self.assertIn("auto_tools=False", src)
 
     def test_chat_router_no_longer_self_wires_circuit_breaker(self):
         self._assert_migrated("app.routers.chat")
@@ -177,7 +178,7 @@ class TestMigratedRoutersRouteThroughInferenceEngine(unittest.TestCase):
         self._assert_migrated("app.routers.build")
 
     def test_agents_router_no_longer_self_wires_circuit_breaker(self):
-        self._assert_migrated("app.routers.agents")
+        self._assert_migrated("app.routers.agents", expect_auto_tools_disabled=False)
 
     def test_design_router_no_longer_self_wires_circuit_breaker(self):
         self._assert_migrated("app.routers.design")

@@ -53,6 +53,7 @@
   "loading": "Loading creations…",
   "error": "Failed to load creations",
   "publish": {
+    "success": "Added to Discover",
     "button": "Publish to Discover",
     "modal": {
       "title": "Add to Discover",

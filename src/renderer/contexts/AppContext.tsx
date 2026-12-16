@@ -2,39 +2,8 @@ import { useState, useEffect, useCallback, useTransition, useRef } from "react";
 import type { Page } from "../types";
 import { loadPrefs } from "../shared/utils/preferences";
 import { AppContext, type Theme, type FeedIntent, type ProjectWorkspace } from "./app";
+import { PATH_TO_PAGE } from "../app/routes";
 
-const PATH_TO_PAGE: Record<string, Page> = {
-  "/":              "home",
-  "/home":          "home",
-  "/ai":            "ai",
-  "/dev":           "dev",
-  "/design":        "design",
-  "/automation":    "automation",
-  "/social":        "social",
-  "/settings":      "settings",
-  "/agentos":       "agentos",
-  "/marketplace":   "marketplace",
-  "/organizations": "organizations",
-  "/teams":         "teams",
-  "/billing":       "billing",
-  "/plugins":       "plugins",
-  "/sandbox":       "sandbox",
-  "/ai-routing":    "ai-routing",
-  "/observability": "observability",
-  "/app-builder":   "app-builder",
-  "/runs":          "runs",
-  "/integrations":  "integrations",
-  "/training":      "training",
-  "/business-lab":  "business-lab",
-  "/devices":       "devices",
-  "/discover":      "discover",
-  "/feed":          "feed",
-  "/careers":        "careers",
-  "/study-library":  "study-library",
-  "/leads":         "leads",
-  "/saas-factory":  "saas-factory",
-  "/new-project":   "new-project",
-};
 
 const PAGE_TO_PATH: Partial<Record<Page, string>> = Object.fromEntries(
   Object.entries(PATH_TO_PAGE).map(([path, page]) => [page, path]),

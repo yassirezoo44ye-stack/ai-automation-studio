@@ -900,6 +900,55 @@ def _oauth_provider_unreachable(provider: str, exc: Exception) -> HTTPException:
     return HTTPException(502, f"{provider} is unreachable right now — please try signing in again.")
 
 
+# ── OAuth callback failures → back to the SPA (browser navigations only) ─────
+# A callback is a top-level browser navigation, so a bare HTTPException used to
+# strand the user on a raw JSON page on the API domain. For browser requests
+# (Accept: text/html) we now redirect to the SPA with a FIXED error code — never
+# provider text — so AuthPage can explain what happened and offer a retry.
+# Non-browser callers (tests, curl) still get the original status + detail, so
+# the CSRF/state guarantees asserted by the security tests are unchanged.
+import functools as _functools  # noqa: E402
+
+_OAUTH_ERROR_CODES = {400: "rejected", 403: "forbidden", 409: "conflict", 502: "provider_unreachable", 503: "unavailable"}
+
+
+class _OAuthCancelled(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(403, "Sign-in was cancelled.")
+
+
+def _oauth_error_code(exc: HTTPException) -> str:
+    if isinstance(exc, _OAuthCancelled):
+        return "cancelled"
+    return _OAUTH_ERROR_CODES.get(exc.status_code, "failed")
+
+
+def _redirect_oauth_errors_to_spa(func):
+    @_functools.wraps(func)
+    async def wrapper(*args, **kwargs):
+        request: Request | None = kwargs.get("request")
+        wants_html = bool(request and "text/html" in request.headers.get("accept", ""))
+        try:
+            return await func(*args, **kwargs)
+        except HTTPException as exc:
+            if not wants_html:
+                raise
+            log.info("oauth callback failed status=%s — redirecting to SPA", exc.status_code)
+            return RedirectResponse(f"{_FRONTEND_BASE}/oauth-callback?error={_oauth_error_code(exc)}")
+    return wrapper
+
+
+def _require_oauth_code(code: str | None, error: str | None) -> str:
+    """The provider redirects with ?error=access_denied (user pressed Cancel)
+    and no code. `code` used to be a required query param, so that case was a
+    FastAPI 422 JSON page."""
+    if not code:
+        if error == "access_denied":
+            raise _OAuthCancelled()
+        raise HTTPException(400, "The sign-in provider did not return an authorization code.")
+    return code
+
+
 _OAUTH_STATE_TTL = 600  # 10 min — long enough for a real login, short enough to bound replay
 _OAUTH_BIND_COOKIE = "oauth_bind"
 
@@ -1110,10 +1159,13 @@ async def google_oauth_start():
 
 
 @router.get("/google/callback")
-async def google_oauth_callback(code: str, request: Request, state: str | None = None):
+@_redirect_oauth_errors_to_spa
+async def google_oauth_callback(request: Request, code: str | None = None, state: str | None = None,
+                                      error: str | None = None):
     if not _GOOGLE_CLIENT_ID:
         _oauth_not_configured("Google")
     await _verify_and_consume_oauth_state(state, request, ip=_client_ip(request))
+    code = _require_oauth_code(code, error)
     redirect_uri = f"{_APP_URL_BASE}/api/auth/google/callback"
     try:
         async with _httpx.AsyncClient() as client:
@@ -1203,10 +1255,13 @@ async def microsoft_oauth_start():
 
 
 @router.get("/microsoft/callback")
-async def microsoft_oauth_callback(code: str, request: Request, state: str | None = None):
+@_redirect_oauth_errors_to_spa
+async def microsoft_oauth_callback(request: Request, code: str | None = None, state: str | None = None,
+                                         error: str | None = None):
     if not _MICROSOFT_CLIENT_ID:
         _oauth_not_configured("Microsoft")
     await _verify_and_consume_oauth_state(state, request, ip=_client_ip(request))
+    code = _require_oauth_code(code, error)
     redirect_uri = f"{_APP_URL_BASE}/api/auth/microsoft/callback"
     try:
         async with _httpx.AsyncClient() as client:
@@ -1282,10 +1337,13 @@ async def github_oauth_start():
 
 
 @router.get("/github/callback")
-async def github_oauth_callback(code: str, request: Request, state: str | None = None):
+@_redirect_oauth_errors_to_spa
+async def github_oauth_callback(request: Request, code: str | None = None, state: str | None = None,
+                                      error: str | None = None):
     if not _GITHUB_CLIENT_ID:
         _oauth_not_configured("GitHub")
     await _verify_and_consume_oauth_state(state, request, ip=_client_ip(request))
+    code = _require_oauth_code(code, error)
     redirect_uri = f"{_APP_URL_BASE}/api/auth/github/callback"
     try:
         async with _httpx.AsyncClient() as client:
