@@ -164,6 +164,7 @@ function TeamsWorkspace() {
       const r = await apiFetch(`/api/orgs/${currentOrgId}/teams/${teamId}/members`);
       if (!r.ok) throw new Error("Team members unavailable");
       const d = await parseJSON<{ members: TeamMember[] }>(r, "team members");
+      if (!Array.isArray(d.members)) throw new Error("Invalid team members response");
       if (teamMemberRequests.current[teamId] === request) {
         setTeamMembers(prev => ({ ...prev, [teamId]: d.members }));
       }
