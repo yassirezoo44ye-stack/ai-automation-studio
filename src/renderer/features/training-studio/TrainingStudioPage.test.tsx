@@ -99,8 +99,8 @@ it("does not show a newly created video in a different lesson", async () => {
   vi.mocked(service.generateVideo).mockResolvedValue(video);
   render(<TrainingStudioPage />);
   fireEvent.click(screen.getByRole("button", { name: "Video Studio" }));
-  const generate = await screen.findAllByRole("button", { name: "Generate Video" });
-  fireEvent.click(generate[0]);
+  await waitFor(() => expect(screen.getAllByRole("button", { name: "Generate Video" })[0]).toBeEnabled());
+  fireEvent.click(screen.getAllByRole("button", { name: "Generate Video" })[0]);
   fireEvent.click(await screen.findByRole("button", { name: "Second Lesson" }));
   expect(await screen.findByText("Second video")).toBeInTheDocument();
   await act(async () => { resolveCreated(video); await pending; });
