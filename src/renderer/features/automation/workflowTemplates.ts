@@ -40,20 +40,23 @@ export const templateDefinitionName = (kind: RunnableTemplateKind) => `Flow temp
 
 interface DefinitionSummary { id: string; name: string }
 
-async function findTemplateDefinition(name: string): Promise<string | undefined> {
-  const listed = await apiFetch("/api/automations?limit=200");
+async function findTemplateDefinition(name: string, request?: RequestInit): Promise<string | undefined> {
+  const listed = await apiFetch("/api/automations?limit=200", request);
   if (!listed.ok) throw new Error(`list definitions failed: ${listed.status}`);
   const data = (await listed.json()) as { items?: DefinitionSummary[] };
-  return data.items?.find(d => d.name === name)?.id;
+  if (!Array.isArray(data.items)) throw new Error("Invalid definition list");
+  return data.items.find(d => d.name === name)?.id;
 }
 
 /** Return the id of this organization's saved definition for the template, creating it once. */
-export async function ensureTemplateDefinition(kind: RunnableTemplateKind): Promise<string> {
+export async function ensureTemplateDefinition(kind: RunnableTemplateKind, request?: RequestInit): Promise<string> {
   const name = templateDefinitionName(kind);
-  const existing = await findTemplateDefinition(name);
+  const existing = await findTemplateDefinition(name, request);
   if (existing) return existing;
 
+  request?.signal?.throwIfAborted();
   const created = await apiFetch("/api/automations", {
+    ...request,
     method: "POST",
     body: JSON.stringify({
       name,
@@ -66,16 +69,19 @@ export async function ensureTemplateDefinition(kind: RunnableTemplateKind): Prom
   if (created.ok) return ((await created.json()) as DefinitionSummary).id;
   // Created meanwhile (e.g. another tab) — reuse it.
   if (created.status === 409) {
-    const raced = await findTemplateDefinition(name);
+    const raced = await findTemplateDefinition(name, request);
     if (raced) return raced;
   }
   throw new Error(`create definition failed: ${created.status}`);
 }
 
 /** Save (or reuse) the template's definition and start a run. Returns the run_id. */
-export async function runTemplate(kind: RunnableTemplateKind): Promise<string> {
-  const definitionId = await ensureTemplateDefinition(kind);
+export async function runTemplate(kind: RunnableTemplateKind, orgId: string, signal?: AbortSignal): Promise<string> {
+  const request: RequestInit = { signal, headers: { "X-Organization-Id": orgId } };
+  const definitionId = await ensureTemplateDefinition(kind, request);
+  signal?.throwIfAborted();
   const r = await apiFetch("/api/automation-runs", {
+    ...request,
     method: "POST",
     body: JSON.stringify({ definition_id: definitionId, name: templateDefinitionName(kind), triggered_by: "manual" }),
   });
