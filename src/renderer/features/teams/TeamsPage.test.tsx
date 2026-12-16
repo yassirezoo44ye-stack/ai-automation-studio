@@ -1,5 +1,5 @@
-import { act, beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TeamsPage } from "./TeamsPage";
 import { apiFetch } from "../../shared/utils/api";
 import type * as ApiModule from "../../shared/utils/api";
@@ -64,8 +64,8 @@ it("reports a successful addition even if refreshing the member list fails", asy
   await screen.findByText("Team One");
   fireEvent.click(screen.getByRole("button", { name: "Members" }));
   await screen.findByText("No members in this team yet.");
-  const select = await screen.findByRole("combobox");
-  fireEvent.change(select, { target: { value: "u1" } });
+  const teamPanel = screen.getByText("No members in this team yet.").parentElement!;
+  fireEvent.change(within(teamPanel).getByRole("combobox"), { target: { value: "u1" } });
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
   await waitFor(() => expect(toast).toHaveBeenCalledWith("Member added to team", "ok"));
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load team members");
