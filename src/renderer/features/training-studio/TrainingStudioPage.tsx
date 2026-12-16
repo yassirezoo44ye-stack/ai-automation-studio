@@ -530,10 +530,10 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
       .finally(() => { if (request === lessonRequest.current) setLoadingL(false); });
   }, [course.id]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- loadLessons sets loadingL=true before async fetch; intentional loading-indicator pattern
   useEffect(() => {
-    loadLessons();
-    return () => { lessonRequest.current += 1; };
+    let active = true;
+    void Promise.resolve().then(() => { if (active) loadLessons(); });
+    return () => { active = false; lessonRequest.current += 1; };
   }, [loadLessons]);
 
   const saveCourse = async () => {
