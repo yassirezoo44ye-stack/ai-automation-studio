@@ -7,7 +7,7 @@
  * on-screen messages — wiping the streaming reply until the conversation was
  * reopened.
  */
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import i18n from "../../../../i18n";
 import { ToastCtx } from "../../../../contexts/toast";
@@ -67,11 +67,13 @@ describe("ChatTab — streaming into a new conversation", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
 
     await screen.findByText(/Here is the weekly plan\./);
-    await waitFor(() => expect(apiJSON).toHaveBeenCalledWith("/api/conversations/c-1/messages"));
 
+    // Whether or not ChatTab fetches the new conversation's history (main
+    // skips that fetch while the stream owns the conversation), a user-only
+    // server copy arriving late must not wipe the streamed reply.
     await act(async () => {
       resolveLoad([{ id: "u-1", role: "user", content: "Plan the week" }]);
-      await Promise.resolve();
+      await new Promise(r => setTimeout(r, 0));
     });
 
     expect(screen.getByText(/Here is the weekly plan\./)).toBeInTheDocument();
