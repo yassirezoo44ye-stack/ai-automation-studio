@@ -90,12 +90,10 @@ class CommandRunner:
         if meta is None:
             return CommandResult.unknown(command, self._registry.names())
 
-        # Resolve workspace from --workspace flag or first positional arg
-        ws_raw = flags.get("workspace") or flags.get("w") or (args[0] if args else "")
+        # No filesystem path is taken from the request: commands that touch
+        # files get the caller's own project workspace from --project
+        # (app/core/project_access.py). A --workspace value is ignored.
         workspace: Path | None = None
-        if ws_raw:
-            p = Path(ws_raw).expanduser().resolve()
-            workspace = p if p.exists() else Path(ws_raw)
 
         ctx = CommandContext(
             command     = command,

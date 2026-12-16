@@ -76,3 +76,26 @@ it("shows the organization prompt instead of failing when the account has no org
   expect(calledRuns).toBe(false);
   expect(toast).not.toHaveBeenCalledWith(expect.anything(), "err");
 });
+
+it("shows a retryable error instead of claiming no approvals when loading fails", async () => {
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  let failLoad = true;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/api/automation-runs/pending-approvals") {
+      return failLoad
+        ? Response.json({ detail: "Forbidden" }, { status: 403 })
+        : Response.json({ approvals: [{ run_id: "run-1", step_id: "step-1", step_name: "Review invoice" }] });
+    }
+    return original(path, options);
+  });
+
+  render(<AutomationPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "Workflows" }));
+
+  expect(await screen.findByText("Could not load pending approvals. Retry or check your access.")).toBeInTheDocument();
+  expect(screen.queryByText("No pending approvals.")).not.toBeInTheDocument();
+
+  failLoad = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Review invoice")).toBeInTheDocument();
+});

@@ -2,8 +2,7 @@
 build — package a project as a downloadable ZIP.
 
 Usage:
-    build <workspace>
-    build --workspace=./project --output=./dist
+    build --project=<id>      (the caller's own project; archive goes to dist/)
 
 Wraps the existing package-build pipeline.
 """
@@ -20,17 +19,18 @@ from app.commands.result import CommandResult
 
 
 async def build_handler(ctx: CommandContext) -> CommandResult:
-    ws = ctx.resolved_workspace()
-    if ws is None or not ws.exists():
+    # The caller's own project only; a path in the request is never used,
+    # and the archive always goes to the shared dist folder (no --output).
+    from app.core.project_access import AccessDenied, owned_project_workspace
+    try:
+        ws = await owned_project_workspace(ctx.user_id, ctx.project_id)
+    except AccessDenied as exc:
         return CommandResult.fail(
-            "build",
-            f"Workspace not found: {ctx.first_arg()}",
-            "WORKSPACE_NOT_FOUND",
-            suggestions=["Usage: build <path-to-project>"],
+            "build", str(exc), exc.code,
+            suggestions=["Usage: build --project=<id>"],
         )
 
-    output_flag = ctx.flag("output", ctx.flag("o"))
-    output_dir  = Path(output_flag) if output_flag else ws.parent / "dist"
+    output_dir = ws.parent / "dist"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     zip_name = f"{ws.name}-{int(time.time())}.zip"
@@ -65,5 +65,5 @@ def register(registry) -> None:
         description="Package a project as a ZIP archive",
         aliases=["package", "zip"],
         group="execution",
-        usage="build <workspace> [--output=<dir>]",
+        usage="build --project=<id>",
     )

@@ -36,42 +36,43 @@ describe("Sidebar — navigation routes", () => {
     fireEvent.click(screen.getByTitle("Career Assistant"));
     expect(mockSetPage).toHaveBeenCalledWith("careers");
   });
-  it("renders Teams nav item", () => {
-    render(<Sidebar />);
-    expect(screen.getByTitle("Teams")).toBeInTheDocument();
-  });
-
-  it("renders Billing nav item", () => {
-    render(<Sidebar />);
-    expect(screen.getByTitle("Billing")).toBeInTheDocument();
-  });
-
   it("renders Settings nav item", () => {
     render(<Sidebar />);
     expect(screen.getByTitle("Settings")).toBeInTheDocument();
   });
 
-  it("navigates to teams page when Teams is clicked", () => {
+  it("opens leads from the Customers section", () => {
     render(<Sidebar />);
-    fireEvent.click(screen.getByTitle("Teams"));
-    expect(mockSetPage).toHaveBeenCalledWith("teams");
-  });
-
-  it("navigates to billing page when Billing is clicked", () => {
-    render(<Sidebar />);
-    fireEvent.click(screen.getByTitle("Billing"));
-    expect(mockSetPage).toHaveBeenCalledWith("billing");
-  });
-
-  it("existing leads navigation still works", () => {
-    render(<Sidebar />);
-    fireEvent.click(screen.getByTitle("Leads"));
+    fireEvent.click(screen.getByTitle("Customers"));
     expect(mockSetPage).toHaveBeenCalledWith("leads");
+  });
+
+  it("marks the section of the current page as active", () => {
+    render(<Sidebar />);
+    expect(screen.getByTitle("Customers")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTitle("Settings")).not.toHaveAttribute("aria-current");
   });
 
   it("existing settings navigation still works", () => {
     render(<Sidebar />);
     fireEvent.click(screen.getByTitle("Settings"));
     expect(mockSetPage).toHaveBeenCalledWith("settings");
+  });
+});
+
+describe("navigation sections", () => {
+  it("keeps every page reachable: a section, More, or the admin list — each page in exactly one", async () => {
+    const { NAV_SECTIONS, MORE_PAGES, ADMIN_PAGES } = await import("../../../app/navSections");
+    const { PATH_TO_PAGE } = await import("../../../app/routes");
+    const placed = [
+      ...NAV_SECTIONS.flatMap(s => s.pages.map(p => p.id)),
+      ...MORE_PAGES.map(p => p.id),
+      ...ADMIN_PAGES,
+    ];
+    expect(new Set(placed).size).toBe(placed.length);
+    expect(new Set(placed)).toEqual(new Set(Object.values(PATH_TO_PAGE)));
+    expect(NAV_SECTIONS.find(s => s.id === "settings")?.pages.map(p => p.id)).toEqual(
+      expect.arrayContaining(["teams", "billing", "integrations", "devices"]),
+    );
   });
 });

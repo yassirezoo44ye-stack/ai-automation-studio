@@ -29,3 +29,29 @@ it("reports a failed project download", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /ZIP/ }));
   await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not download the project. Please try again.", "err"));
 });
+
+it("reports a rejected project list instead of silently losing project context", async () => {
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => path === "/api/projects"
+    ? Response.json({ detail: "Forbidden" }, { status: 403 })
+    : original(path, options));
+
+  render(<DevWorkspace />);
+  await waitFor(() => expect(toast).toHaveBeenCalledWith(
+    "Could not load projects. Check your connection or access and retry.",
+    "err",
+  ));
+});
+
+it("reports a rejected project file list instead of showing no files", async () => {
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => path.endsWith("/files")
+    ? Response.json({ detail: "Forbidden" }, { status: 403 })
+    : original(path, options));
+
+  render(<DevWorkspace />);
+  await waitFor(() => expect(toast).toHaveBeenCalledWith(
+    "Could not load project files. Check your connection or access and retry.",
+    "err",
+  ));
+});

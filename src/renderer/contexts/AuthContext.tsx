@@ -8,6 +8,8 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { parseJSON } from "../utils/api";
+import { consumeReturnTo, normalizeOAuthError, type OAuthErrorCode } from "../features/auth/safeRedirect";
+import i18n from "../i18n";
 
 const API = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
 const REFRESH_KEY = "flow_refresh_token";
@@ -61,6 +63,13 @@ interface AuthContextType {
   /** Clear the pending MFA challenge (e.g. user cancelled). */
   clearMfaChallenge: () => void;
   /**
+   * Set when an OAuth round-trip failed (server redirected with ?error=, or the
+   * code exchange failed). AuthPage shows the reason and a retry instead of the
+   * user silently landing back on the landing page.
+   */
+  oauthError: OAuthErrorCode | null;
+  clearOAuthError: () => void;
+  /**
    * Throws MfaRequiredError if the backend requires MFA before completing the session.
    * Caller should catch it and show the MFA challenge screen.
    */
@@ -113,6 +122,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [pendingMfaChallenge, setPendingMfaChallenge] = useState<MfaChallenge | null>(null);
+  const [oauthError, setOauthError] = useState<OAuthErrorCode | null>(null);
+  const clearOAuthError = useCallback(() => setOauthError(null), []);
+  // True while an MFA challenge that came from an OAuth round-trip is pending,
+  // so completeMfa() can send the user to their saved destination afterwards.
+  const oauthMfaPendingRef = useRef(false);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Ref lets scheduleRefresh call doRefresh without creating a circular dep
   const doRefreshRef = useRef<() => Promise<{ token: string | null; networkError?: string }>>(async () => ({ token: null }));
@@ -179,7 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (!res.ok) {
           // 5xx or unexpected — backend problem, keep the stored token for retry
-          return { token: null, networkError: `Server error (${res.status}). Please try again.` };
+          return { token: null, networkError: i18n.t("common:boot.serverError", { status: res.status }) };
         }
         const data = await parseJSON<{ access_token: string; refresh_token: string; sub_token?: string }>(res, "/api/auth/refresh");
         localStorage.setItem(REFRESH_KEY, data.refresh_token);
@@ -251,7 +265,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (window.location.pathname === "/oauth-callback") {
         const params = new URLSearchParams(window.location.search);
         const code = params.get("code");
-        if (code) {
+        const serverError = params.get("error");
+        if (!code) {
+          // The server redirected here with a fixed ?error= code (or the URL is
+          // malformed). Surface it on the auth screen; never land on /home.
+          setOauthError(normalizeOAuthError(serverError));
+          consumeReturnTo(); // drop the stale destination
+          window.history.replaceState({}, "", "/");
+          setLoading(false);
+          return;
+        }
+        {
+          let signedIn = false;
+          let mfaPending = false;
           try {
             const res = await apiFetch("/api/auth/oauth-exchange", {
               method: "POST",
@@ -268,6 +294,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               // OAuth user has MFA enabled — show challenge screen before completing session.
               // remember=true for OAuth (long-lived session matches OAuth expectations).
               setPendingMfaChallenge({ token: data.challenge_token, remember: true });
+              mfaPending = true;
+              oauthMfaPendingRef.current = true;
             } else if (data.access_token && data.refresh_token) {
               localStorage.setItem(REFRESH_KEY, data.refresh_token);
               if (data.sub_token) localStorage.setItem("sub_token", data.sub_token);
@@ -275,12 +303,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               setAccessToken(data.access_token);
               await fetchMe(data.access_token);
               scheduleRefresh();
+              signedIn = true;
             }
           } catch (err) {
             console.warn("[auth] OAuth exchange failed", err);
           }
-          // Clean OAuth callback params and land on home, whether exchange succeeded or not.
-          window.history.replaceState({}, "", "/home");
+          // Success → the in-app destination saved before leaving for the
+          // provider (validated as a safe internal path), else /home.
+          // MFA pending → stay on the auth screen until the challenge is done
+          // (the destination stays stored for after MFA).
+          // Failure → the auth screen with an explicit, retryable reason.
+          if (signedIn) {
+            window.history.replaceState({}, "", consumeReturnTo());
+          } else if (mfaPending) {
+            window.history.replaceState({}, "", "/");
+          } else {
+            setOauthError("exchange_failed");
+            consumeReturnTo();
+            window.history.replaceState({}, "", "/");
+          }
           setLoading(false);
           return;
         }
@@ -408,6 +449,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [accessToken, fetchMe]);
 
   const clearMfaChallenge = useCallback(() => {
+    oauthMfaPendingRef.current = false;
     setPendingMfaChallenge(null);
   }, []);
 
@@ -433,6 +475,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (data.sub_token) localStorage.setItem("sub_token", data.sub_token);
     setGlobalToken(data.access_token);
     setAccessToken(data.access_token);
+    if (oauthMfaPendingRef.current) {
+      oauthMfaPendingRef.current = false;
+      window.history.replaceState({}, "", consumeReturnTo());
+    }
     setUser(data.user);
     setPendingMfaChallenge(null);
     scheduleRefresh();
@@ -442,6 +488,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider value={{
       user, accessToken, loading, bootstrapError,
       pendingMfaChallenge, clearMfaChallenge,
+      oauthError, clearOAuthError,
       login, completeMfa, register, logout, updateProfile, refreshUser,
     }}>
       {children}

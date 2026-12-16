@@ -1,3 +1,4 @@
+import { isVideoCreationRequest, SHORTS_WORKSPACE_URL } from "../../../shared/utils/shortsWorkspace";
 import { readSSE } from "../../../shared/utils/sse";
 import { loadPrefs } from "../../../shared/utils/preferences";
 import { WorkspaceDetails } from "../../../shared/ui/WorkspaceDetails";
@@ -14,7 +15,7 @@ import { SecondaryActions } from "../../../shared/ui/SecondaryActions";
  * from the original implementation. RTL is handled via CSS logical
  * properties in chat.css and `marginInlineStart` etc. in inline styles.
  */
-import { useState, useRef, useEffect, useMemo, memo, type CSSProperties } from "react";
+import { useState, useRef, useEffect, useMemo, useId, memo, type CSSProperties } from "react";
 import { useFlowSkill } from "../../../shared/hooks/useFlowSkill";
 import { FlowSkillSelect } from "../../../shared/ui/FlowSkillSelect";
 import ReactMarkdown from "react-markdown";
@@ -76,6 +77,14 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 
   // Layout state
   const [contextPanelOpen, setContextPanelOpen] = useState(true);
+  const [mobileRailOpen, setMobileRailOpen] = useState(false);
+  const railId = useId();
+  const railToggle = useRef<HTMLButtonElement>(null);
+  function closeMobileRail() {
+    if (!mobileRailOpen) return;
+    setMobileRailOpen(false);
+    railToggle.current?.focus();
+  }
 
   const {
     data: convs = [], status: convsStatus, error: convsError, suggestedFix: convsFix, refetch: loadConvs,
@@ -116,6 +125,7 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
   const abortRef  = useRef<AbortController | null>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   // Reset conversation state when the project changes — during render,
   // per React's "adjusting state when a prop changes" pattern.
@@ -146,7 +156,10 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
       return msgs.map(m => ({ id: m.id, role: m.role as "user" | "assistant", content: m.content }));
     },
     [activeConv],
-    { enabled: !!activeConv, isEmpty: () => false },
+    // A new stream already owns its conversation's local messages. Fetching
+    // history on conv_id would replace the placeholder with the user-only row
+    // the server has saved so far, leaving later deltas nowhere to render.
+    { enabled: !!activeConv && messagesConvId !== activeConv, isEmpty: () => false },
   );
   // Sync loaded history into the local, streaming-mutable copy — unless the
   // local copy already belongs to this conversation. sendMessage() claims a
@@ -207,7 +220,7 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
     try {
       const r = await apiFetch(`/api/conversations/${cid}`, { method: "DELETE" });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      if (activeConv === cid) { setActiveConv(null); setMessages([]); }
+      if (activeConv === cid) { setActiveConv(null); setMessages([]); setMessagesConvId(null); }
       loadConvs();
     } catch (err) {
       toast(describeError(err, t("chatTab.toast.deleteConversationFailed")), "err");
@@ -235,7 +248,7 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 
   async function sendMessage() {
     const text = prompt.trim();
-    if (!text || streaming) return;
+    if (!text || abortRef.current || messagesOutOfSync) return;
     setPrompt("");
     const userMsg: Message = { id: crypto.randomUUID(), role: "user", content: text };
     setMessages(prev => [...prev, userMsg]);
@@ -258,6 +271,12 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
       let closed = false;
+      let hasReply = false;
+      function appendStatus(message: string) {
+        setMessages(prev => prev.map(m => m.id === assistantId
+          ? { ...m, content: m.content + (m.content ? "\n\n" : "") + message }
+          : m));
+      }
       for await (const ev of readSSE<{ type: string; conv_id?: string; text?: string; message?: string }>(res.body)) {
         if (ev.type === "conv_id" && ev.conv_id && !activeConv) {
           // Claim this id for the messages already in local state *before*
@@ -268,14 +287,29 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
           setActiveConv(ev.conv_id);
           loadConvs();
         }
-        else if (ev.type === "delta")  { setMessages(p => p.map(m => m.id === assistantId ? { ...m, content: m.content + ev.text } : m)); }
-        else if (ev.type === "error")  { setMessages(p => p.map(m => m.id === assistantId ? { ...m, content: m.content + (m.content ? "\n\n" : "") + t("chatTab.messages.streamErrorPrefix", { message: ev.message }) } : m)); closed = true; break; }
-        else if (ev.type === "done")   { loadConvs(); closed = true; }
+        else if (ev.type === "delta" && typeof ev.text === "string") {
+          const delta = ev.text;
+          if (delta.trim()) hasReply = true;
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: m.content + delta } : m));
+        }
+        else if (ev.type === "error") {
+          appendStatus(t("chatTab.messages.streamErrorPrefix", { message: ev.message || t("chatTab.messages.interrupted") }));
+          closed = true;
+        }
+        else if (ev.type === "done") {
+          if (!hasReply) appendStatus(t("chatTab.messages.emptyReply"));
+          loadConvs();
+          closed = true;
+        }
         if (closed) break;
       }
       if (!closed) throw new Error(t("chatTab.messages.interrupted"));
     } catch (err: unknown) {
-      if ((err as Error).name !== "AbortError") {
+      if (ctrl.signal.aborted) {
+        setMessages(prev => prev.map(m => m.id === assistantId
+          ? { ...m, content: m.content + (m.content ? "\n\n" : "") + t("chatTab.messages.stopped") }
+          : m));
+      } else {
         const msg = (err as Error).message ?? "";
         setMessages(p => p.map(m => m.id === assistantId ? { ...m, content: m.content + (m.content ? "\n\n" : "") + (msg.includes("fetch") ? t("chatTab.toast.backendOffline") : t("chatTab.messages.streamErrorPrefix", { message: msg })) } : m));
       }
@@ -294,6 +328,13 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
   const messagesOutOfSync  = !!activeConv && messagesConvId !== activeConv;
   const showMessagesLoading = messagesOutOfSync && messagesStatus === "loading";
   const showMessagesError   = messagesOutOfSync && messagesStatus === "error";
+  const lastUserMessage = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") return messages[i].content;
+    }
+    return "";
+  }, [messages]);
+  const showShortsHandoff = !streaming && !messagesOutOfSync && isVideoCreationRequest(lastUserMessage);
 
   // Active project label
   const activeProjectName = projectId === "demo"
@@ -303,16 +344,28 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
   // ── Render ────────────────────────────────────────────────────────
   return (
     <div className="chat-layout">
+      <button type="button" className="chat-rail-toggle" ref={railToggle} aria-expanded={mobileRailOpen}
+        aria-controls={railId} onClick={() => setMobileRailOpen(open => !open)}>
+        {t("chatTab.sidebar.conversations")}
+      </button>
 
       {/* ═══════════════════════════════════════════════════════════
           COLUMN 1 — Conversation Rail
           ════════════════════════════════════════════════════════ */}
-      <aside className="chat-rail" aria-label={t("chatTab.sidebar.loading")}>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape closes the mobile disclosure from its descendants. */}
+      <aside id={railId} className={`chat-rail${mobileRailOpen ? " chat-rail--mobile-open" : ""}`}
+        aria-label={t("chatTab.sidebar.conversations")} onKeyDown={event => {
+          if (mobileRailOpen && event.key === "Escape") {
+            event.stopPropagation();
+            closeMobileRail();
+          }
+        }}>
 
         {/* Top controls */}
         <div className="chat-rail__top">
           <GoldButton
-            onClick={() => { setActiveConv(null); setMessages([]); setMessagesConvId(null); setShowTasks(false); }}
+            disabled={streaming}
+            onClick={() => { setActiveConv(null); setMessages([]); setMessagesConvId(null); setShowTasks(false); closeMobileRail(); }}
             style={{ fontSize: 12 }}
           >
             {t("chatTab.sidebar.newChat")}
@@ -329,6 +382,7 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 
           <select
             value={projectId}
+            disabled={streaming}
             onChange={e => setProjectId(e.target.value)}
             className="g-input"
             aria-label={t("chatTab.contextPanel.project")}
@@ -342,6 +396,7 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 
           <select
             value={agentId}
+            disabled={streaming}
             onChange={e => setAgentId(e.target.value)}
             className="g-input"
             aria-label={t("chatTab.contextPanel.activeAgent")}
@@ -379,10 +434,11 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
                     tabIndex={0}
                     aria-label={c.title}
                     aria-current={c.id === activeConv ? "page" : undefined}
-                    onClick={() => { if (!isDeleting) setActiveConv(c.id); }}
+                    aria-disabled={streaming || isDeleting}
+                    onClick={() => { if (!isDeleting && !abortRef.current) { setActiveConv(c.id); closeMobileRail(); } }}
                     onKeyDown={e => {
-                      if (!isDeleting && (e.key === "Enter" || e.key === " ")) {
-                        e.preventDefault(); setActiveConv(c.id);
+                      if (!isDeleting && !abortRef.current && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                        e.preventDefault(); setActiveConv(c.id); closeMobileRail();
                       }
                     }}
                     style={isDeleting ? { opacity: 0.5, pointerEvents: "none" } : undefined}
@@ -391,7 +447,8 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
                     <span className="conv-item__time">{relTime(c.updated_at)}</span>
                     <button
                       className="conv-item__del"
-                      onClick={e => { if (!isDeleting) void deleteConv(e, c.id); }}
+                      disabled={streaming || isDeleting}
+                      onClick={e => { if (!isDeleting && !abortRef.current) void deleteConv(e, c.id); }}
                       aria-label={isDeleting ? t("chatTab.sidebar.deleting") : t("chatTab.sidebar.deleteConversation")}
                       title={isDeleting ? t("chatTab.sidebar.deleting") : t("chatTab.sidebar.deleteConversation")}
                     >
@@ -520,15 +577,21 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 
           {/* Message rows — suppressed while a *different* conversation's history
               is loading/erroring to avoid flashing old content beneath the state. */}
-          {!showMessagesLoading && !showMessagesError && messages.map((m, idx) => (
+          {!messagesOutOfSync && messages.map((m, idx) => (
             <MessageRow
               key={m.id}
               msg={m}
               isLast={idx === messages.length - 1}
+              pending={streaming && idx === messages.length - 1 && m.role === "assistant"}
               agentName={activeAgent?.name ?? null}
               agentAvatar={activeAgent?.avatar ?? null}
             />
           ))}
+          {showShortsHandoff && (
+            <div className="chat-shorts-handoff">
+              <a className="g-btn g-btn--ghost" href={SHORTS_WORKSPACE_URL}>{t("chatTab.messages.openShortsStudio")}</a>
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
 
@@ -557,7 +620,7 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
             ) : (
               <GoldButton
                 onClick={() => void sendMessage()}
-                disabled={!prompt.trim()}
+                disabled={!prompt.trim() || messagesOutOfSync}
                 aria-label={t("chatTab.input.send")}
                 style={{ height: 36, paddingInline: 16, fontSize: 13 }}
               >
@@ -665,9 +728,9 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 // memo stops React re-rendering (and re-parsing markdown for) every earlier
 // message on each streamed token.
 const MessageRow = memo(function MessageRow({
-  msg, isLast, agentName, agentAvatar,
+  msg, isLast, pending, agentName, agentAvatar,
 }: {
-  msg: Message; isLast: boolean; agentName: string | null; agentAvatar: string | null;
+  msg: Message; isLast: boolean; pending: boolean; agentName: string | null; agentAvatar: string | null;
 }) {
   const { t } = useTranslation("ai");
   const toast = useToast();
@@ -737,8 +800,9 @@ const MessageRow = memo(function MessageRow({
             borderRadius: 16, borderTopRightRadius: 4, padding: "12px 18px",
             boxShadow: "0 2px 16px var(--accent-dim)", display: "inline-block",
           }}>{msg.content}</div>
-        ) : msg.content === "" ? (
-          <div style={{ padding: "8px 0" }} className="typing"><span /><span /><span /></div>
+        ) : !msg.content.trim() ? (
+          pending ? <div style={{ padding: "8px 0" }} className="typing" role="status" aria-label={t("chatTab.messages.waiting")}><span /><span /><span /></div>
+            : <p>{t("chatTab.messages.emptyReply")}</p>
         ) : (
           <div style={{ fontSize: 15, color: "var(--t2)", lineHeight: 1.8 }} className="md-body">
             <ReactMarkdown components={MD_COMPONENTS}>{msg.content}</ReactMarkdown>

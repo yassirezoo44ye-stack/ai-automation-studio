@@ -6,7 +6,6 @@ import logging
 from pathlib import Path
 
 from app.agents.base import AgentContext, AgentPermissions, AgentResult, EvolvableAgent
-from app.agents.builtin._owned_workspace import owned_workspace
 
 log = logging.getLogger(__name__)
 
@@ -33,12 +32,22 @@ class BuildAgent(EvolvableAgent):
         return AgentPermissions(can_execute_subprocess=True, max_execution_seconds=310.0)
 
     async def execute(self, ctx: AgentContext) -> AgentResult:
-        # The workspace comes only from a project the caller owns — never
-        # from ctx.args/ctx.workspace (see _owned_workspace.py).
-        resolved = await owned_workspace(ctx, self.name)
-        if isinstance(resolved, AgentResult):
-            return resolved
-        ws = resolved
+        # SECURITY: this ran the project's own build script (npm run build,
+        # make build…) directly on the server, in any directory the request
+        # named. A path from the request is no longer used: the workspace is
+        # the caller's own project, and because the script itself is user
+        # code running outside a sandbox, only platform admins may run it.
+        # Everyone else runs projects through `run`, which uses the sandbox.
+        from app.core.project_access import AccessDenied, is_platform_admin, owned_project_workspace
+        try:
+            ws = await owned_project_workspace(ctx.user_id, ctx.project_id)
+        except AccessDenied as exc:
+            return AgentResult.fail(self.name, str(exc))
+        if not await is_platform_admin(ctx.user_id):
+            return AgentResult.fail(
+                self.name,
+                "Building on the server is limited to platform admins. Use `run` to build and run your project in the sandbox.",
+            )
 
         await ctx.step(f"Detecting build system in {ws.name}…", "info")
         cmd = _detect_build_cmd(ws)

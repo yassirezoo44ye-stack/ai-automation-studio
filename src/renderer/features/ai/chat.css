@@ -265,7 +265,36 @@
   .chat-context { display: none; }
   .chat-rail { width: 220px; }
 }
+.chat-rail-toggle { display: none; }
+
 /* Mobile (≤ 720px): single column */
 @media (max-width: 720px) {
+  .chat-layout { flex-direction: column; }
+  .chat-rail-toggle {
+    display: block;
+    align-self: flex-start;
+    min-height: 44px;
+    margin-inline-start: var(--sp-2);
+    padding-inline: var(--sp-2);
+    background: transparent;
+    color: var(--t1);
+    border: 0;
+    cursor: pointer;
+  }
+  .chat-rail-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .chat-rail { display: none; }
+  .chat-rail--mobile-open {
+    display: flex;
+    width: 100%;
+    max-block-size: min(42dvh, 22rem);
+    overflow-y: auto;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--border);
+  }
+  .chat-rail__scroll { flex: 0 0 auto; overflow: visible; }
+  .chat-main { min-block-size: 0; }
 }
+
+.chat-shorts-handoff { padding: 4px 24px 12px; }
+.chat-shorts-handoff a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+.chat-shorts-handoff a:focus-visible { outline: 2px solid var(--accent); }
