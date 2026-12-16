@@ -108,3 +108,48 @@ it("does not show a newly created video in a different lesson", async () => {
   expect(screen.queryByText("First video")).not.toBeInTheDocument();
   expect(screen.getByText("Second video")).toBeInTheDocument();
 });
+
+it("retries loading scripts without presenting an empty lesson", async () => {
+  vi.mocked(service.listLessons).mockResolvedValue([lesson]);
+  vi.mocked(service.listScripts).mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce([{
+    id: "s1", lesson_id: "l1", content: "Saved script", language: "en", generated_by: "manual",
+    created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+  } as service.Script]);
+  render(<TrainingStudioPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Scripts" }));
+  expect(await screen.findByText("Could not load lesson content. Please retry.")).toBeInTheDocument();
+  expect(screen.queryByText("No scripts for this lesson.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Add Script/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Saved script")).toBeInTheDocument();
+});
+
+it("retries a failed quiz list before enabling quiz creation", async () => {
+  vi.mocked(service.listLessons).mockResolvedValue([lesson]);
+  vi.mocked(service.listQuizzes).mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce([{
+    id: "q1", lesson_id: "l1", title: "Saved quiz", pass_score: 80,
+  } as service.Quiz]);
+  render(<TrainingStudioPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Quizzes" }));
+  expect(await screen.findByText("Could not load lesson content. Please retry.")).toBeInTheDocument();
+  expect(screen.queryByText("No quizzes yet.")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Saved quiz" })).toBeInTheDocument();
+});
+
+it("ignores late lessons from a previously selected course", async () => {
+  const secondCourse = { ...course, id: "c2", title: "Second Course" };
+  let resolveFirst!: (value: service.Lesson[]) => void;
+  const pending = new Promise<service.Lesson[]>(resolve => { resolveFirst = resolve; });
+  vi.mocked(service.listCourses).mockResolvedValue([course, secondCourse]);
+  vi.mocked(service.listLessons).mockImplementation(id => id === "c1" ? pending : Promise.resolve([secondLesson]));
+  render(<TrainingStudioPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Scripts" }));
+  const courses = await screen.findByRole("combobox", { name: "Courses" });
+  fireEvent.change(courses, { target: { value: "c2" } });
+  const lessons = await screen.findByRole("combobox", { name: "Lessons" });
+  expect(lessons).toHaveValue("l2");
+  await act(async () => { resolveFirst([lesson]); await pending; });
+  expect(screen.getByRole("combobox", { name: "Lessons" })).toHaveValue("l2");
+  expect(screen.queryByRole("option", { name: "First Lesson" })).not.toBeInTheDocument();
+});
