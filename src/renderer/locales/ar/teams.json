@@ -41,6 +41,7 @@
     "remove": "إزالة",
     "addPlaceholder": "إضافة عضو…",
     "add": "إضافة",
+    "retry": "إعادة المحاولة",
     "loadFailedToast": "تعذّر تحميل أعضاء الفريق",
     "addedToast": "تمت إضافة العضو إلى الفريق",
     "addFailedDefault": "فشلت إضافة العضو",

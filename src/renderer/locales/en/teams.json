@@ -41,6 +41,7 @@
     "remove": "Remove",
     "addPlaceholder": "Add member…",
     "add": "Add",
+    "retry": "Retry",
     "loadFailedToast": "Could not load team members",
     "addedToast": "Member added to team",
     "addFailedDefault": "Failed to add member",
