@@ -7,11 +7,10 @@ Usage:
     inspect runtimes              — list registered runtimes
     inspect commands              — list registered commands
     inspect execution <id>        — report for a specific execution
-    inspect workspace <path>      — analyse a workspace (detect runtime)
+    inspect workspace --project=<id> — analyse your project (detect runtime)
 """
 from __future__ import annotations
 
-from pathlib import Path
 
 from app.commands.context import CommandContext
 from app.commands.result import CommandResult
@@ -98,6 +97,12 @@ async def _inspect_execution(ctx: CommandContext) -> CommandResult:
     if not exec_id:
         return CommandResult.fail("inspect", "Usage: inspect execution <execution-id>",
                                   "MISSING_ARGS")
+    # Only the caller's own executions (same rule as /api/runtime/{id}/*),
+    # and never "not found" vs "not yours" as different answers.
+    from app.routers.runtime_api import _executions
+    rec = _executions.get(exec_id)
+    if not ctx.user_id or not rec or rec.get("owner_uid") != str(ctx.user_id):
+        return CommandResult.fail("inspect", "Execution not found.", "NOT_FOUND")
     from app.execution.platform.artifacts import ArtifactSystem
     arts = ArtifactSystem.load(exec_id)
     lines = [
@@ -113,12 +118,12 @@ async def _inspect_execution(ctx: CommandContext) -> CommandResult:
 
 
 async def _inspect_workspace(ctx: CommandContext) -> CommandResult:
-    ws_str = ctx.args[1] if len(ctx.args) > 1 else ctx.flag("workspace", ctx.flag("w"))
-    if not ws_str:
-        return CommandResult.fail("inspect", "Usage: inspect workspace <path>", "MISSING_ARGS")
-    ws = Path(ws_str).expanduser().resolve()
-    if not ws.exists():
-        return CommandResult.fail("inspect", f"Workspace not found: {ws}", "NOT_FOUND")
+    from app.core.project_access import AccessDenied, owned_project_workspace
+    try:
+        ws = await owned_project_workspace(ctx.user_id, ctx.project_id)
+    except AccessDenied as exc:
+        return CommandResult.fail("inspect", str(exc), exc.code,
+                                  suggestions=["Usage: inspect workspace --project=<id>"])
 
     from app.execution.platform import get_registry
     registry = get_registry()
@@ -146,5 +151,5 @@ def register(registry) -> None:
         description="Inspect runtime state, cache, runtimes, or workspaces",
         aliases=["info", "status"],
         group="runtime",
-        usage="inspect [overview|cache|runtimes|commands|execution <id>|workspace <path>]",
+        usage="inspect [overview|cache|runtimes|commands|execution <id>|workspace --project=<id>]",
     )

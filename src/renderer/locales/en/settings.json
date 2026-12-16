@@ -54,6 +54,8 @@
       "textTool": "Text tool"
     },
     "unknown": "Unknown",
+    "runtimesUnavailable": "Could not load runtime information. Retry to check available tools.",
+    "usageUnavailable": "Could not load usage statistics. Retry to check your account usage.",
     "backendUnavailable": "Cannot reach the server. Please retry."
   },
   "ai": {

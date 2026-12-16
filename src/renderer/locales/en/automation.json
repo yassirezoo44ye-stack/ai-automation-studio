@@ -91,6 +91,9 @@
   "approvals": {
     "title": "Pending Approvals",
     "empty": "No pending approvals.",
+    "loading": "Loading pending approvals…",
+    "loadFailed": "Could not load pending approvals. Retry or check your access.",
+    "retry": "Retry",
     "runId": "run {{id}}…",
     "approve": "Approve",
     "reject": "Reject",

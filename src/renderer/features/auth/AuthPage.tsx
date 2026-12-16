@@ -13,6 +13,7 @@ import { EmailField, PasswordField, TextField, Checkbox, SubmitButton, ErrorBann
 import { GoldButton } from "../../shared/ui/gold";
 import { oauthStartUrl } from "./oauth";
 import { LEGAL_PATHS } from "../legal";
+import { OAUTH_ERROR_MESSAGES, saveReturnTo } from "./safeRedirect";
 
 type Tab = "login" | "register" | "forgot" | "reset" | "mfa";
 
@@ -161,7 +162,7 @@ function ConsentNote() {
 
 export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
   const { t } = useTranslation("auth");
-  const { login, register, completeMfa, pendingMfaChallenge, clearMfaChallenge } = useAuth();
+  const { login, register, completeMfa, pendingMfaChallenge, clearMfaChallenge, oauthError: oauthReturnError, clearOAuthError } = useAuth();
 
   // Derive initial tab and token from the URL at first render using the lazy
   // useState initializer (runs once synchronously, no extra render cycle).
@@ -204,7 +205,10 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
   async function handleOAuth(provider: "google" | "github" | "microsoft") {
     if (oauthPending.current) return;
     oauthPending.current = true;
-    setOauthStarting(true); setOauthError(null);
+    setOauthStarting(true); setOauthError(null); clearOAuthError();
+    // Remember the in-app page the guest was trying to reach (deep link) so a
+    // successful OAuth round-trip returns there instead of always /home.
+    saveReturnTo(window.location.pathname + window.location.search);
     try { window.location.href = await oauthStartUrl(provider); }
     catch (error) { setOauthError(error instanceof Error ? error.message : "تعذر تسجيل الدخول"); setOauthStarting(false); oauthPending.current = false; }
   }
@@ -448,6 +452,9 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
 
             <h1 style={S.title}>{cardTitle}</h1>
             <p style={S.sub}>{cardSub}</p>
+            {oauthReturnError && !oauthError && (
+              <ErrorBanner message={OAUTH_ERROR_MESSAGES[oauthReturnError]} onDismiss={clearOAuthError} />
+            )}
             {oauthError && <ErrorBanner message={oauthError} />}
             {oauthStarting && <p role="status">جارٍ فتح مزوّد تسجيل الدخول…</p>}
 
@@ -610,7 +617,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
                         onBlur={onBlur}
                         style={{
                           width: "100%", padding: "10px 14px", borderRadius: 10,
-                          border: `1px solid ${mfaForm.touched.code && mfaForm.errors.code ? "var(--error)" : "var(--b1)"}`,
+                          border: `1px solid ${mfaForm.touched.code && mfaForm.errors.code ? "var(--red)" : "var(--b1)"}`,
                           background: "var(--bg-input)", color: "var(--t1)", fontSize: 20,
                           fontWeight: 700, letterSpacing: "0.3em", textAlign: "center",
                           outline: "none", boxSizing: "border-box",
