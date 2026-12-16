@@ -9,6 +9,7 @@ vi.mock("./ShortsExport", () => ({ ShortsExport: () => null }));
 vi.mock("./services/trainingService", () => ({
   listCourses: vi.fn(), listLearners: vi.fn(), listJobs: vi.fn(), listLessons: vi.fn(),
   listScripts: vi.fn(), listVideos: vi.fn(), listQuizzes: vi.fn(),
+  createVideo: vi.fn(), generateVideo: vi.fn(),
   updateCourse: vi.fn(), createLesson: vi.fn(),
 }));
 const course = { id: "c1", title: "Example Course", description: "Practice", status: "draft", language: "en", updated_at: "2026-11-01T08:00:00Z" } as service.Course;
@@ -85,6 +86,25 @@ it("ignores a late video response after changing lessons", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Second Lesson" }));
   expect(await screen.findByText("Second video")).toBeInTheDocument();
   await act(async () => { resolveFirst([video]); await first; });
+  expect(screen.queryByText("First video")).not.toBeInTheDocument();
+  expect(screen.getByText("Second video")).toBeInTheDocument();
+});
+
+it("does not show a newly created video in a different lesson", async () => {
+  let resolveCreated!: (value: service.Video) => void;
+  const pending = new Promise<service.Video>(resolve => { resolveCreated = resolve; });
+  vi.mocked(service.listLessons).mockResolvedValue([lesson, secondLesson]);
+  vi.mocked(service.listVideos).mockImplementation(id => Promise.resolve(id === "l2" ? [secondVideo] : []));
+  vi.mocked(service.createVideo).mockReturnValue(pending);
+  vi.mocked(service.generateVideo).mockResolvedValue(video);
+  render(<TrainingStudioPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Video Studio" }));
+  const generate = await screen.findAllByRole("button", { name: "Generate Video" });
+  fireEvent.click(generate[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Second Lesson" }));
+  expect(await screen.findByText("Second video")).toBeInTheDocument();
+  await act(async () => { resolveCreated(video); await pending; });
+  await waitFor(() => expect(service.generateVideo).toHaveBeenCalledWith("v1"));
   expect(screen.queryByText("First video")).not.toBeInTheDocument();
   expect(screen.getByText("Second video")).toBeInTheDocument();
 });
