@@ -1,7 +1,7 @@
 import contextlib
 import json
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import anthropic
 from fastapi import APIRouter, HTTPException, Request
@@ -199,7 +199,11 @@ async def update_task(task_id: str, body: TaskUpdate, request: Request):
         set_field("recurrence", body.recurrence)
     if body.status is not None:
         set_field("status", body.status)
-        set_field("completed_at", datetime.utcnow() if body.status == "done" else None)
+        if body.status == "done":
+            params.append(datetime.now(timezone.utc))
+            fields.append(f"completed_at = COALESCE(completed_at, ${len(params)})")
+        else:
+            set_field("completed_at", None)
 
     if not fields:
         raise HTTPException(400, "No fields to update")
@@ -216,6 +220,12 @@ async def update_task(task_id: str, body: TaskUpdate, request: Request):
                 "SELECT p.project_id FROM project_plan_tasks link JOIN project_plans p ON p.id=link.plan_id WHERE link.task_id=$1", tid)
             if linked_project is not None and linked_project != target:
                 raise HTTPException(409, "Plan tasks cannot move to another project")
+        # Serialize completion requests before deciding whether to create a recurrence.
+        previous_status = None
+        if body.status == "done":
+            previous_status = await conn.fetchval(
+                "SELECT status FROM tasks WHERE id = $1 AND owner_email = $2 FOR UPDATE", tid, owner
+            )
         row = await conn.fetchrow(
             f"UPDATE tasks SET {', '.join(fields)} WHERE id = ${len(params)-1} AND owner_email = ${len(params)} RETURNING *",
             *params,
@@ -223,13 +233,15 @@ async def update_task(task_id: str, body: TaskUpdate, request: Request):
         if not row:
             raise HTTPException(404, "Task not found")
 
-        if body.status == "done" and row["recurrence"] != "none" and row["due_date"]:
+        if body.status == "done" and previous_status != "done" and row["recurrence"] != "none" and row["due_date"]:
             next_due = _next_due_date(row["due_date"], row["recurrence"])
             if next_due:
                 await conn.execute('''
-                    INSERT INTO tasks (owner_email, project_id, conversation_id, title, notes, priority, category, tags, due_date, recurrence, source)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-                ''', owner, row["project_id"], row["conversation_id"], row["title"], row["notes"],
+                    INSERT INTO tasks (id, owner_email, project_id, conversation_id, title, notes, priority, category, tags, due_date, recurrence, source)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+                    ON CONFLICT (id) DO NOTHING
+                ''', uuid.uuid5(uuid.NAMESPACE_URL, f"flow:task-recurrence:{tid}"),
+                     owner, row["project_id"], row["conversation_id"], row["title"], row["notes"],
                      row["priority"], row["category"], row["tags"], next_due, row["recurrence"], row["source"])
 
     return _task_row_to_dict(row)
