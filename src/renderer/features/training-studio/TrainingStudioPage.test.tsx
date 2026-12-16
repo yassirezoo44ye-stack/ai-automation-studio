@@ -1,16 +1,22 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TrainingStudioPage } from "./TrainingStudioPage";
 import * as service from "./services/trainingService";
 import i18n from "../../i18n";
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("../../contexts/toast", () => ({ useToast: () => toast }));
-vi.mock("./services/trainingService", () => ({ listCourses: vi.fn(), listLearners: vi.fn(), listJobs: vi.fn(), listLessons: vi.fn(), updateCourse: vi.fn(), createLesson: vi.fn() }));
+vi.mock("./ShortsExport", () => ({ ShortsExport: () => null }));
+vi.mock("./services/trainingService", () => ({
+  listCourses: vi.fn(), listLearners: vi.fn(), listJobs: vi.fn(), listLessons: vi.fn(),
+  listScripts: vi.fn(), listVideos: vi.fn(), listQuizzes: vi.fn(),
+  updateCourse: vi.fn(), createLesson: vi.fn(),
+}));
 const course = { id: "c1", title: "Example Course", description: "Practice", status: "draft", language: "en", updated_at: "2026-11-01T08:00:00Z" } as service.Course;
 beforeEach(async () => {
   vi.resetAllMocks(); await i18n.changeLanguage("en");
   vi.mocked(service.listCourses).mockResolvedValue([course]);
   vi.mocked(service.listLearners).mockResolvedValue([]); vi.mocked(service.listJobs).mockResolvedValue([]); vi.mocked(service.listLessons).mockResolvedValue([]);
+  vi.mocked(service.listScripts).mockResolvedValue([]); vi.mocked(service.listVideos).mockResolvedValue([]); vi.mocked(service.listQuizzes).mockResolvedValue([]);
 });
 async function openCourse() {
   render(<TrainingStudioPage />);
@@ -32,4 +38,53 @@ it("reports rejected publishing and leaves the original action available", async
   await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not complete the action. Check the connection and try again.", "err"));
   expect(screen.getByRole("button", { name: /^Publish$/ })).toBeEnabled();
   expect(screen.queryByRole("button", { name: /^Unpublish$/ })).not.toBeInTheDocument();
+});
+
+const lesson = { id: "l1", course_id: "c1", title: "First Lesson", status: "draft", position: 0, description: null } as service.Lesson;
+const secondLesson = { ...lesson, id: "l2", title: "Second Lesson", position: 1 };
+const video = { id: "v1", title: "First video", status: "draft", language: "en", provider: "test" } as service.Video;
+const secondVideo = { ...video, id: "v2", title: "Second video" };
+
+it("shows a lesson loading error and recovers on retry", async () => {
+  vi.mocked(service.listLessons).mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce([lesson]);
+  await openCourse();
+  expect(await screen.findByText("Could not load lessons. Please retry.")).toBeInTheDocument();
+  expect(screen.queryByText(/No lessons yet/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("textbox", { name: "Lesson Title" })).toHaveValue("First Lesson");
+});
+
+it("keeps lesson content actions hidden when its data fails and restores them on retry", async () => {
+  vi.mocked(service.listLessons).mockResolvedValue([lesson]);
+  vi.mocked(service.listVideos).mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce([video]);
+  await openCourse();
+  expect(await screen.findByText("Could not load lesson content. Please retry.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Add Video/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("First video")).toBeInTheDocument();
+});
+
+it("retries a failed video library load before allowing generation", async () => {
+  vi.mocked(service.listLessons).mockResolvedValue([lesson]);
+  vi.mocked(service.listVideos).mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce([video]);
+  render(<TrainingStudioPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Video Studio" }));
+  expect(await screen.findByText("Could not load videos. Please retry.")).toBeInTheDocument();
+  expect(screen.queryByText(/No video yet/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("First video")).toBeInTheDocument();
+});
+
+it("ignores a late video response after changing lessons", async () => {
+  let resolveFirst!: (value: service.Video[]) => void;
+  const first = new Promise<service.Video[]>(resolve => { resolveFirst = resolve; });
+  vi.mocked(service.listLessons).mockResolvedValue([lesson, secondLesson]);
+  vi.mocked(service.listVideos).mockImplementation(id => id === "l1" ? first : Promise.resolve([secondVideo]));
+  render(<TrainingStudioPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Video Studio" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Second Lesson" }));
+  expect(await screen.findByText("Second video")).toBeInTheDocument();
+  await act(async () => { resolveFirst([video]); await first; });
+  expect(screen.queryByText("First video")).not.toBeInTheDocument();
+  expect(screen.getByText("Second video")).toBeInTheDocument();
 });
