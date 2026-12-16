@@ -465,6 +465,8 @@ async def logout_all(current: Annotated[dict, Depends(get_current_user)], reques
             "DELETE FROM user_sessions WHERE user_id=$1", uuid.UUID(current["id"])
         )
     await revoke_user_tokens(current["id"])
+    from app.core.auth import revoke_sub_tokens
+    revoke_sub_tokens(current["email"])
     asyncio.create_task(write_audit(
         current["email"], "logout_all", ip_address=_client_ip(request),
     ))
@@ -583,6 +585,8 @@ async def reset_password(body: ResetPasswordRequest, _rl: None = _auth_rl):
     if user_id_str:
         await revoke_user_tokens(user_id_str)
     if user_email:
+        from app.core.auth import revoke_sub_tokens
+        revoke_sub_tokens(user_email)
         asyncio.create_task(write_audit(user_email, "password.reset"))
     return {"message": "Password reset successfully. Please log in with your new password."}
 
@@ -701,6 +705,8 @@ async def change_password(
             uuid.UUID(current["id"]),
         )
     await revoke_user_tokens(current["id"])
+    from app.core.auth import revoke_sub_tokens
+    revoke_sub_tokens(current["email"])
     asyncio.create_task(write_audit(
         current["email"], "password.changed", ip_address=_client_ip(request),
     ))
