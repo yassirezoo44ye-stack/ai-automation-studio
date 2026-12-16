@@ -8,7 +8,7 @@ let previousOrg: string | undefined;
 beforeEach(() => {
   previousToken = session.__flow_access_token;
   previousOrg = session.__flow_org_id;
-  session.__flow_access_token = "test-access-token";
+  session.__flow_access_token = "abc";
   session.__flow_org_id = "org-1";
 });
 
@@ -30,7 +30,7 @@ it("sends the current session and organization with inventory and action request
   expect(inventory.signal).toBe(controller.signal);
   for (const [, init] of fetchMock.mock.calls as unknown as [string, RequestInit][]) {
     const headers = new Headers(init.headers);
-    expect(headers.get("Authorization")).toBe("Bearer test-access-token");
+    expect(headers.get("Authorization")).toBe("Bearer abc");
     expect(headers.get("X-Organization-Id")).toBe("org-1");
   }
   const [actionUrl, action] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
