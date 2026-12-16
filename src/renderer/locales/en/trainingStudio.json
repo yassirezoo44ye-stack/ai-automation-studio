@@ -221,6 +221,10 @@
   },
   "comingSoon": "Coming soon",
   "errors": {
+    "coursesLoadFailed": "Could not load courses. Please retry.",
+    "lessonsLoadFailed": "Could not load lessons. Please retry.",
+    "lessonContentLoadFailed": "Could not load lesson content. Please retry.",
+    "videosLoadFailed": "Could not load videos. Please retry.",
     "loadFailed":   "Failed to load. Please try again.",
     "saveFailed":   "Failed to save.",
     "deleteFailed": "Failed to delete.",
