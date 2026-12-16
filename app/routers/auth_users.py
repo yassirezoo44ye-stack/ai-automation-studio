@@ -833,24 +833,37 @@ async def revoke_session(
     return {"message": "Session revoked"}
 
 
+class DeleteAccountRequest(BaseModel):
+    email: EmailStr
+    # Required for accounts with a password; accounts created through
+    # Google/GitHub/Microsoft have none and confirm by typing their email.
+    password: str = ""
+
+
 @router.delete("/me")
 async def delete_account(
-    body: LoginRequest,
+    body: DeleteAccountRequest,
     current: Annotated[dict, Depends(get_current_user)],
     request: Request,
 ):
-    """Permanently delete account. Requires password confirmation."""
-    if body.email != current["email"]:
+    """Permanently delete account.
+
+    Password accounts confirm with their password. OAuth-only accounts
+    (password_hash NULL) previously could never delete themselves; they now
+    confirm by typing their account email while signed in."""
+    if str(body.email).strip().lower() != str(current["email"]).strip().lower():
         raise HTTPException(400, "Email does not match")
     async with get_pool().acquire() as conn:
         user = await _get_user_by_id(conn, current["id"])
-        # password_hash can be NULL for OAuth-created accounts; treat as invalid credentials
-        if not user or not user["password_hash"]:
+        if not user:
             raise HTTPException(400, "Invalid credentials")
-        if not verify_password(body.password, user["password_hash"]):
+        if user["password_hash"] and not verify_password(body.password, user["password_hash"]):
             raise HTTPException(400, "Invalid credentials")
         await conn.execute("DELETE FROM users WHERE id=$1", uuid.UUID(current["id"]))
 
+    await revoke_user_tokens(current["id"])
+    from app.core.auth import revoke_sub_tokens
+    revoke_sub_tokens(current["email"])
     await write_audit(current["email"], "account_deleted", ip_address=_client_ip(request))
     return {"message": "Account deleted"}
 
