@@ -1032,6 +1032,8 @@ function VideoStudioSection() {
   const [lessonRevision, setLessonRevision] = useState(0);
   const [videoRevision, setVideoRevision] = useState(0);
   const [videoLoadedFor, setVideoLoadedFor] = useState<string | null>(null);
+  const [creatingVideo, setCreatingVideo] = useState(false);
+  const videoSelection = useRef(0);
   const [generating, setGenerating] = useState<string | null>(null);
   const courseId = selCourse?.id;
   const lessonId = selLesson?.id;
@@ -1068,6 +1070,7 @@ function VideoStudioSection() {
 
   useEffect(() => {
     let active = true;
+    videoSelection.current += 1;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- clear data from the previous lesson
     setVideos([]); setVideoLoadedFor(null); setVideoError(false);
     if (!lessonId) { setLoadingVideos(false); return; }
@@ -1088,12 +1091,15 @@ function VideoStudioSection() {
   };
 
   const createAndGenerate = async () => {
-    if (!selLesson || !videoReady) return;
+    if (!selLesson || !videoReady || creatingVideo || generating) return;
+    const selection = videoSelection.current;
+    setCreatingVideo(true);
     try {
       const v = await createVideo(selLesson.id, { title: selLesson.title, language: "en" });
-      setVideos(prev => [...prev, v]);
+      if (selection === videoSelection.current) setVideos(prev => [...prev, v]);
       await handleGenerate(v.id);
     } catch { toast(t("errors.actionFailed"), "err"); }
+    finally { setCreatingVideo(false); }
   };
 
   return (
@@ -1150,8 +1156,8 @@ function VideoStudioSection() {
             {selLesson?.title || t("videoStudio.selectLesson")}
           </h2>
           {selLesson && (
-            <GoldButton variant="primary" onClick={createAndGenerate} disabled={!!generating || !videoReady}>
-              {generating ? t("videoStudio.generating") : t("videoStudio.generate")}
+            <GoldButton variant="primary" onClick={createAndGenerate} disabled={creatingVideo || !!generating || !videoReady}>
+              {creatingVideo || generating ? t("videoStudio.generating") : t("videoStudio.generate")}
             </GoldButton>
           )}
         </div>
@@ -1170,8 +1176,8 @@ function VideoStudioSection() {
               title={t("videoStudio.noVideo")}
               description=""
               action={
-                <GoldButton variant="primary" onClick={createAndGenerate}>
-                  {t("videoStudio.generate")}
+                <GoldButton variant="primary" onClick={createAndGenerate} disabled={creatingVideo || !!generating}>
+                  {creatingVideo || generating ? t("videoStudio.generating") : t("videoStudio.generate")}
                 </GoldButton>
               }
             />
