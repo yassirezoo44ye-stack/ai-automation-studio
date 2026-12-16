@@ -63,6 +63,8 @@ export function PackageTab({ projects, projectId: defaultProjectId, onToast }: P
   const [logs, setLogs]           = useState<LogEntry[]>([]);
   const [downloadUrl, setDownload] = useState("");
   const [files, setFiles]         = useState<{ path: string; size: number }[]>([]);
+  const [filesLoading, setFilesLoading] = useState(Boolean(defaultProjectId));
+  const [filesError, setFilesError] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [preflight, setPreflight] = useState<PreflightDTO | null>(null);
   const [pfLoading, setPfLoading] = useState(false);
@@ -84,14 +86,28 @@ export function PackageTab({ projects, projectId: defaultProjectId, onToast }: P
 
   useEffect(() => { void Promise.resolve().then(checkPreflight); }, [checkPreflight]);
 
-  useEffect(() => {
-    if (!projectId) return;
+  const loadProjectFiles = useCallback(async () => {
+    if (!projectId) {
+      setFiles([]);
+      setFilesError(false);
+      setFilesLoading(false);
+      return;
+    }
+    setFilesLoading(true);
     const path = `/api/projects/${projectId}/files`;
-    apiFetch(path)
-      .then(r => parseJSON<{ files?: { path: string; size: number }[] }>(r, path))
-      .then(d => setFiles(d.files ?? []))
-      .catch(() => {});
+    try {
+      const response = await apiFetch(path);
+      const data = await parseJSON<{ files?: { path: string; size: number }[] }>(response, path);
+      setFiles(data.files ?? []);
+      setFilesError(false);
+    } catch {
+      setFilesError(true);
+    } finally {
+      setFilesLoading(false);
+    }
   }, [projectId]);
+
+  useEffect(() => { void Promise.resolve().then(loadProjectFiles); }, [loadProjectFiles]);
 
   const addLog = (text: string, kind: LogEntry["kind"] = "info") =>
     setLogs(p => [...p, { text, kind }]);
@@ -110,6 +126,7 @@ export function PackageTab({ projects, projectId: defaultProjectId, onToast }: P
       const fr = await apiFetch(path);
       const fd2 = await parseJSON<{ files?: { path: string; size: number }[] }>(fr, path);
       setFiles(fd2.files ?? []);
+      setFilesError(false);
     } catch (e) {
       onToast(t("packageTab.uploadFailedToast", { message: (e as Error).message }), "err");
     } finally {
@@ -322,7 +339,16 @@ export function PackageTab({ projects, projectId: defaultProjectId, onToast }: P
             >{uploading ? t("packageTab.uploading") : t("packageTab.upload")}</GoldButton>
             <input ref={uploadRef} type="file" multiple style={{ display: "none" }} onChange={uploadFiles} aria-label={t("packageTab.uploadAriaLabel")} />
           </div>
-          {files.length > 0 && (
+          {filesLoading ? (
+            <div style={{ fontSize: 12, color: "var(--t4)", padding: "4px 0" }}>{t("packageTab.loadingFiles")}</div>
+          ) : filesError ? (
+            <div role="alert" style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--red)", fontSize: 12, padding: "4px 0" }}>
+              <span>{t("packageTab.loadFilesFailed")}</span>
+              <GoldButton variant="ghost" onClick={() => void loadProjectFiles()} disabled={filesLoading}>
+                {t("packageTab.retryFiles")}
+              </GoldButton>
+            </div>
+          ) : files.length > 0 && (
             <div style={{ background: "var(--bg-hover)", borderRadius: 8, border: "1px solid var(--border)", maxHeight: 120, overflowY: "auto", padding: "4px 0" }}>
               {files.map(f => (
                 <div key={f.path} style={{ padding: "4px 12px", fontSize: 11, color: "var(--t3)", display: "flex", justifyContent: "space-between" }}>

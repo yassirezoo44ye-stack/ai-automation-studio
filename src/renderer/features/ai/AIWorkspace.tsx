@@ -41,12 +41,11 @@ export function AIWorkspace() {
   }, [toast, t]);
 
   useEffect(() => {
-    apiFetch("/api/projects")
-      .then(r => parseJSON<Project[]>(r, "/api/projects"))
-      .then(setProjects)
-      .catch(() => {});
+    void Promise.resolve()
+      .then(loadProjects)
+      .catch(() => toast(t("workspace.loadProjectsError"), "err"));
     void Promise.resolve().then(loadAgents);
-  }, [loadAgents]);
+  }, [loadAgents, loadProjects, toast, t]);
 
   const handleChatWith = (agentId: string) => {
     setChatAgentId(agentId);

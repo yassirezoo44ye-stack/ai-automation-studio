@@ -16,7 +16,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { DesignProvider, useDesign } from "./stores/designStore";
-import { apiFetch } from "../../utils/api";
 import { useAppContext } from "../../contexts/app";
 import { useToast } from "../../contexts/toast";
 import { getTemplate } from "./services/templateService";
@@ -48,6 +47,9 @@ import { AICommandBar }              from "./components/Modals/AICommandBar";
 import type { DesignProject, PanelId, Tool }        from "./types/canvas.types";
 import type { Template }             from "./types/canvas.types";
 import { findById, loadJSONToCanvas } from "./utils/fabricUtils";
+import {
+  loadProjectDesign, saveProjectDesign, describePersistenceError,
+} from "./services/designPersistence";
 import styles                        from "./DesignStudio.module.css";
 
 
@@ -55,7 +57,15 @@ function DesignStudioInner() {
   const { t } = useTranslation("designStudio");
   const toast = useToast();
   const { state, dispatch, setTool, setSelectedIds, setPanel } = useDesign();
-  const { feedIntent, setFeedIntent, freshProjectEntry } = useAppContext();
+  const { feedIntent, setFeedIntent, freshProjectEntry, activeProjectId } = useAppContext();
+  // The project from the URL (/project/:id/design). null = personal default
+  // design (flat /design route), which keeps the previous behaviour.
+  const projectId = activeProjectId ?? null;
+  // A fresh entry starts a new blank design on purpose, so nothing to load.
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(freshProjectEntry ? "ready" : "loading");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   // Capture feedIntent at mount time to avoid re-running the effect on context changes
   const mountFeedIntentRef = useRef(freshProjectEntry ? null : feedIntent);
 
@@ -86,30 +96,40 @@ function DesignStudioInner() {
           bringForward, sendBackward,
           zoomIn, zoomOut, zoomReset, getThumbnail } = fabricCanvas;
 
-  // Resume last design on mount
-  const hasLoadedSavedDesignRef = useRef(false);
+  // Load this project's latest design. Re-runs when the project in the URL
+  // changes (or on "retry"). Until a load succeeds, saving stays OFF so a
+  // blank canvas can never be written over the real design.
+  const loadSeqRef = useRef(0);
   useEffect(() => {
-    if (freshProjectEntry || hasLoadedSavedDesignRef.current) return;
-    hasLoadedSavedDesignRef.current = true;
+    if (freshProjectEntry) return;
+    const seq = ++loadSeqRef.current;
+    designIdRef.current = null;
     void (async () => {
+      setLoadState("loading");
+      setLoadError(null);
       try {
-        const listRes = await apiFetch("/api/design/canvases?limit=1");
-        if (!listRes.ok) return;
-        const list = await listRes.json() as { id: string }[];
-        if (!list.length) return;
-        const detailRes = await apiFetch(`/api/design/canvases/${list[0].id}`);
-        if (!detailRes.ok) return;
-        const d = await detailRes.json() as {
-          id: string; canvas_json: object; width: number; height: number;
-        };
+        const result = await loadProjectDesign(projectId);
+        if (seq !== loadSeqRef.current) return; // a newer project/retry won
         const fc = getCanvas();
-        if (!fc) return;
-        fc.set({ width: d.width, height: d.height });
-        await loadJSONToCanvas(fc, d.canvas_json ?? {});
-        designIdRef.current = d.id;
-      } catch { /* network unavailable — start blank */ }
+        if (!fc) throw new Error("canvas not ready");
+        if (result.kind === "found") {
+          const d = result.design;
+          fc.set({ width: d.width, height: d.height });
+          await loadJSONToCanvas(fc, d.canvas_json ?? {});
+          if (seq !== loadSeqRef.current) return;
+          designIdRef.current = d.id;
+        } else {
+          // This project has no design yet: start blank, saved under THIS project.
+          fc.clear();
+        }
+        setLoadState("ready");
+      } catch (err) {
+        if (seq !== loadSeqRef.current) return;
+        setLoadError(describePersistenceError(err, "load"));
+        setLoadState("error");
+      }
     })();
-  }, [freshProjectEntry, getCanvas]);
+  }, [freshProjectEntry, getCanvas, projectId, reloadToken]);
 
   // History
   const { saveSnapshot, undo, redo, canUndo, canRedo } = useHistory(
@@ -131,33 +151,40 @@ function DesignStudioInner() {
   const persistDesign = useCallback(async (proj: DesignProject) => {
     const page = proj.pages.find(p => p.id === proj.currentPageId);
     if (!page) throw new Error("Missing canvas page");
-    const response = await apiFetch("/api/design/canvases", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        design_id: designIdRef.current,
-        name: proj.name,
-        canvas_json: page.json ?? {},
-        thumbnail: getThumbnail(),
-        width: page.width,
-        height: page.height,
-      }),
+    const { id } = await saveProjectDesign({
+      projectId,
+      designId:   designIdRef.current,
+      name:       proj.name,
+      canvasJson: page.json ?? {},
+      thumbnail:  getThumbnail(),
+      width:      page.width,
+      height:     page.height,
     });
-    if (!response.ok) throw new Error("Design save failed");
-    const data = await response.json() as { id?: string };
-    if (!data.id) throw new Error("Missing saved canvas ID");
-    designIdRef.current = data.id;
-  }, [getThumbnail]);
+    if (!id) throw new Error("Missing saved canvas ID");
+    designIdRef.current = id;
+  }, [getThumbnail, projectId]);
 
-  const markSaved = useCallback(() => dispatch({ type: "MARK_SAVED" }), [dispatch]);
-  const reportSaveError = useCallback(() => toast(t("shell.saveFailed"), "err"), [toast, t]);
-  const handleSave = useAutoSave({
+  const markSaved = useCallback(() => { setSaveError(null); dispatch({ type: "MARK_SAVED" }); }, [dispatch]);
+  const reportSaveError = useCallback((err: Error) => {
+    setSaveError(describePersistenceError(err, "save"));
+    toast(t("shell.saveFailed"), "err");
+  }, [toast, t]);
+  const saveNow = useAutoSave({
     project: state.project,
     unsaved: state.unsaved,
     onSave: persistDesign,
     onSaved: markSaved,
     onError: reportSaveError,
+    enabled: loadState === "ready",
   });
+  // Manual save is refused until the project's design has loaded.
+  const handleSave = useCallback(async () => {
+    if (loadState !== "ready") {
+      toast(loadError ?? "لم يكتمل تحميل التصميم بعد — لا يمكن الحفظ.", "err");
+      return;
+    }
+    await saveNow();
+  }, [loadState, loadError, saveNow, toast]);
 
   // Tool change handler (unchanged from original)
   const handleToolChange = useCallback((tool: Tool) => {
@@ -210,13 +237,18 @@ function DesignStudioInner() {
   }, [getCanvas, saveSnapshot]);
 
   // Consume feedIntent on mount — if sourceId matches a built-in template, apply it
-  // instead of loading the last saved canvas (hasLoadedSavedDesignRef blocks that path)
+  // instead of loading the last saved canvas
   useEffect(() => {
     const intent = mountFeedIntentRef.current;
     if (!intent?.sourceId) return;
     const tpl = getTemplate(intent.sourceId);
     if (!tpl) return;
-    hasLoadedSavedDesignRef.current = true; // prevent resume-last-design from overwriting
+    // Starting from a template = a NEW design in this project: cancel any
+    // in-flight "load latest design" so it cannot overwrite the template.
+    loadSeqRef.current++;
+    designIdRef.current = null;
+    setLoadError(null);
+    setLoadState("ready");
     void handleApplyTemplate(tpl);
     setFeedIntent(null);
   }, [handleApplyTemplate, setFeedIntent]);
@@ -274,6 +306,29 @@ function DesignStudioInner() {
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className={styles.studio}>
+      {(loadState !== "ready" || saveError) && (
+        <div
+          role={loadState === "loading" ? "status" : "alert"}
+          data-testid={`design-${loadState === "ready" ? "save-error" : loadState}`}
+          style={{
+            padding: "8px 14px", fontSize: 13, display: "flex", gap: 12, alignItems: "center",
+            background: loadState === "loading" ? "var(--bg-surface)" : "rgba(239,68,68,0.10)",
+            borderBottom: "1px solid var(--b1)", color: "var(--t1)",
+          }}
+        >
+          <span style={{ flex: 1 }}>
+            {loadState === "loading" && "جارٍ تحميل تصميم هذا المشروع…"}
+            {loadState === "error" && `${loadError} لم يُفتح مستند جديد مكانه، والحفظ التلقائي متوقف حتى ينجح التحميل.`}
+            {loadState === "ready" && saveError && `${saveError} التغييرات لم تُحفظ بعد.`}
+          </span>
+          {loadState === "error" && (
+            <button type="button" onClick={() => setReloadToken(n => n + 1)}>إعادة المحاولة</button>
+          )}
+          {loadState === "ready" && saveError && (
+            <button type="button" onClick={() => void handleSave()}>إعادة الحفظ</button>
+          )}
+        </div>
+      )}
       {/* ── Top bar (now with mode tabs + Build with AI) ─────────────────── */}
       <TopToolbar
         projectName={state.project.name}

@@ -1,0 +1,18 @@
+.flow-shorts-library { display: grid; gap: .65rem; margin-block: 1rem; min-inline-size: 0; }
+.flow-shorts-library button { min-block-size: 44px; padding: .4rem .7rem; justify-self: start; }
+.flow-shorts-library__actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.flow-shorts-library input { max-inline-size: 100%; }
+.flow-shorts-library ul { padding-inline-start: 1rem; }
+.flow-shorts-library li { overflow-wrap: anywhere; margin-block: .4rem; }
+.flow-shorts-library video { display: block; width: min(100%, 18rem); }
+.flow-training__main, .flow-training__editor { min-inline-size: 0; }
+@media (max-width: 900px) {
+  .flow-training { flex-direction: column; }
+  .flow-training__main { min-block-size: 0; }
+  .flow-training__nav, .flow-training__lessons { width: 100% !important; }
+  .flow-training__nav nav { display: flex; overflow-x: auto; }
+  .flow-training__nav nav button { width: auto !important; min-block-size: 44px; }
+  .flow-training__video { flex-direction: column; height: auto !important; }
+  .flow-training__lessons { max-block-size: 10rem; }
+  .flow-training__editor { overflow: visible !important; }
+}
