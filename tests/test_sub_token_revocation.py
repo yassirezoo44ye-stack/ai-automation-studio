@@ -50,12 +50,12 @@ def test_legacy_token_without_iat_is_revoked():
     import hmac
     import json
 
-    from app.core.config import SESSION_SECRET, TOKEN_TTL
-
+    # Sign with the secret the verifier actually holds: other tests reload
+    # app.core.config, which can leave its SESSION_SECRET out of step.
     email = _email()
-    payload = {"e": email, "exp": int(time.time()) + TOKEN_TTL, "trial": True, "dr": 30}
+    payload = {"e": email, "exp": int(time.time()) + auth.TOKEN_TTL, "trial": True, "dr": 30}
     data = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
-    sig = hmac.new(SESSION_SECRET.encode(), data.encode(), hashlib.sha256).hexdigest()
+    sig = hmac.new(auth.SESSION_SECRET.encode(), data.encode(), hashlib.sha256).hexdigest()
     legacy = f"{data}.{sig}"
     assert verify_token(legacy) is not None
     time.sleep(0.01)
