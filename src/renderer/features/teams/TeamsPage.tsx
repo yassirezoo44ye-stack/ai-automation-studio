@@ -4,7 +4,7 @@ import { SecondaryActions } from "../../shared/ui/SecondaryActions";
  * Data: GET/PATCH/DELETE /api/orgs/{id}/members*, POST .../invitations,
  *       GET/POST/PATCH/DELETE /api/orgs/{id}/teams*
  */
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, parseJSON } from "../../shared/utils/api";
 import { useToast } from "../../contexts/toast";
@@ -42,6 +42,11 @@ const ROLE_BG: Record<Role, string> = {
 };
 
 export function TeamsPage() {
+  const { currentOrgId } = useOrg();
+  return <TeamsWorkspace key={currentOrgId ?? "no-org"} />;
+}
+
+function TeamsWorkspace() {
   const { t } = useTranslation("teams");
   const toast = useToast();
   const { currentOrgId, currentOrg, orgs } = useOrg();
@@ -65,7 +70,9 @@ export function TeamsPage() {
   const [teamBusy, setTeamBusy] = useState<string | null>(null);
   const [expandedTeam, setExpandedTeam] = useState<string | null>(null);
   const [teamMembers, setTeamMembers] = useState<Record<string, TeamMember[]>>({});
-  const [teamMembersLoading, setTeamMembersLoading] = useState<string | null>(null);
+  const [teamMembersLoading, setTeamMembersLoading] = useState<Record<string, boolean>>({});
+  const [teamMembersError, setTeamMembersError] = useState<Record<string, boolean>>({});
+  const teamMemberRequests = useRef<Record<string, number>>({});
   const [addMemberUserId, setAddMemberUserId] = useState("");
   const [showGeneralChat, setShowGeneralChat] = useState(false);
   const [chatTeam, setChatTeam] = useState<string | null>(null);
@@ -80,13 +87,16 @@ export function TeamsPage() {
       const d = await parseJSON<{ members: Member[] }>(r, "/api/orgs/{id}/members");
       setMembers(d.members);
     } catch {
-      toast(t("membersList.loadMembersFailedToast"), "err");
       setMembers([]);
       setMembersError(true);
     } finally { setLoading(false); }
-  }, [currentOrgId, toast, t]);
+  }, [currentOrgId]);
 
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) void load(); });
+    return () => { active = false; };
+  }, [load]);
 
   const loadTeams = useCallback(async () => {
     if (!currentOrgId) { setTeams([]); setTeamsLoading(false); return; }
@@ -98,20 +108,16 @@ export function TeamsPage() {
       const d = await parseJSON<{ teams: Team[] }>(r, "/api/orgs/{id}/teams");
       setTeams(d.teams);
     } catch {
-      toast(t("teamsList.loadErrorTitle"), "err");
       setTeams([]);
       setTeamsError(true);
     } finally { setTeamsLoading(false); }
-  }, [currentOrgId, toast, t]);
+  }, [currentOrgId]);
 
-  useEffect(() => { void Promise.resolve().then(loadTeams); }, [loadTeams]);
-  // Collapse expanded team state when the org changes — render-time adjustment.
-  const [prevTeamsOrg, setPrevTeamsOrg] = useState(currentOrgId);
-  if (prevTeamsOrg !== currentOrgId) {
-    setPrevTeamsOrg(currentOrgId); setExpandedTeam(null); setTeamMembers({});
-    setShowGeneralChat(false); setChatTeam(null);
-  }
-
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) void loadTeams(); });
+    return () => { active = false; };
+  }, [loadTeams]);
   const createTeam = async () => {
     if (!currentOrgId || !newTeamName.trim()) return;
     setTeamSaving(true);
@@ -148,42 +154,54 @@ export function TeamsPage() {
     finally { setTeamBusy(null); }
   };
 
-  const toggleTeam = async (teamId: string) => {
-    if (expandedTeam === teamId) { setExpandedTeam(null); return; }
-    setExpandedTeam(teamId);
-    if (teamMembers[teamId] || !currentOrgId) return;
-    setTeamMembersLoading(teamId);
+  const loadTeamMembers = useCallback(async (teamId: string) => {
+    if (!currentOrgId) return;
+    const request = (teamMemberRequests.current[teamId] ?? 0) + 1;
+    teamMemberRequests.current[teamId] = request;
+    setTeamMembersLoading(prev => ({ ...prev, [teamId]: true }));
+    setTeamMembersError(prev => ({ ...prev, [teamId]: false }));
     try {
       const r = await apiFetch(`/api/orgs/${currentOrgId}/teams/${teamId}/members`);
-      if (!r.ok) throw new Error();
+      if (!r.ok) throw new Error("Team members unavailable");
       const d = await parseJSON<{ members: TeamMember[] }>(r, "team members");
-      setTeamMembers(prev => ({ ...prev, [teamId]: d.members }));
-    } catch { toast(t("teamMembers.loadFailedToast"), "err"); }
-    finally { setTeamMembersLoading(null); }
+      if (teamMemberRequests.current[teamId] === request) {
+        setTeamMembers(prev => ({ ...prev, [teamId]: d.members }));
+      }
+    } catch {
+      if (teamMemberRequests.current[teamId] !== request) return;
+      setTeamMembers(prev => { const next = { ...prev }; delete next[teamId]; return next; });
+      setTeamMembersError(prev => ({ ...prev, [teamId]: true }));
+    } finally {
+      if (teamMemberRequests.current[teamId] === request) {
+        setTeamMembersLoading(prev => ({ ...prev, [teamId]: false }));
+      }
+    }
+  }, [currentOrgId]);
+
+  const toggleTeam = (teamId: string) => {
+    setAddMemberUserId("");
+    if (expandedTeam === teamId) { setExpandedTeam(null); return; }
+    setExpandedTeam(teamId);
+    if (!teamMembers[teamId] && !teamMembersLoading[teamId]) void loadTeamMembers(teamId);
   };
 
   const addTeamMember = async (teamId: string) => {
-    if (!currentOrgId || !addMemberUserId) return;
+    const userId = addMemberUserId;
+    const loaded = teamMembers[teamId];
+    if (!currentOrgId || !userId || !loaded || teamMembersError[teamId] ||
+        !members.some(m => m.user_id === userId) || loaded.some(m => m.user_id === userId)) return;
     setTeamBusy(teamId);
     try {
       const r = await apiFetch(`/api/orgs/${currentOrgId}/teams/${teamId}/members`, {
-        method: "POST", body: JSON.stringify({ user_id: addMemberUserId }),
+        method: "POST", body: JSON.stringify({ user_id: userId }),
       });
       if (!r.ok) {
         const e = await parseJSON<{ detail?: string }>(r, "add team member").catch(() => ({ detail: undefined }));
         throw new Error(e.detail || t("teamMembers.addFailedDefault"));
       }
-      // Re-fetch from the server rather than synthesizing a row locally —
-      // the add endpoint only returns {team_id, user_id}, and the local
-      // `members` cache can be stale, which would otherwise show the raw
-      // user id in place of a name/email.
-      const mr = await apiFetch(`/api/orgs/${currentOrgId}/teams/${teamId}/members`);
-      if (mr.ok) {
-        const d = await parseJSON<{ members: TeamMember[] }>(mr, "team members");
-        setTeamMembers(prev => ({ ...prev, [teamId]: d.members }));
-      }
       setAddMemberUserId("");
       toast(t("teamMembers.addedToast"), "ok");
+      await loadTeamMembers(teamId);
     } catch (e) {
       toast((e as Error).message || t("teamMembers.addFailedDefault"), "err");
     } finally { setTeamBusy(null); }
@@ -360,8 +378,13 @@ export function TeamsPage() {
 
                   {isOpen && (
                     <div style={{ marginTop: 10, marginLeft: 4, paddingLeft: 12, borderLeft: "2px solid var(--border)" }}>
-                      {teamMembersLoading === team.id ? (
+                      {teamMembersLoading[team.id] || (!teamMembers[team.id] && !teamMembersError[team.id]) ? (
                         <div className="skeleton" style={{ height: 32, borderRadius: 8 }} />
+                      ) : teamMembersError[team.id] ? (
+                        <div role="alert" style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--red)", fontSize: 12 }}>
+                          <span>{t("teamMembers.loadFailedToast")}</span>
+                          <GoldButton variant="ghost" onClick={() => void loadTeamMembers(team.id)}>{t("teamMembers.retry")}</GoldButton>
+                        </div>
                       ) : (
                         <>
                           {tm.length === 0 && (
