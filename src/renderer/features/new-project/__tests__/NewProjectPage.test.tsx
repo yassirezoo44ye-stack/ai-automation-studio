@@ -6,9 +6,6 @@ import { createProject } from "../../app-builder/services/builderService";
 const { setPage } = vi.hoisted(() => ({ setPage: vi.fn() }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../../../contexts/app", () => ({ useAppContext: () => ({ setPage }) }));
-vi.mock("../../../icons", () => ({
-  Icons: new Proxy({} as Record<string, () => null>, { get: () => () => null }),
-}));
 vi.mock("../../app-builder/services/builderService", () => ({ createProject: vi.fn() }));
 
 const destinations = [
@@ -29,6 +26,7 @@ describe("New Project opens workspaces without creating general projects", () =>
     const choices = screen.getAllByRole("button");
     expect(choices).toHaveLength(5);
     expect(choices[0]).toHaveAccessibleName("newProject.types.application.title");
+    expect(choices[0].querySelector("img")).toHaveAttribute("src", "/flow-tk-mark.svg");
     expect(screen.getByRole("region", { name: "newProject.otherTitle" })).toContainElement(choices[4]);
     expect(screen.getByText("newProject.hint")).toBeVisible();
     expect(createProject).not.toHaveBeenCalled();

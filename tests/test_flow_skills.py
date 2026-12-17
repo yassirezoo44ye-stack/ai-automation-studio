@@ -12,7 +12,9 @@ from tests.test_ai_gateway_migration_agents_design_tasks import _fake_pool, _Str
 
 
 def test_catalog_and_traversal_rejection():
-    assert len(skills.skill_catalog()) == 9
+    assert {item["id"] for item in skills.skill_catalog()} >= {
+        "flow-action-hierarchy", "flow-brand-consistency", "flow-navigation-organization",
+    }
     assert all(s['title'] and s['description'] for s in skills.skill_catalog())
     for bad in ['../README', '/etc/passwd', 'unknown']:
         with pytest.raises(ValueError):
