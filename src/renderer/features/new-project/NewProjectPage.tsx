@@ -25,17 +25,27 @@ const OTHER_TYPES: ProjectTypeConfig[] = [
 const PROJECT_TYPES = [APPLICATION, ...OTHER_TYPES];
 const LAYOUT_KEY = "flow.new-project.layout.v1";
 
-type Layout = { primary: ProjectTypeConfig["id"]; showBrand: boolean };
-const DEFAULT_LAYOUT: Layout = { primary: "application", showBrand: true };
+type Layout = { order: ProjectTypeConfig["id"][]; showBrand: boolean };
+const DEFAULT_ORDER = PROJECT_TYPES.map(({ id }) => id);
+const DEFAULT_LAYOUT: Layout = { order: DEFAULT_ORDER, showBrand: true };
+
+function isProjectId(value: unknown): value is ProjectTypeConfig["id"] {
+  return PROJECT_TYPES.some(({ id }) => id === value);
+}
 
 function readLayout(): Layout {
   try {
     const raw = localStorage.getItem(LAYOUT_KEY);
     if (!raw) return DEFAULT_LAYOUT;
-    const value = JSON.parse(raw) as Partial<Layout> | null;
-    const primary = PROJECT_TYPES.find(({ id }) => id === value?.primary)?.id;
-    if (primary && typeof value?.showBrand === "boolean") {
-      return { primary, showBrand: value.showBrand };
+    const value = JSON.parse(raw) as { order?: unknown; primary?: unknown; showBrand?: unknown } | null;
+    if (typeof value?.showBrand !== "boolean") return DEFAULT_LAYOUT;
+    const { order, primary, showBrand } = value;
+    if (Array.isArray(order) && order.length === DEFAULT_ORDER.length
+      && order.every(isProjectId) && new Set(order).size === DEFAULT_ORDER.length) {
+      return { order, showBrand };
+    }
+    if (isProjectId(primary)) {
+      return { order: [primary, ...DEFAULT_ORDER.filter((id) => id !== primary)], showBrand };
     }
   } catch {
     // Keep the default layout when browser storage is unavailable or invalid.
@@ -51,8 +61,17 @@ export function NewProjectPage() {
   const [draft, setDraft] = useState<Layout | null>(null);
   const [saveError, setSaveError] = useState(false);
   const current = draft ?? saved;
-  const primary = PROJECT_TYPES.find(({ id }) => id === current.primary) ?? APPLICATION;
-  const alternatives = PROJECT_TYPES.filter(({ id }) => id !== primary.id);
+  const [primary, ...alternatives] = current.order.map(
+    (id) => PROJECT_TYPES.find((project) => project.id === id)!,
+  );
+
+  function swapPosition(position: number, choice: string) {
+    if (!draft || !isProjectId(choice)) return;
+    const order = [...draft.order];
+    const previousPosition = order.indexOf(choice);
+    [order[position], order[previousPosition]] = [order[previousPosition], order[position]];
+    setDraft({ ...draft, order });
+  }
 
   function saveLayout() {
     if (!draft) return;
@@ -106,23 +125,19 @@ export function NewProjectPage() {
         <fieldset className="new-project__editor">
           <legend>{t("newProject.layout.preview")}</legend>
           <p>{t("newProject.layout.before", {
-            choice: t(`newProject.types.${saved.primary}.title`),
+            choice: saved.order.map((id) => t(`newProject.types.${id}.title`)).join(" → "),
             brand: t(saved.showBrand ? "newProject.layout.brandShown" : "newProject.layout.brandHidden"),
           })}</p>
-          <label>
-            {t("newProject.layout.primary")}
-            <select
-              value={draft.primary}
-              onChange={(event) => {
-                const choice = PROJECT_TYPES.find(({ id }) => id === event.target.value);
-                if (choice) setDraft({ ...draft, primary: choice.id });
-              }}
-            >
-              {PROJECT_TYPES.map(({ id }) => (
-                <option key={id} value={id}>{t(`newProject.types.${id}.title`)}</option>
-              ))}
-            </select>
-          </label>
+          {draft.order.map((id, position) => (
+            <label key={position}>
+              {t("newProject.layout.position", { position: position + 1 })}
+              <select value={id} onChange={(event) => swapPosition(position, event.target.value)}>
+                {PROJECT_TYPES.map(({ id: option }) => (
+                  <option key={option} value={option}>{t(`newProject.types.${option}.title`)}</option>
+                ))}
+              </select>
+            </label>
+          ))}
           <label>
             <input
               type="checkbox"
@@ -134,6 +149,9 @@ export function NewProjectPage() {
           <div className="new-project__editor-actions">
             <button type="button" className="btn btn-primary" onClick={saveLayout}>
               {t("newProject.layout.save")}
+            </button>
+            <button type="button" className="btn" onClick={() => setDraft(DEFAULT_LAYOUT)}>
+              {t("newProject.layout.reset")}
             </button>
             <button type="button" className="btn" onClick={() => { setDraft(null); setSaveError(false); }}>
               {t("newProject.layout.cancel")}

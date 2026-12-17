@@ -40,21 +40,35 @@ describe("New Project opens workspaces without creating general projects", () =>
     const choices = () => screen.getAllByRole("button", { name: /^newProject\.types\./ });
     const edit = () => fireEvent.click(screen.getByRole("button", { name: "newProject.layout.edit" }));
     edit();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "saas" } });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "saas" } });
     expect(choices()[0]).toHaveAccessibleName("newProject.types.saas.title");
     expect(choices()[0]).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "newProject.layout.cancel" }));
     expect(choices()[0]).toHaveAccessibleName("newProject.types.application.title");
     edit();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "saas" } });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "saas" } });
+    fireEvent.change(screen.getAllByRole("combobox")[4], { target: { value: "design" } });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "newProject.layout.save" }));
     view.unmount();
     render(<NewProjectPage />);
     expect(choices()[0]).toHaveAccessibleName("newProject.types.saas.title");
     expect(screen.getByRole("button", { name: "newProject.types.application.title" }).querySelector("img")).toBeNull();
+    expect(choices()[4]).toHaveAccessibleName("newProject.types.design.title");
     fireEvent.click(choices()[0]);
     expect(setPage).toHaveBeenCalledExactlyOnceWith("saas-factory", { freshProject: true });
+  });
+
+  it("reads the older first-choice preference and allows previewing the default order", () => {
+    localStorage.setItem("flow.new-project.layout.v1", JSON.stringify({ primary: "business", showBrand: false }));
+    render(<NewProjectPage />);
+    const choices = () => screen.getAllByRole("button", { name: /^newProject\.types\./ });
+    expect(choices()[0]).toHaveAccessibleName("newProject.types.business.title");
+    fireEvent.click(screen.getByRole("button", { name: "newProject.layout.edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "newProject.layout.reset" }));
+    expect(choices()[0]).toHaveAccessibleName("newProject.types.application.title");
+    fireEvent.click(screen.getByRole("button", { name: "newProject.layout.cancel" }));
+    expect(choices()[0]).toHaveAccessibleName("newProject.types.business.title");
   });
 
   it.each(destinations)("%s opens %s without a project write", (type, page) => {
