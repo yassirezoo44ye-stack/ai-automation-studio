@@ -99,6 +99,8 @@ export function NewProjectPage() {
   const [saved, setSaved] = useState(readLayout);
   const [draft, setDraft] = useState<Layout | null>(null);
   const [saveError, setSaveError] = useState(false);
+  const [previousLayout, setPreviousLayout] = useState<Layout | null>(null);
+  const [layoutNotice, setLayoutNotice] = useState<"saved" | "restored" | null>(null);
   const [command, setCommand] = useState("");
   const [commandError, setCommandError] = useState(false);
   const current = draft ?? saved;
@@ -121,17 +123,35 @@ export function NewProjectPage() {
     if (next) setDraft(next);
   }
 
-  function saveLayout() {
-    if (!draft) return;
+  function persistLayout(layout: Layout): boolean {
     try {
-      localStorage.setItem(LAYOUT_KEY, JSON.stringify(draft));
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
     } catch {
       setSaveError(true);
+      return false;
+    }
+    setSaved(layout);
+    setSaveError(false);
+    return true;
+  }
+
+  function saveLayout() {
+    if (!draft) return;
+    if (draft.showBrand === saved.showBrand && draft.order.every((id, index) => id === saved.order[index])) {
+      setDraft(null);
+      setSaveError(false);
       return;
     }
-    setSaved(draft);
+    if (!persistLayout(draft)) return;
+    setPreviousLayout(saved);
+    setLayoutNotice("saved");
     setDraft(null);
-    setSaveError(false);
+  }
+
+  function undoLayout() {
+    if (!previousLayout || !persistLayout(previousLayout)) return;
+    setPreviousLayout(null);
+    setLayoutNotice("restored");
   }
 
   function renderCard({ id, page, emoji }: ProjectTypeConfig) {
@@ -222,9 +242,26 @@ export function NewProjectPage() {
           {saveError && <p role="alert">{t("newProject.layout.saveError")}</p>}
         </fieldset>
       ) : (
-        <button type="button" className="btn" onClick={() => { setDraft(saved); setCommand(""); setCommandError(false); }}>
-          {t("newProject.layout.edit")}
-        </button>
+        <>
+          <div className="new-project__editor-actions">
+            <button type="button" className="btn" onClick={() => {
+              setDraft(saved);
+              setCommand("");
+              setCommandError(false);
+              setSaveError(false);
+              setLayoutNotice(null);
+            }}>
+              {t("newProject.layout.edit")}
+            </button>
+            {previousLayout && (
+              <button type="button" className="btn" onClick={undoLayout}>
+                {t("newProject.layout.undo")}
+              </button>
+            )}
+          </div>
+          {layoutNotice && <p role="status">{t(`newProject.layout.${layoutNotice}`)}</p>}
+          {saveError && <p role="alert">{t("newProject.layout.saveError")}</p>}
+        </>
       )}
       {renderCard(primary)}
       <section className="new-project__alternatives" aria-labelledby="new-project-other">

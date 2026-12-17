@@ -98,6 +98,29 @@ describe("New Project opens workspaces without creating general projects", () =>
     },
   );
 
+  it("restores the previous order and logo after approval and persists the undo", () => {
+    const view = render(<NewProjectPage />);
+    const choices = () => screen.getAllByRole("button", { name: /^newProject\.types\./ });
+    const button = (key: string) => screen.getByRole("button", { name: `newProject.layout.${key}` });
+    fireEvent.click(button("edit"));
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "design" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(button("save"));
+    expect(choices()[0]).toHaveAccessibleName("newProject.types.design.title");
+    expect(screen.getByRole("status")).toHaveTextContent("newProject.layout.saved");
+
+    fireEvent.click(button("edit"));
+    fireEvent.click(button("save"));
+    fireEvent.click(button("undo"));
+    expect(screen.getByRole("status")).toHaveTextContent("newProject.layout.restored");
+    expect(screen.queryByRole("button", { name: "newProject.layout.undo" })).not.toBeInTheDocument();
+
+    view.unmount();
+    render(<NewProjectPage />);
+    expect(choices()[0]).toHaveAccessibleName("newProject.types.application.title");
+    expect(choices()[0].querySelector("img")).toHaveAttribute("src", "/flow-tk-mark.svg");
+  });
+
   it.each(destinations)("%s opens %s without a project write", (type, page) => {
     render(<NewProjectPage />);
     const card = screen.getByRole("button", { name: `newProject.types.${type}.title` });
