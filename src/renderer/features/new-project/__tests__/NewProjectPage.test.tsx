@@ -17,19 +17,44 @@ const destinations = [
 ];
 
 describe("New Project opens workspaces without creating general projects", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
 
   it("shows the heading, intent, and exactly five choices", () => {
     render(<NewProjectPage />);
     expect(screen.getByRole("heading", { name: "newProject.pageTitle" })).toBeInTheDocument();
     expect(screen.getByText("newProject.subtitle")).toBeInTheDocument();
-    const choices = screen.getAllByRole("button");
+    const choices = screen.getAllByRole("button", { name: /^newProject\.types\./ });
     expect(choices).toHaveLength(5);
     expect(choices[0]).toHaveAccessibleName("newProject.types.application.title");
     expect(choices[0].querySelector("img")).toHaveAttribute("src", "/flow-tk-mark.svg");
     expect(screen.getByRole("region", { name: "newProject.otherTitle" })).toContainElement(choices[4]);
     expect(screen.getByText("newProject.hint")).toBeVisible();
     expect(createProject).not.toHaveBeenCalled();
+  });
+
+  it("previews changes, cancels them, and restores an applied layout after remount", () => {
+    const view = render(<NewProjectPage />);
+    const choices = () => screen.getAllByRole("button", { name: /^newProject\.types\./ });
+    const edit = () => fireEvent.click(screen.getByRole("button", { name: "newProject.layout.edit" }));
+    edit();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "saas" } });
+    expect(choices()[0]).toHaveAccessibleName("newProject.types.saas.title");
+    expect(choices()[0]).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "newProject.layout.cancel" }));
+    expect(choices()[0]).toHaveAccessibleName("newProject.types.application.title");
+    edit();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "saas" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "newProject.layout.save" }));
+    view.unmount();
+    render(<NewProjectPage />);
+    expect(choices()[0]).toHaveAccessibleName("newProject.types.saas.title");
+    expect(screen.getByRole("button", { name: "newProject.types.application.title" }).querySelector("img")).toBeNull();
+    fireEvent.click(choices()[0]);
+    expect(setPage).toHaveBeenCalledExactlyOnceWith("saas-factory", { freshProject: true });
   });
 
   it.each(destinations)("%s opens %s without a project write", (type, page) => {

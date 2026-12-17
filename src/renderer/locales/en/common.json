@@ -107,6 +107,7 @@
     }
   },
   "newProject": {
+    "layout": {"edit":"Customize layout","preview":"Layout preview","before":"Saved layout: {{choice}} first. {{brand}}","brandShown":"Flow logo shown.","brandHidden":"Flow logo hidden.","primary":"First project option","showBrand":"Show Flow logo on the application option","save":"Apply on this browser","cancel":"Cancel preview","saveError":"This browser could not save the layout."},
     "pageTitle": "New Project",
     "subtitle": "Choose what you want to make. The next screen is where you start.",
     "types": {

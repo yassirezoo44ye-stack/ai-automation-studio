@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppContext } from "../../contexts/app";
 import BrandMark from "../../BrandMark";
@@ -21,9 +22,50 @@ const OTHER_TYPES: ProjectTypeConfig[] = [
   { id: "business",   page: "business-lab", emoji: "📊" },
 ];
 
+const PROJECT_TYPES = [APPLICATION, ...OTHER_TYPES];
+const LAYOUT_KEY = "flow.new-project.layout.v1";
+
+type Layout = { primary: ProjectTypeConfig["id"]; showBrand: boolean };
+const DEFAULT_LAYOUT: Layout = { primary: "application", showBrand: true };
+
+function readLayout(): Layout {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (!raw) return DEFAULT_LAYOUT;
+    const value = JSON.parse(raw) as Partial<Layout> | null;
+    const primary = PROJECT_TYPES.find(({ id }) => id === value?.primary)?.id;
+    if (primary && typeof value?.showBrand === "boolean") {
+      return { primary, showBrand: value.showBrand };
+    }
+  } catch {
+    // Keep the default layout when browser storage is unavailable or invalid.
+  }
+  return DEFAULT_LAYOUT;
+}
+
 export function NewProjectPage() {
   const { t } = useTranslation("common");
   const { setPage } = useAppContext();
+
+  const [saved, setSaved] = useState(readLayout);
+  const [draft, setDraft] = useState<Layout | null>(null);
+  const [saveError, setSaveError] = useState(false);
+  const current = draft ?? saved;
+  const primary = PROJECT_TYPES.find(({ id }) => id === current.primary) ?? APPLICATION;
+  const alternatives = PROJECT_TYPES.filter(({ id }) => id !== primary.id);
+
+  function saveLayout() {
+    if (!draft) return;
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(draft));
+    } catch {
+      setSaveError(true);
+      return;
+    }
+    setSaved(draft);
+    setDraft(null);
+    setSaveError(false);
+  }
 
   function renderCard({ id, page, emoji }: ProjectTypeConfig) {
     const titleId = `new-project-${id}-title`;
@@ -33,13 +75,14 @@ export function NewProjectPage() {
       <button
         type="button"
         key={id}
-        className={`new-project__card${id === "application" ? " new-project__card--featured" : ""}`}
+        className={`new-project__card${id === primary.id ? " new-project__card--featured" : ""}`}
         aria-labelledby={titleId}
         aria-describedby={`${descriptionId} ${actionId}`}
+        disabled={draft !== null}
         onClick={() => setPage(page, { freshProject: true })}
       >
         <span aria-hidden="true" className="new-project__icon">
-          {id === "application" ? <BrandMark size={26} /> : emoji}
+          {id === "application" && current.showBrand ? <BrandMark size={26} /> : emoji ?? "🚀"}
         </span>
         <span className="new-project__copy">
           <span id={titleId} className="new-project__title">{t(`newProject.types.${id}.title`)}</span>
@@ -59,10 +102,54 @@ export function NewProjectPage() {
         <h1>{t("newProject.pageTitle")}</h1>
         <p>{t("newProject.subtitle")}</p>
       </header>
-      {renderCard(APPLICATION)}
+      {draft ? (
+        <fieldset className="new-project__editor">
+          <legend>{t("newProject.layout.preview")}</legend>
+          <p>{t("newProject.layout.before", {
+            choice: t(`newProject.types.${saved.primary}.title`),
+            brand: t(saved.showBrand ? "newProject.layout.brandShown" : "newProject.layout.brandHidden"),
+          })}</p>
+          <label>
+            {t("newProject.layout.primary")}
+            <select
+              value={draft.primary}
+              onChange={(event) => {
+                const choice = PROJECT_TYPES.find(({ id }) => id === event.target.value);
+                if (choice) setDraft({ ...draft, primary: choice.id });
+              }}
+            >
+              {PROJECT_TYPES.map(({ id }) => (
+                <option key={id} value={id}>{t(`newProject.types.${id}.title`)}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.showBrand}
+              onChange={(event) => setDraft({ ...draft, showBrand: event.target.checked })}
+            />
+            {t("newProject.layout.showBrand")}
+          </label>
+          <div className="new-project__editor-actions">
+            <button type="button" className="btn btn-primary" onClick={saveLayout}>
+              {t("newProject.layout.save")}
+            </button>
+            <button type="button" className="btn" onClick={() => { setDraft(null); setSaveError(false); }}>
+              {t("newProject.layout.cancel")}
+            </button>
+          </div>
+          {saveError && <p role="alert">{t("newProject.layout.saveError")}</p>}
+        </fieldset>
+      ) : (
+        <button type="button" className="btn" onClick={() => setDraft(saved)}>
+          {t("newProject.layout.edit")}
+        </button>
+      )}
+      {renderCard(primary)}
       <section className="new-project__alternatives" aria-labelledby="new-project-other">
         <h2 id="new-project-other">{t("newProject.otherTitle")}</h2>
-        <div className="new-project__grid">{OTHER_TYPES.map(renderCard)}</div>
+        <div className="new-project__grid">{alternatives.map(renderCard)}</div>
       </section>
       <p className="new-project__hint">{t("newProject.hint")}</p>
     </div>
