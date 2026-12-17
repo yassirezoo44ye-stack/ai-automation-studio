@@ -15,7 +15,12 @@ def test_catalog_and_traversal_rejection():
     assert {item["id"] for item in skills.skill_catalog()} >= {
         "flow-action-hierarchy", "flow-brand-consistency", "flow-navigation-organization",
     }
-    assert all(s['title'] and s['description'] for s in skills.skill_catalog())
+    catalog = skills.skill_catalog()
+    assert len({item["id"] for item in catalog}) == len(catalog) == 29
+    assert {item["id"] for item in catalog} == {
+        path.parent.name for path in skills.SKILLS_ROOT.glob("*/SKILL.md")
+    }
+    assert all(item["title"] and item["description"] for item in catalog)
     for bad in ['../README', '/etc/passwd', 'unknown']:
         with pytest.raises(ValueError):
             skills.load_skill(bad)
