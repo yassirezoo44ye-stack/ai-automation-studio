@@ -71,6 +71,33 @@ describe("New Project opens workspaces without creating general projects", () =>
     expect(choices()[0]).toHaveAccessibleName("newProject.types.business.title");
   });
 
+  it.each(["SaaS first, design last, hide logo", "ساس أولاً، التصميم أخيراً، أخف الشعار"])(
+    "validates and previews a layout command without saving until approved: %s",
+    (command) => {
+      render(<NewProjectPage />);
+      const choices = () => screen.getAllByRole("button", { name: /^newProject\.types\./ });
+      fireEvent.click(screen.getByRole("button", { name: "newProject.layout.edit" }));
+      const field = screen.getByRole("textbox", { name: "newProject.layout.command" });
+      const preview = screen.getByRole("button", { name: "newProject.layout.previewCommand" });
+      fireEvent.change(field, { target: { value: "design first, unknown last" } });
+      fireEvent.click(preview);
+      expect(screen.getByRole("alert")).toHaveTextContent("newProject.layout.commandError");
+      expect(choices()[0]).toHaveAccessibleName("newProject.types.application.title");
+      fireEvent.change(field, { target: { value: command } });
+      fireEvent.click(preview);
+      expect(choices()[0]).toHaveAccessibleName("newProject.types.saas.title");
+      expect(choices()[4]).toHaveAccessibleName("newProject.types.design.title");
+      expect(screen.getByRole("checkbox")).not.toBeChecked();
+      expect(localStorage.getItem("flow.new-project.layout.v1")).toBeNull();
+      expect(setPage).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "newProject.layout.save" }));
+      expect(JSON.parse(localStorage.getItem("flow.new-project.layout.v1") ?? "{}")).toMatchObject({
+        order: ["saas", "application", "automation", "business", "design"],
+        showBrand: false,
+      });
+    },
+  );
+
   it.each(destinations)("%s opens %s without a project write", (type, page) => {
     render(<NewProjectPage />);
     const card = screen.getByRole("button", { name: `newProject.types.${type}.title` });
