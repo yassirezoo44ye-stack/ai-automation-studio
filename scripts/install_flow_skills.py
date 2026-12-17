@@ -12,8 +12,8 @@ END = '<!-- flow-skills:end -->'
 def install(skill_root: Path, instructions: Path) -> None:
     source = REPO / '.agents' / 'skills'
     sources = sorted(source.glob('flow-*/SKILL.md'))
-    if len(sources) != 9:
-        raise ValueError('Expected nine repository skills')
+    if len(sources) != 10:
+        raise ValueError('Expected ten repository skills')
     # Validate all destinations before writing; never replace unrelated content.
     for src in sources:
         destination = skill_root / src.parent.name
