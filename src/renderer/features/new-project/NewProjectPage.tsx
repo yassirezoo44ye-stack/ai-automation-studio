@@ -16,8 +16,8 @@ const APPLICATION: ProjectTypeConfig = {
 
 const OTHER_TYPES: ProjectTypeConfig[] = [
   { id: "saas",       page: "saas-factory", emoji: "🧩" },
-  { id: "design",     page: "design",       iconKey: "design",       emoji: "🎨" },
-  { id: "automation", page: "automation",   iconKey: "automation",   emoji: "⚡" },
+  { id: "design",     page: "design",       emoji: "🎨" },
+  { id: "automation", page: "automation",   emoji: "⚡" },
   { id: "business",   page: "business-lab", emoji: "📊" },
 ];
 
