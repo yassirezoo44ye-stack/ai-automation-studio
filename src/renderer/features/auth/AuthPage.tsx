@@ -513,7 +513,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
               <div style={{ textAlign: "center" }}>
                 <div style={{ fontSize: 48, marginBottom: 12 }}>📧</div>
                 <p style={{ color: "var(--t1)", fontWeight: 600, marginBottom: 6 }}>{t("verify.checkInbox")}</p>
-                <p role={verifyEmailFailed ? "alert" : undefined} style={{ color: verifyEmailFailed ? "var(--warn, #b45309)" : "var(--t3)", fontSize: 13, marginBottom: 20 }}>
+                <p role={verifyEmailFailed ? "alert" : undefined} style={{ color: verifyEmailFailed ? "var(--yellow)" : "var(--t3)", fontSize: 13, marginBottom: 20 }}>
                   {verifyEmailFailed
                     ? t("verify.notSent", { email: registeredEmail })
                     : t("verify.sentTo", { email: registeredEmail })}
