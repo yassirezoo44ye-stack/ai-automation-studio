@@ -177,7 +177,7 @@ async def test_reset_token_works_exactly_once_under_concurrency(pg_pool):
         uid = await conn.fetchval("SELECT id FROM users WHERE email=$1", email)
         await conn.execute(
             "INSERT INTO password_reset_tokens (token, user_id, expires_at) VALUES ($1,$2,$3)",
-            token, uid, datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1),
+            au._reset_token_digest(token), uid, datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1),
         )
     body = au.ResetPasswordRequest(token=token, password="An0ther!Passw0rd")
     with patch.object(au, "get_pool", return_value=pool):

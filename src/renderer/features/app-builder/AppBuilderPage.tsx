@@ -1,5 +1,6 @@
 import { BarrelButton } from "../../shared/ui/BarrelButton";
 import "./AppBuilderEntry.css";
+import { buildPromptError, promptCharacterCount, MAX_BUILD_PROMPT_CHARS } from "./services/promptValidation";
 import { StorePreview } from "./components/StorePreview";
 import { StoreSetup } from "./components/StoreSetup";
 import { SecondaryActions } from "../../shared/ui/SecondaryActions";
@@ -565,6 +566,11 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
    */
   const handleBuild = useCallback(async (prompt: string, approvedPlan?: BuildPlan | null) => {
     if (isBuildingRef.current) return;
+    const promptError = buildPromptError(prompt);
+    if (promptError) {
+      const message = t(`input.${promptError}`, { max: MAX_BUILD_PROMPT_CHARS });
+      setBuildError(message); toast(message, "err"); return;
+    }
     if (startedFresh && !freshCreatedProjectId.current && !approvedPlan) {
       setBuildError(t("entry.planApprovalRequired"));
       return;
@@ -788,6 +794,11 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
    */
   const handleStartBuild = useCallback(async (prompt: string) => {
     if (planningRef.current) return;
+    const promptError = buildPromptError(prompt);
+    if (promptError) {
+      const message = t(`input.${promptError}`, { max: MAX_BUILD_PROMPT_CHARS });
+      setBuildError(message); toast(message, "err"); return;
+    }
     setBuildError(null);
     setPendingPrompt(prompt);
     setBuildEvents([]);
@@ -819,6 +830,13 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
         setPlanState("review");
         return; // Wait for user to approve plan
       }
+      // A rejected request must not become a second, potentially billable
+      // build attempt. Keep the draft and surface a localized recovery message.
+      if (r.status >= 400 && r.status < 500) {
+        setPlanState("idle");
+        setBuildError(t("input.rejected", { status: r.status }));
+        return;
+      }
       throw new Error("Build plan unavailable");
     } catch {
       if (controller.signal.aborted) return;
@@ -832,7 +850,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
     } finally {
       if (planningRef.current === controller) planningRef.current = null;
     }
-  }, [handleBuild, buildDone, reviewRequired, draftProjectId, t]);
+  }, [handleBuild, buildDone, reviewRequired, draftProjectId, t, toast]);
 
   // ── Phase 3: Runtime handlers ──────────────────────────────────────
 
@@ -1023,7 +1041,9 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
   if (showEntry) {
     const suggestions = ["crm", "hr", "dashboard", "store"].map(key => t(`entry.examples.${key}`));
 
-    const canBuild = entryPrompt.trim().length > 0;
+    const inputError = buildPromptError(entryPrompt);
+    const inputCount = promptCharacterCount(entryPrompt);
+    const canBuild = inputError === null;
 
     return (
       <div style={{
@@ -1083,6 +1103,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
 
               {/* Textarea */}
               <textarea
+                aria-invalid={inputError === "tooLong" || undefined}
                 value={entryPrompt}
                 onChange={e => setEntryPrompt(e.target.value)}
                 onKeyDown={e => {
@@ -1093,7 +1114,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
                 }}
                 placeholder={t("entry.placeholder")}
                 aria-label={t("entry.ideaLabel")}
-                aria-describedby={uncommittedEntry ? "app-builder-next-step" : undefined}
+                aria-describedby={uncommittedEntry ? "app-builder-next-step build-prompt-feedback" : "build-prompt-feedback"}
                 rows={4}
                 style={{
                   width: "100%", boxSizing: "border-box",
@@ -1115,7 +1136,14 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
                 onBlur={e => { e.currentTarget.style.borderColor = "var(--b1)"; }}
               />
 
-              {/* Error pill — shows verbatim error message for test compatibility */}
+              <div id="build-prompt-feedback" role={inputError === "tooLong" ? "alert" : undefined}
+                style={{ fontSize: 12, marginBottom: 12, color: inputError === "tooLong" ? "var(--red)" : "var(--t4)" }}>
+                {inputError === "tooLong"
+                  ? t("input.tooLong", { max: MAX_BUILD_PROMPT_CHARS })
+                  : t("input.characters", { count: inputCount, max: MAX_BUILD_PROMPT_CHARS })}
+              </div>
+
+              {/* Error recovery preserves the full draft. */}
               {buildError && (
                 <div role="alert" style={{
                   marginBottom: 14,
