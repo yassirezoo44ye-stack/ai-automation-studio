@@ -221,6 +221,10 @@
   },
   "comingSoon": "قريباً",
   "errors": {
+    "coursesLoadFailed": "تعذّر تحميل الدورات. أعد المحاولة.",
+    "lessonsLoadFailed": "تعذّر تحميل الدروس. أعد المحاولة.",
+    "lessonContentLoadFailed": "تعذّر تحميل محتوى الدرس. أعد المحاولة.",
+    "videosLoadFailed": "تعذّر تحميل الفيديوهات. أعد المحاولة.",
     "loadFailed":    "فشل التحميل. حاول مرة أخرى.",
     "saveFailed":    "فشل الحفظ.",
     "deleteFailed":  "فشل الحذف.",

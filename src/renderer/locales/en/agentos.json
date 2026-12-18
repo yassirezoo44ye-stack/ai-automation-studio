@@ -1,6 +1,9 @@
 {
   "title": "AgentOS",
-  "badges": { "autonomous": "AUTONOMOUS", "llmReady": "LLM ✓" },
+  "badges": {
+    "autonomous": "AUTONOMOUS",
+    "llmReady": "LLM ✓"
+  },
   "refresh": "↻ Refresh",
   "tabs": {
     "terminal": "Terminal",
@@ -11,10 +14,13 @@
     "jobs": "Jobs"
   },
   "terminal": {
-    "noProject": "no active project — open App Builder first",
-    "title": "🧠 Natural Language Terminal",
     "noProject": "No active project — open App Builder first",
-    "modes": { "run": "run", "deliberate": "deliberate", "plan": "plan" },
+    "title": "🧠 Natural Language Terminal",
+    "modes": {
+      "run": "run",
+      "deliberate": "deliberate",
+      "plan": "plan"
+    },
     "placeholder": {
       "plan": "Describe your goal: build and deploy a web scraper",
       "deliberate": "Describe a task — agents will vote on who handles it",
@@ -40,10 +46,7 @@
     "ready": "Ready",
     "runs": "runs",
     "title": "⚡ Registered Agents ({{count}})",
-    "running": "RUNNING",
-    "idle": "Idle",
-    "ready": "Ready",
-    "runs": "runs"
+    "running": "RUNNING"
   },
   "executionLog": {
     "title": "📋 Execution Memory ({{count}})",
@@ -55,7 +58,13 @@
     "evolving": "Evolving…",
     "suggestButton": "Suggest",
     "suggesting": "…",
-    "stats": { "agents": "Agents", "executions": "Executions", "loopTicks": "Loop ticks", "evolutions": "Evolutions", "llm": "LLM" },
+    "stats": {
+      "agents": "Agents",
+      "executions": "Executions",
+      "loopTicks": "Loop ticks",
+      "evolutions": "Evolutions",
+      "llm": "LLM"
+    },
     "suggestedImprovements": "Suggested improvements:",
     "generateAgent": "Generate new agent:",
     "generatePlaceholder": "a rate-limiting agent that tracks API calls per user",
@@ -70,7 +79,11 @@
   },
   "jobsMonitor": {
     "title": "⚙ Background Jobs",
-    "stats": { "total": "total", "active": "active", "dead": "dead" },
+    "stats": {
+      "total": "total",
+      "active": "active",
+      "dead": "dead"
+    },
     "loading": "Loading…",
     "loadError": "Could not load jobs. Check your access or connection, then retry.",
     "retry": "Refresh jobs",
@@ -112,5 +125,12 @@
     "suggestionsReady": "{{count}} suggestion(s) ready",
     "agentCreated": "Agent created: {{name}}",
     "generateFailedDefault": "Generate failed"
+  },
+  "inventory": {
+    "empty": "No agents found.",
+    "loadFailed": "Could not load this section. Check your connection or access and retry.",
+    "retry": "Retry",
+    "loading": "Loading…",
+    "actionFailed": "The action failed. Please try again."
   }
 }

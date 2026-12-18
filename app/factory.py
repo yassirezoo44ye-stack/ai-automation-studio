@@ -797,17 +797,41 @@ def create_app() -> FastAPI:
     # ── API-only mode: redirect browser navigation to the Vercel frontend ─────
     _frontend = FRONTEND_URL.rstrip("/") if FRONTEND_URL else None
 
+    def _frontend_redirect(path: str, request: Request) -> RedirectResponse:
+        """Send a browser to the same path on the frontend, query string kept.
+
+        The host always comes from FRONTEND_URL: leading slashes or backslashes
+        in the path are dropped so it can never become //other-host, and the
+        result is checked to stay on the frontend's host.
+        """
+        from urllib.parse import urlsplit, urlunsplit
+
+        front = urlsplit(_frontend)
+        clean = path.lstrip("/\\")
+        target = urlunsplit((
+            front.scheme,
+            front.netloc,
+            front.path.rstrip("/") + ("/" + clean if clean else ""),
+            request.url.query,
+            "",
+        ))
+        if urlsplit(target).netloc != front.netloc:
+            target = _frontend
+        return RedirectResponse(url=target, status_code=302)
+
     @app.get("/", include_in_schema=False)
-    async def root():
+    async def root(request: Request):
         if _frontend:
-            return RedirectResponse(url=_frontend, status_code=302)
+            return _frontend_redirect("", request)
         return JSONResponse({"status": "ok", "service": "Flow API"})
 
     # ── SPA catch-all (MUST be last — only reached if no API route matched) ─
     @app.get("/{full_path:path}", include_in_schema=False)
-    async def spa_fallback(full_path: str):
+    async def spa_fallback(full_path: str, request: Request):
         if _frontend:
-            return RedirectResponse(url=f"{_frontend}/{full_path}", status_code=302)
+            # Keep the query string: links such as /reset-password?token=… and
+            # Stripe's /?subscribed=1 return URL need it on the frontend.
+            return _frontend_redirect(full_path, request)
         return JSONResponse({"status": "not_found", "path": full_path}, status_code=404)
 
     return app

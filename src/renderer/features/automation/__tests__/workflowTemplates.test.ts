@@ -23,7 +23,7 @@ describe("workflow templates", () => {
       .mockResolvedValueOnce(json(200, { items: [] }))
       .mockResolvedValueOnce(json(201, { id: "def-1", name: templateDefinitionName("sequential") }))
       .mockResolvedValueOnce(json(202, { run_id: "run-1", status: "pending" }));
-    await expect(runTemplate("sequential")).resolves.toBe("run-1");
+    await expect(runTemplate("sequential", "org-1")).resolves.toBe("run-1");
     const [defPath, defInit] = fetchMock.mock.calls[1];
     expect(defPath).toBe("/api/automations");
     expect(defInit?.method).toBe("POST");
@@ -37,14 +37,14 @@ describe("workflow templates", () => {
     fetchMock
       .mockResolvedValueOnce(json(200, { items: [{ id: "other", name: "x" }, { id: "def-9", name: templateDefinitionName("parallel") }] }))
       .mockResolvedValueOnce(json(202, { run_id: "run-9" }));
-    await expect(runTemplate("parallel")).resolves.toBe("run-9");
+    await expect(runTemplate("parallel", "org-1")).resolves.toBe("run-9");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).definition_id).toBe("def-9");
   });
 
   it("does not start a run when the definition can't be saved", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { items: [] })).mockResolvedValueOnce(json(500, {}));
-    await expect(runTemplate("approval")).rejects.toThrow();
+    await expect(runTemplate("approval", "org-1")).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
