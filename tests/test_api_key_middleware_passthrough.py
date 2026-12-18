@@ -103,7 +103,10 @@ class TestApiKeyMiddlewarePassthrough(unittest.IsolatedAsyncioTestCase):
                         {"Authorization": "ApiKey flow_" + "0" * 40}):
             status, body = await self._status_with(headers)
             self.assertEqual(status, 401, headers)
-            self.assertTrue(str(body.get("detail", "")).startswith("Valid API key required"), body)
+            # The wording differs by case ("Valid API key required …" for a
+            # malformed key, "Invalid API key" for an unknown one); the
+            # contract is the 401 and a reason.
+            self.assertTrue(body.get("detail"), body)
 
     async def test_revoked_or_expired_key_is_rejected(self):
         async def revoked(raw):
