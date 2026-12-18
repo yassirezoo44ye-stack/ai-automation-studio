@@ -17,7 +17,7 @@ function resultText(result: unknown): string {
 }
 
 /** Only visible for an explicit notification/deep link; never starts a run. */
-export function NotificationRunDetails({ runId, onClose }: { runId: string; onClose: () => void }) {
+export function NotificationRunDetails({ runId, onClose, refreshKey = 0 }: { runId: string; onClose: () => void; refreshKey?: number }) {
   const { t } = useTranslation("automation");
   const [run, setRun] = useState<Run | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,7 +41,7 @@ export function NotificationRunDetails({ runId, onClose }: { runId: string; onCl
       finally { if (!controller.signal.aborted) setLoading(false); }
     });
     return () => controller.abort();
-  }, [runId, revision]);
+  }, [runId, revision, refreshKey]);
   const refresh = () => setRevision(value => value + 1);
   // Follow a run that is still going, so a fast run doesn't stay on "pending".
   // Bounded: stops after ~2 minutes; the Refresh button still works after that.

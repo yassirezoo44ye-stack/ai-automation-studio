@@ -125,5 +125,10 @@
     "descriptionNoOrgs": "Automation runs belong to an organization. Create one first.",
     "descriptionHasOrgs": "Pick an organization on the Organizations page to see its automation runs.",
     "action": "Go to Organizations"
+  },
+  "lists": {
+    "tasksFailed": "Could not load tasks. Retry or check your access.",
+    "runsFailed": "Could not load workflow runs. Retry or check your access.",
+    "viewRun": "View run: {{name}}"
   }
 }
