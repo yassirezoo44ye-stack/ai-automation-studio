@@ -60,7 +60,7 @@ async def run_tool_loop(
             result: ToolResult = await tool_exec.execute(
                 tc.name, tc.arguments,
                 call_id=tc.id, user_id=user_id,
-                allowed_tools=allowed_tools,
+                allowed_tools=allowed_tools, org_id=org_id,
             )
             tool_messages.append(Message(
                 role="tool",
@@ -137,7 +137,7 @@ async def stream_tool_loop(
             result: ToolResult = await tool_exec.execute(
                 tc.name, tc.arguments,
                 call_id=tc.id, user_id=user_id,
-                allowed_tools=allowed_tools,
+                allowed_tools=allowed_tools, org_id=org_id,
             )
             yield {
                 "type":      "tool_result",

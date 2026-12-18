@@ -506,6 +506,8 @@ async def logout_all(current: Annotated[dict, Depends(get_current_user)], reques
             "DELETE FROM user_sessions WHERE user_id=$1", uuid.UUID(current["id"])
         )
     await revoke_user_tokens(current["id"])
+    from app.core.auth import revoke_sub_tokens
+    revoke_sub_tokens(current["email"])
     asyncio.create_task(write_audit(
         current["email"], "logout_all", ip_address=_client_ip(request),
     ))
@@ -630,6 +632,8 @@ async def reset_password(body: ResetPasswordRequest, _rl: None = _auth_rl):
     if user_id_str:
         await revoke_user_tokens(user_id_str)
     if user_email:
+        from app.core.auth import revoke_sub_tokens
+        revoke_sub_tokens(user_email)
         asyncio.create_task(write_audit(user_email, "password.reset"))
     return {"message": "Password reset successfully. Please log in with your new password."}
 
@@ -749,6 +753,8 @@ async def change_password(
             uuid.UUID(current["id"]),
         )
     await revoke_user_tokens(current["id"])
+    from app.core.auth import revoke_sub_tokens
+    revoke_sub_tokens(current["email"])
     asyncio.create_task(write_audit(
         current["email"], "password.changed", ip_address=_client_ip(request),
     ))
@@ -916,24 +922,37 @@ async def revoke_session(
     return {"message": "Session revoked"}
 
 
+class DeleteAccountRequest(BaseModel):
+    email: EmailStr
+    # Required for accounts with a password; accounts created through
+    # Google/GitHub/Microsoft have none and confirm by typing their email.
+    password: str = ""
+
+
 @router.delete("/me")
 async def delete_account(
-    body: LoginRequest,
+    body: DeleteAccountRequest,
     current: Annotated[dict, Depends(get_current_user)],
     request: Request,
 ):
-    """Permanently delete account. Requires password confirmation."""
-    if body.email != current["email"]:
+    """Permanently delete account.
+
+    Password accounts confirm with their password. OAuth-only accounts
+    (password_hash NULL) previously could never delete themselves; they now
+    confirm by typing their account email while signed in."""
+    if str(body.email).strip().lower() != str(current["email"]).strip().lower():
         raise HTTPException(400, "Email does not match")
     async with get_pool().acquire() as conn:
         user = await _get_user_by_id(conn, current["id"])
-        # password_hash can be NULL for OAuth-created accounts; treat as invalid credentials
-        if not user or not user["password_hash"]:
+        if not user:
             raise HTTPException(400, "Invalid credentials")
-        if not verify_password(body.password, user["password_hash"]):
+        if user["password_hash"] and not verify_password(body.password, user["password_hash"]):
             raise HTTPException(400, "Invalid credentials")
         await conn.execute("DELETE FROM users WHERE id=$1", uuid.UUID(current["id"]))
 
+    await revoke_user_tokens(current["id"])
+    from app.core.auth import revoke_sub_tokens
+    revoke_sub_tokens(current["email"])
     await write_audit(current["email"], "account_deleted", ip_address=_client_ip(request))
     return {"message": "Account deleted"}
 
@@ -1398,9 +1417,19 @@ async def microsoft_oauth_callback(request: Request, code: str | None = None, st
     except _httpx.RequestError as exc:
         raise _oauth_provider_unreachable("Microsoft", exc) from exc
 
-    email = info.get("mail") or info.get("userPrincipalName")
-    if not email:
-        raise HTTPException(400, "Microsoft did not return an email address")
+    # Graph `mail` is a directory attribute any tenant admin can set to an
+    # arbitrary address (including someone else's), so it is not proof of
+    # ownership. userPrincipalName must be on a domain the tenant has
+    # verified (or is the Microsoft-verified address of a personal account),
+    # so only it is used for sign-in and linking. Guest UPNs (#EXT#) embed a
+    # foreign address and are refused.
+    email = (info.get("userPrincipalName") or "").strip()
+    if not email or "@" not in email or "#EXT#" in email.upper():
+        raise HTTPException(
+            400,
+            "Microsoft did not return a verified sign-in address for this account. "
+            "Sign in with email and password instead.",
+        )
 
     async with get_pool().acquire() as conn:
         user = await _upsert_oauth_user(conn, email, info.get("displayName", ""), "", "microsoft",
