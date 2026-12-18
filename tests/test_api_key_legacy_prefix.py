@@ -45,3 +45,31 @@ class TestLegacyApiKeyPrefix(unittest.IsolatedAsyncioTestCase):
 
     def test_new_keys_use_flow_prefix(self):
         self.assertEqual(api_keys._PREFIX, "flow_")
+
+
+class TestMiddlewareKeyValidationAcceptsLegacyPrefix(unittest.IsolatedAsyncioTestCase):
+    """api_auth_middleware validates the presented key itself; keys issued
+    before the rename must still authenticate there, not only in
+    require_api_key()."""
+
+    async def _validate(self, headers: dict, *, active: bool = True) -> bool:
+        async def fake_lookup(raw: str):
+            return api_keys.ApiKeyRecord(
+                key_id="k1", key_hash=api_keys._hash(raw), name="t", scopes=["read"],
+                owner_id="u1", organization_id=None, active=active,
+            )
+
+        with patch.object(api_keys, "lookup_key", fake_lookup):
+            return await api_keys.validate_presented_key(_request(headers))
+
+    async def test_legacy_axon_key_is_accepted(self):
+        self.assertTrue(await self._validate({"X-API-Key": "axon_abc"}))
+
+    async def test_new_flow_key_is_accepted(self):
+        self.assertTrue(await self._validate({"Authorization": "ApiKey flow_abc"}))
+
+    async def test_revoked_key_is_refused(self):
+        self.assertFalse(await self._validate({"X-API-Key": "flow_abc"}, active=False))
+
+    async def test_unknown_prefix_is_refused(self):
+        self.assertFalse(await self._validate({"X-API-Key": "sk_abc"}))
