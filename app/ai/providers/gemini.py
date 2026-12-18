@@ -5,11 +5,16 @@ All Gemini-specific API calls are isolated to this file.
 from __future__ import annotations
 
 import base64
+import json
 import logging
+import os
 import re
 from typing import Any
 from collections.abc import AsyncGenerator
 
+import httpx
+
+from app.ai.errors import AIProviderError, AIProviderErrorCode
 from app.ai.models import (
     CompletionRequest, CompletionResponse, StreamChunk,
     ToolCall, UsageStats, Message,
@@ -101,6 +106,83 @@ def _to_gemini_tools(tools: list) -> list[dict[str, Any]]:
 class GeminiProvider(BaseProvider):
     provider_id = "gemini"
 
+    @property
+    def is_available(self) -> bool:
+        return bool(self._vertex_key()) or super().is_available
+
+    @staticmethod
+    def _vertex_key() -> str:
+        return os.getenv("VERTEX_AI_EXPRESS_API_KEY", "").strip()
+
+    def _vertex_request(
+        self, request: CompletionRequest, *, stream: bool = False,
+    ) -> tuple[str, dict[str, Any]]:
+        model = self._vertex_model(request)
+        if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]+", model):
+            raise AIProviderError(
+                AIProviderErrorCode.INVALID_REQUEST, self.provider_id, "Invalid Vertex AI model ID."
+            )
+        method = "streamGenerateContent?alt=sse" if stream else "generateContent"
+        url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:{method}"
+        payload = {
+            "contents": _to_gemini_contents(request.messages),
+            "generationConfig": {
+                "maxOutputTokens": request.max_tokens,
+                "temperature": request.temperature,
+            },
+        }
+        if request.top_p is not None:
+            payload["generationConfig"]["topP"] = request.top_p
+        system = self._extract_system(request.messages, request.system)
+        if system:
+            payload["systemInstruction"] = {"parts": [{"text": system}]}
+        if request.tools:
+            payload["tools"] = [{"functionDeclarations": _to_gemini_tools(request.tools)[0]["function_declarations"]}]
+        return url, payload
+
+    def _vertex_model(self, request: CompletionRequest) -> str:
+        if request.model and request.model != _DEFAULT_MODEL:
+            return request.model
+        return os.getenv("VERTEX_AI_EXPRESS_MODEL", "gemini-3-flash-preview").strip()
+
+    def _vertex_status(self, response: httpx.Response) -> None:
+        if response.is_success:
+            return
+        status = response.status_code
+        code = {
+            401: AIProviderErrorCode.AUTHENTICATION_FAILED,
+            403: AIProviderErrorCode.AUTHENTICATION_FAILED,
+            429: AIProviderErrorCode.RATE_LIMITED,
+        }.get(status, AIProviderErrorCode.PROVIDER_UNAVAILABLE if status >= 500
+              else AIProviderErrorCode.INVALID_REQUEST)
+        raise AIProviderError(code, self.provider_id, f"Vertex AI returned HTTP {status}.")
+
+    def _vertex_response(self, data: dict, model: str) -> CompletionResponse:
+        candidate = next(iter(data.get("candidates", [])), {})
+        parts = candidate.get("content", {}).get("parts", [])
+        calls = [part["functionCall"] for part in parts if "functionCall" in part]
+        usage = data.get("usageMetadata", {})
+        input_tokens = usage.get("promptTokenCount", 0)
+        output_tokens = usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0)
+        return CompletionResponse(
+            id=data.get("responseId", ""),
+            content="".join(part.get("text", "") for part in parts if not part.get("thought")),
+            tool_calls=[
+                ToolCall(id=call.get("id") or call["name"], name=call["name"], arguments=call.get("args", {}))
+                for call in calls
+            ],
+            finish_reason=candidate.get("finishReason", "").lower(),
+            usage=UsageStats(
+                input_tokens=input_tokens, output_tokens=output_tokens,
+                total_tokens=usage.get("totalTokenCount", input_tokens + output_tokens),
+                cost_usd=self.calculate_cost(model, input_tokens, output_tokens),
+                provider=self.provider_id, model=model,
+            ),
+        )
+
+    def _vertex_client(self, key: str) -> httpx.AsyncClient:
+        return httpx.AsyncClient(headers={"x-goog-api-key": key}, timeout=30.0)
+
     def _env_key(self) -> str:
         return "GEMINI_API_KEY"
 
@@ -142,6 +224,18 @@ class GeminiProvider(BaseProvider):
         return None
 
     async def complete(self, request: CompletionRequest) -> CompletionResponse:
+        if key := self._vertex_key():
+            url, payload = self._vertex_request(request)
+            async with self._vertex_client(key) as client:
+                response = await client.post(url, json=payload)
+                self._vertex_status(response)
+                result = self._vertex_response(response.json(), self._vertex_model(request))
+                if not (result.content or result.tool_calls):
+                    raise AIProviderError(
+                        AIProviderErrorCode.INVALID_REQUEST, self.provider_id, "Vertex AI returned no content."
+                    )
+                return result
+
         import google.generativeai as genai  # type: ignore[import]
         from google.generativeai.types import GenerationConfig  # type: ignore[import]
 
@@ -193,6 +287,36 @@ class GeminiProvider(BaseProvider):
     async def stream(
         self, request: CompletionRequest
     ) -> AsyncGenerator[StreamChunk, None]:
+        if key := self._vertex_key():
+            url, payload = self._vertex_request(request, stream=True)
+            model = self._vertex_model(request)
+            usage = None
+            finish_reason = ""
+            async with self._vertex_client(key) as client, client.stream("POST", url, json=payload) as response:
+                self._vertex_status(response)
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = json.loads(line.removeprefix("data:"))
+                    result = self._vertex_response(data, model)
+                    if result.content:
+                        yield StreamChunk(type="delta", text=result.content)
+                    for tool_call in result.tool_calls:
+                        yield StreamChunk(type="tool_call", tool_call=tool_call)
+                    if "usageMetadata" in data:
+                        usage = result.usage
+                    if result.finish_reason:
+                        finish_reason = result.finish_reason
+            if not finish_reason or finish_reason not in {"stop", "max_tokens"}:
+                raise AIProviderError(
+                    AIProviderErrorCode.PROVIDER_UNAVAILABLE, self.provider_id,
+                    "Vertex AI did not complete the response.",
+                )
+            if usage is not None:
+                yield StreamChunk(type="usage", usage=usage)
+            yield StreamChunk(type="done")
+            return
+
         import google.generativeai as genai  # type: ignore[import]
         from google.generativeai.types import GenerationConfig  # type: ignore[import]
 
