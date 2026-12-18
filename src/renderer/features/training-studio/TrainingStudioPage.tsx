@@ -1,4 +1,6 @@
+import { isShortsWorkspace } from "../../shared/utils/shortsWorkspace";
 import { ShortsExport } from "./ShortsExport";
+import { useLessonLibrary } from "./useLessonLibrary";
 import { WorkspaceDetails } from "../../shared/ui/WorkspaceDetails";
 /**
  * Training Studio — Phase 1 Production UI
@@ -14,10 +16,11 @@ import { WorkspaceDetails } from "../../shared/ui/WorkspaceDetails";
  * - Dark/light: 100% CSS token usage, no hardcoded colors
  */
 import {
-  useState, useEffect, useCallback, Fragment,
+  useState, useEffect, useCallback, useRef, Fragment,
   type ReactNode, type FormEvent, type CSSProperties, type MouseEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useOrg } from "../../contexts/OrgContext";
 import { useToast } from "../../contexts/toast";
 import {
   GoldButton, GlassCard, Dialog, KpiCard,
@@ -66,11 +69,14 @@ const SECTIONS: { id: Section; icon: ReactNode }[] = [
 export function TrainingStudioPage() {
   const { t } = useTranslation("trainingStudio");
   const [section, setSection] = useState<Section>("courses");
+  if (isShortsWorkspace(window.location.search)) {
+    return <ShortsWorkspace />;
+  }
 
   return (
-    <div style={{ display: "flex", height: "100%", overflow: "hidden", background: "var(--bg-base)" }}>
+    <div className="flow-training" style={{ display: "flex", height: "100%", overflow: "hidden", background: "var(--bg-base)" }}>
       {/* ── Left sub-nav ──────────────────────────────────────────────────── */}
-      <aside style={{
+      <aside className="flow-training__nav" style={{
         width: 200, flexShrink: 0,
         borderInlineEnd: "1px solid var(--b1)",
         background: "var(--bg-surface)",
@@ -125,9 +131,24 @@ export function TrainingStudioPage() {
       </aside>
 
       {/* ── Main content ──────────────────────────────────────────────────── */}
-      <main style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" }}>
+      <main className="flow-training__main" style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" }}>
         <SectionRouter section={section} onNavigate={setSection} />
       </main>
+    </div>
+  );
+}
+
+function ShortsWorkspace() {
+  const { t } = useTranslation("trainingStudio");
+  const org = useOrg({ optional: true });
+  return (
+    <div className="shorts-workspace">
+      <a href="/ai">{t("shorts.backToAssistant")}</a>
+      <h1>{t("shorts.workspaceTitle")}</h1>
+      <p>{t("shorts.privateExportNote")}</p>
+      {org?.loading ? <p role="status">{t("shorts.loadingWorkspace")}</p>
+        : org?.currentOrg ? <ShortsExport key={org.currentOrg.id} orgId={org.currentOrg.id} />
+          : <p><a href="/organizations">{t("shorts.selectWorkspace")}</a></p>}
     </div>
   );
 }
@@ -288,6 +309,7 @@ function CoursesSection() {
 
   const load = useCallback(() => {
     setLoading(true);
+    setError(null);
     listCourses({ limit: 100 })
       .then(setCourses)
       .catch(() => setError(t("errors.loadFailed")))
@@ -479,6 +501,8 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
   const [lessons,     setLessons]     = useState<Lesson[]>([]);
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
   const [loadingL,    setLoadingL]    = useState(true);
+  const [lessonLoadError, setLessonLoadError] = useState(false);
+  const lessonRequest = useRef(0);
   const [dirty,       setDirty]       = useState(false);
   const [saving,      setSaving]      = useState(false);
   const [status, setStatus] = useState(course.status);
@@ -489,19 +513,29 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
   const [editDesc,  _setEditDesc] = useState(course.description ?? "");
 
   const loadLessons = useCallback(() => {
+    const request = ++lessonRequest.current;
     setLoadingL(true);
-    listLessons(course.id)
+    setLessonLoadError(false);
+    void listLessons(course.id)
       .then(ls => {
+        if (request !== lessonRequest.current) return;
         setLessons(ls);
-        // Functional update: auto-selects first lesson only if none is selected yet.
-        setActiveLesson(prev => prev ?? ls[0] ?? null);
+        setActiveLesson(prev => ls.find(l => l.id === prev?.id) ?? ls[0] ?? null);
       })
-      .catch(() => {})
-      .finally(() => setLoadingL(false));
+      .catch(() => {
+        if (request !== lessonRequest.current) return;
+        setLessons([]);
+        setActiveLesson(null);
+        setLessonLoadError(true);
+      })
+      .finally(() => { if (request === lessonRequest.current) setLoadingL(false); });
   }, [course.id]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- loadLessons sets loadingL=true before async fetch; intentional loading-indicator pattern
-  useEffect(() => { loadLessons(); }, [loadLessons]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) loadLessons(); });
+    return () => { active = false; lessonRequest.current += 1; };
+  }, [loadLessons]);
 
   const saveCourse = async () => {
     if (!dirty) return;
@@ -610,6 +644,7 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
             </span>
             <button
               onClick={addLesson}
+              disabled={loadingL || lessonLoadError}
               title={t("courseBuilder.lessons.add")}
               aria-label={t("courseBuilder.lessons.add")}
               style={{ background: "none", border: "none", cursor: "pointer", color: "var(--accent)", fontSize: 18, lineHeight: 1, padding: "2px 4px" }}
@@ -618,6 +653,8 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
 
           {loadingL ? (
             <div style={{ padding: 14 }}><SkeletonCard /></div>
+          ) : lessonLoadError ? (
+            <div style={{ padding: 10 }}><ErrorBanner message={t("errors.lessonsLoadFailed")} onRetry={loadLessons} /></div>
           ) : lessons.length === 0 ? (
             <div style={{ padding: "24px 14px", textAlign: "center", color: "var(--t4)", fontSize: 12 }}>
               {t("courseBuilder.lessons.empty")}
@@ -676,11 +713,15 @@ function CourseBuilder({ course, onBack }: { course: Course; onBack: () => void 
         <div style={{ flex: 1, overflowY: "auto", padding: "24px 28px" }}>
           {activeLesson ? (
             <LessonEditor
+              key={activeLesson.id}
               lesson={activeLesson}
               courseId={course.id}
-              onChange={updated => setLessons(prev => prev.map(l => l.id === updated.id ? updated : l))}
+              onChange={updated => {
+                setLessons(prev => prev.map(l => l.id === updated.id ? updated : l));
+                setActiveLesson(prev => prev?.id === updated.id ? updated : prev);
+              }}
             />
-          ) : (
+          ) : !lessonLoadError && !loadingL && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: "var(--t4)", fontSize: 13 }}>
               {t("courseBuilder.lessons.empty")}
             </div>
@@ -723,6 +764,8 @@ function LessonEditor({ lesson, courseId: _courseId, onChange }: {
   const [videos,  setVideos]  = useState<Video[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [dataError, setDataError] = useState(false);
+  const [dataRevision, setDataRevision] = useState(0);
 
   // Script editor modal
   const [scriptOpen, setScriptOpen] = useState(false);
@@ -738,20 +781,30 @@ function LessonEditor({ lesson, courseId: _courseId, onChange }: {
   const [generatingVideo, setGeneratingVideo] = useState<string | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronously syncing editor state from new lesson prop, then loading associated data; batched in React 18
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync the editor after a confirmed lesson update
     setTitle(lesson.title);
     setDesc(lesson.description ?? "");
     setDirty(false);
+  }, [lesson.title, lesson.description]);
+
+  useEffect(() => {
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading state is reset for each request
     setLoadingData(true);
+    setDataError(false);
     Promise.all([
       listScripts(lesson.id),
       listVideos(lesson.id),
       listQuizzes(lesson.id),
     ])
-      .then(([s, v, q]) => { setScripts(s); setVideos(v); setQuizzes(q); })
-      .catch(() => {})
-      .finally(() => setLoadingData(false));
-  }, [lesson.id, lesson.title, lesson.description]);
+      .then(([s, v, q]) => {
+        if (!active) return;
+        setScripts(s); setVideos(v); setQuizzes(q);
+      })
+      .catch(() => { if (active) setDataError(true); })
+      .finally(() => { if (active) setLoadingData(false); });
+    return () => { active = false; };
+  }, [lesson.id, dataRevision]);
 
   const saveLesson = async () => {
     setSaving(true);
@@ -830,7 +883,9 @@ function LessonEditor({ lesson, courseId: _courseId, onChange }: {
         </div>
       </div>
 
-      {loadingData ? <SkeletonCard /> : (
+      {loadingData ? <SkeletonCard /> : dataError ? (
+        <ErrorBanner message={t("errors.lessonContentLoadFailed")} onRetry={() => setDataRevision(v => v + 1)} />
+      ) : (
         <>
           {/* Script */}
           <ContentSection
@@ -963,33 +1018,70 @@ function LessonEditor({ lesson, courseId: _courseId, onChange }: {
 function VideoStudioSection() {
   const { t } = useTranslation("trainingStudio");
   const toast = useToast();
-  const [courses,  setCourses]  = useState<Course[]>([]);
-  const [lessons,  setLessons]  = useState<Lesson[]>([]);
-  const [videos,   setVideos]   = useState<Video[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [videos, setVideos] = useState<Video[]>([]);
   const [selCourse, setSelCourse] = useState<Course | null>(null);
   const [selLesson, setSelLesson] = useState<Lesson | null>(null);
-  const [loading,  setLoading]  = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [loadingLessons, setLoadingLessons] = useState(false);
+  const [loadingVideos, setLoadingVideos] = useState(false);
+  const [courseError, setCourseError] = useState(false);
+  const [lessonError, setLessonError] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+  const [courseRevision, setCourseRevision] = useState(0);
+  const [lessonRevision, setLessonRevision] = useState(0);
+  const [videoRevision, setVideoRevision] = useState(0);
+  const [videoLoadedFor, setVideoLoadedFor] = useState<string | null>(null);
+  const [creatingVideo, setCreatingVideo] = useState(false);
+  const videoSelection = useRef(0);
   const [generating, setGenerating] = useState<string | null>(null);
+  const courseId = selCourse?.id;
+  const lessonId = selLesson?.id;
+  const videoReady = !!lessonId && videoLoadedFor === lessonId && !loadingVideos && !videoError;
 
   useEffect(() => {
-    listCourses({ limit: 100 })
-      .then(cs => { setCourses(cs); if (cs.length > 0) setSelCourse(cs[0]); })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset loading state for a new request
+    setLoading(true);
+    setCourseError(false);
+    void listCourses({ limit: 100 })
+      .then(cs => {
+        if (!active) return;
+        setCourses(cs);
+        setSelCourse(prev => cs.find(c => c.id === prev?.id) ?? cs[0] ?? null);
+      })
+      .catch(() => { if (active) { setCourses([]); setSelCourse(null); setCourseError(true); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [courseRevision]);
 
   useEffect(() => {
-    if (!selCourse) return;
-    listLessons(selCourse.id)
-      .then(ls => { setLessons(ls); setSelLesson(ls[0] ?? null); })
-      .catch(() => setLessons([]));
-  }, [selCourse]);
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clear the previous course selection
+    setLessons([]); setSelLesson(null); setLessonError(false);
+    if (!courseId) { setLoadingLessons(false); return; }
+    setLoadingLessons(true);
+    void listLessons(courseId)
+      .then(ls => { if (active) { setLessons(ls); setSelLesson(ls[0] ?? null); } })
+      .catch(() => { if (active) setLessonError(true); })
+      .finally(() => { if (active) setLoadingLessons(false); });
+    return () => { active = false; };
+  }, [courseId, lessonRevision]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale video list immediately when lesson is deselected; avoids async fetch for null lesson
-    if (!selLesson) { setVideos([]); return; }
-    listVideos(selLesson.id).then(setVideos).catch(() => setVideos([]));
-  }, [selLesson]);
+    let active = true;
+    videoSelection.current += 1;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clear data from the previous lesson
+    setVideos([]); setVideoLoadedFor(null); setVideoError(false);
+    if (!lessonId) { setLoadingVideos(false); return; }
+    setLoadingVideos(true);
+    void listVideos(lessonId)
+      .then(vs => { if (active) { setVideos(vs); setVideoLoadedFor(lessonId); } })
+      .catch(() => { if (active) setVideoError(true); })
+      .finally(() => { if (active) setLoadingVideos(false); });
+    return () => { active = false; };
+  }, [lessonId, videoRevision]);
 
   const handleGenerate = async (videoId: string) => {
     setGenerating(videoId);
@@ -1000,26 +1092,34 @@ function VideoStudioSection() {
   };
 
   const createAndGenerate = async () => {
-    if (!selLesson) return;
+    if (!selLesson || !videoReady || creatingVideo || generating) return;
+    const selection = videoSelection.current;
+    setCreatingVideo(true);
     try {
       const v = await createVideo(selLesson.id, { title: selLesson.title, language: "en" });
-      setVideos(prev => [...prev, v]);
+      if (selection === videoSelection.current) setVideos(prev => [...prev, v]);
       await handleGenerate(v.id);
     } catch { toast(t("errors.actionFailed"), "err"); }
+    finally { setCreatingVideo(false); }
   };
 
   return (
-    <div style={{ display: "flex", height: "100%" }}>
+    <div className="flow-training__video" style={{ display: "flex", height: "100%" }}>
       {/* Left: course + lesson selector */}
-      <aside style={{ width: 220, flexShrink: 0, borderInlineEnd: "1px solid var(--b1)", background: "var(--bg-surface)", display: "flex", flexDirection: "column", overflowY: "auto" }}>
+      <aside className="flow-training__lessons" style={{ width: 220, flexShrink: 0, borderInlineEnd: "1px solid var(--b1)", background: "var(--bg-surface)", display: "flex", flexDirection: "column", overflowY: "auto" }}>
         <div style={{ padding: "14px 14px 8px" }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--t4)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
             {t("courses.title")}
           </div>
-          {loading ? <SkeletonCard /> : (
+          {loading ? <SkeletonCard /> : courseError ? (
+            <ErrorBanner message={t("errors.coursesLoadFailed")} onRetry={() => setCourseRevision(v => v + 1)} />
+          ) : (
             <select
               value={selCourse?.id ?? ""}
-              onChange={e => setSelCourse(courses.find(c => c.id === e.target.value) ?? null)}
+              onChange={e => {
+                setSelLesson(null); setLessons([]); setVideos([]);
+                setSelCourse(courses.find(c => c.id === e.target.value) ?? null);
+              }}
               style={{ ...selectStyle, width: "100%" }}
             >
               {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
@@ -1030,7 +1130,9 @@ function VideoStudioSection() {
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--t4)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
             {t("courseBuilder.lessons.title")}
           </div>
-          {lessons.map(l => (
+          {loadingLessons ? <SkeletonCard /> : lessonError ? (
+            <ErrorBanner message={t("errors.lessonsLoadFailed")} onRetry={() => setLessonRevision(v => v + 1)} />
+          ) : lessons.map(l => (
             <button
               key={l.id}
               onClick={() => setSelLesson(l)}
@@ -1049,21 +1151,25 @@ function VideoStudioSection() {
       </aside>
 
       {/* Center: video preview */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflowY: "auto" }}>
+      <div className="flow-training__editor" style={{ flex: 1, display: "flex", flexDirection: "column", overflowY: "auto" }}>
         <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--b1)", display: "flex", alignItems: "center", gap: 12 }}>
           <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--t1)", flex: 1 }}>
             {selLesson?.title || t("videoStudio.selectLesson")}
           </h2>
           {selLesson && (
-            <GoldButton variant="primary" onClick={createAndGenerate} disabled={!!generating}>
-              {generating ? t("videoStudio.generating") : t("videoStudio.generate")}
+            <GoldButton variant="primary" onClick={createAndGenerate} disabled={creatingVideo || !!generating || !videoReady}>
+              {creatingVideo || generating ? t("videoStudio.generating") : t("videoStudio.generate")}
             </GoldButton>
           )}
         </div>
 
         <div style={{ padding: "20px 24px" }}>
-          <ShortsExport />
-          {!selLesson ? (
+          <ScopedShortsExport />
+          {videoError ? (
+            <ErrorBanner message={t("errors.videosLoadFailed")} onRetry={() => setVideoRevision(v => v + 1)} />
+          ) : loadingLessons || (selLesson && !videoReady) ? (
+            <SkeletonCard />
+          ) : !selLesson ? (
             <EmptyState icon={<VideoIconLg />} title={t("videoStudio.selectLesson")} description="" />
           ) : videos.length === 0 ? (
             <EmptyState
@@ -1071,8 +1177,8 @@ function VideoStudioSection() {
               title={t("videoStudio.noVideo")}
               description=""
               action={
-                <GoldButton variant="primary" onClick={createAndGenerate}>
-                  {t("videoStudio.generate")}
+                <GoldButton variant="primary" onClick={createAndGenerate} disabled={creatingVideo || !!generating}>
+                  {creatingVideo || generating ? t("videoStudio.generating") : t("videoStudio.generate")}
                 </GoldButton>
               }
             />
@@ -1148,43 +1254,50 @@ function VideoCard({ video, onGenerate, generating }: { video: Video; onGenerate
 // SCRIPTS
 // ─────────────────────────────────────────────────────────────────────────────
 
+function LessonLibrarySelectors({ courses, lessons, courseId, lessonId, selectCourse, selectLesson }: {
+  courses: Course[]; lessons: Lesson[]; courseId: string; lessonId: string;
+  selectCourse: (id: string) => void; selectLesson: (id: string) => void;
+}) {
+  const { t } = useTranslation("trainingStudio");
+  return (
+    <div style={{ display: "flex", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
+      {courses.length > 0 && (
+        <select aria-label={t("courses.title")} value={courseId} onChange={e => selectCourse(e.target.value)} style={selectStyle}>
+          {courses.map(course => <option key={course.id} value={course.id}>{course.title}</option>)}
+        </select>
+      )}
+      {lessons.length > 0 && (
+        <select aria-label={t("courseBuilder.lessons.title")} value={lessonId} onChange={e => selectLesson(e.target.value)} style={selectStyle}>
+          {lessons.map(lesson => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
+
+function LessonLibraryError({ stage, onRetry }: { stage: "courses" | "lessons" | "items"; onRetry: () => void }) {
+  const { t } = useTranslation("trainingStudio");
+  const message = stage === "courses" ? t("errors.coursesLoadFailed")
+    : stage === "lessons" ? t("errors.lessonsLoadFailed") : t("errors.lessonContentLoadFailed");
+  return <ErrorBanner message={message} onRetry={onRetry} />;
+}
+
 function ScriptsSection() {
   const toast = useToast();
   const { t, i18n } = useTranslation("trainingStudio");
-  const [courses,  setCourses]  = useState<Course[]>([]);
-  const [lessons,  setLessons]  = useState<Lesson[]>([]);
-  const [scripts,  setScripts]  = useState<Script[]>([]);
-  const [selCourse, setSelCourse] = useState<Course | null>(null);
-  const [selLesson, setSelLesson] = useState<Lesson | null>(null);
-  const [loading,   setLoading]  = useState(true);
-  const [adding,    setAdding]   = useState(false);
-  const [content,   setContent]  = useState("");
-  const [saving,    setSaving]   = useState(false);
-
-  useEffect(() => {
-    listCourses({ limit: 100 })
-      .then(cs => { setCourses(cs); if (cs.length > 0) setSelCourse(cs[0]); })
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    if (!selCourse) return;
-    listLessons(selCourse.id).then(ls => { setLessons(ls); setSelLesson(ls[0] ?? null); }).catch(() => {});
-  }, [selCourse]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale script list when lesson is deselected; guard is synchronous by design
-    if (!selLesson) { setScripts([]); return; }
-    listScripts(selLesson.id).then(setScripts).catch(() => setScripts([]));
-  }, [selLesson]);
+  const { courses, lessons, items: scripts, courseId, lessonId, selectCourse, selectLesson,
+    loading, error, retry, ready, updateItemsFor } = useLessonLibrary(listScripts);
+  const [adding, setAdding] = useState(false);
+  const [content, setContent] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selLesson) return;
+    if (!ready) return;
     setSaving(true);
     try {
-      const s = await createScript(selLesson.id, { content: content.trim() });
-      setScripts(prev => [s, ...prev]);
+      const s = await createScript(lessonId, { content: content.trim() });
+      updateItemsFor(lessonId, prev => [s, ...prev]);
       setContent(""); setAdding(false);
     } catch { toast(t("errors.actionFailed"), "err"); } finally { setSaving(false); }
   };
@@ -1192,23 +1305,10 @@ function ScriptsSection() {
   return (
     <PageShell
       title={t("scripts.title")}
-      action={selLesson ? <GoldButton variant="primary" onClick={() => setAdding(true)}>+ {t("scripts.add")}</GoldButton> : undefined}
+      action={ready ? <GoldButton variant="primary" onClick={() => setAdding(true)}>+ {t("scripts.add")}</GoldButton> : undefined}
     >
-      {/* Selectors */}
-      <div style={{ display: "flex", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
-        {loading ? null : (
-          <>
-            <select value={selCourse?.id ?? ""} onChange={e => setSelCourse(courses.find(c => c.id === e.target.value) ?? null)} style={selectStyle}>
-              {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
-            </select>
-            <select value={selLesson?.id ?? ""} onChange={e => setSelLesson(lessons.find(l => l.id === e.target.value) ?? null)} style={selectStyle}>
-              {lessons.map(l => <option key={l.id} value={l.id}>{l.title}</option>)}
-            </select>
-          </>
-        )}
-      </div>
-
-      {!selLesson ? (
+      <LessonLibrarySelectors {...{ courses, lessons, courseId, lessonId, selectCourse, selectLesson }} />
+      {error ? <LessonLibraryError stage={error} onRetry={retry} /> : loading ? <SkeletonCard /> : !lessonId ? (
         <EmptyState icon={<ScriptIconLg />} title={t("scripts.selectLesson")} description="" />
       ) : scripts.length === 0 ? (
         <EmptyState
@@ -1260,13 +1360,10 @@ function ScriptsSection() {
 function QuizzesSection() {
   const { t } = useTranslation("trainingStudio");
   const toast = useToast();
-  const [courses,  setCourses]  = useState<Course[]>([]);
-  const [lessons,  setLessons]  = useState<Lesson[]>([]);
-  const [quizzes,  setQuizzes]  = useState<Quiz[]>([]);
-  const [selCourse, setSelCourse] = useState<Course | null>(null);
-  const [selLesson, setSelLesson] = useState<Lesson | null>(null);
-  const [selQuiz,   setSelQuiz]   = useState<Quiz | null>(null);
-  const [loading,   setLoading]   = useState(true);
+  const { courses, lessons, items: quizzes, courseId, lessonId, selectCourse, selectLesson,
+    loading, error, retry, ready, updateItemsFor } = useLessonLibrary(listQuizzes);
+  const [selectedQuizId, setSelectedQuizId] = useState<string | null>(null);
+  const selQuiz = quizzes.find(quiz => quiz.id === selectedQuizId) ?? quizzes[0] ?? null;
   const [creating,  setCreating]  = useState(false);
   const [quizTitle, setQuizTitle] = useState("");
   const [savingQ,   setSavingQ]   = useState(false);
@@ -1281,30 +1378,14 @@ function QuizzesSection() {
   const [addingQ,  setAddingQ]  = useState(false);
   const [savingQQ, setSavingQQ] = useState(false);
 
-  useEffect(() => {
-    listCourses({ limit: 100 })
-      .then(cs => { setCourses(cs); if (cs.length > 0) setSelCourse(cs[0]); })
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    if (!selCourse) return;
-    listLessons(selCourse.id).then(ls => { setLessons(ls); setSelLesson(ls[0] ?? null); }).catch(() => {});
-  }, [selCourse]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale quiz list when lesson is deselected; guard is synchronous by design
-    if (!selLesson) { setQuizzes([]); setSelQuiz(null); return; }
-    listQuizzes(selLesson.id).then(qs => { setQuizzes(qs); setSelQuiz(qs[0] ?? null); }).catch(() => setQuizzes([]));
-  }, [selLesson]);
-
   const createQ = async (e: FormEvent) => {
     e.preventDefault();
+    if (!ready) return;
     setSavingQ(true);
     try {
-      const q = await createQuiz(selLesson!.id, { title: quizTitle.trim() });
-      setQuizzes(prev => [...prev, q]);
-      setSelQuiz(q); setCreating(false); setQuizTitle("");
+      const q = await createQuiz(lessonId, { title: quizTitle.trim() });
+      updateItemsFor(lessonId, prev => [...prev, q]);
+      setSelectedQuizId(q.id); setCreating(false); setQuizTitle("");
     } catch { toast(t("errors.actionFailed"), "err"); } finally { setSavingQ(false); }
   };
 
@@ -1327,20 +1408,9 @@ function QuizzesSection() {
 
   return (
     <PageShell title={t("quizzes.title")}>
-      {/* Selectors */}
-      {!loading && (
-        <div style={{ display: "flex", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
-          <select value={selCourse?.id ?? ""} onChange={e => setSelCourse(courses.find(c => c.id === e.target.value) ?? null)} style={selectStyle}>
-            {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
-          </select>
-          <select value={selLesson?.id ?? ""} onChange={e => setSelLesson(lessons.find(l => l.id === e.target.value) ?? null)} style={selectStyle}>
-            {lessons.map(l => <option key={l.id} value={l.id}>{l.title}</option>)}
-          </select>
-          {selLesson && <GoldButton variant="primary" onClick={() => setCreating(true)}>+ {t("quizzes.add")}</GoldButton>}
-        </div>
-      )}
-
-      {!selLesson ? (
+      <LessonLibrarySelectors {...{ courses, lessons, courseId, lessonId, selectCourse, selectLesson }} />
+      {ready && <GoldButton variant="primary" onClick={() => setCreating(true)}>+ {t("quizzes.add")}</GoldButton>}
+      {error ? <LessonLibraryError stage={error} onRetry={retry} /> : loading ? <SkeletonCard /> : !lessonId ? (
         <EmptyState icon={<QuizIconLg />} title={t("quizzes.selectLesson")} description="" />
       ) : quizzes.length === 0 ? (
         <EmptyState icon={<QuizIconLg />} title={t("quizzes.empty")} description="" action={<GoldButton variant="primary" onClick={() => setCreating(true)}>+ {t("quizzes.add")}</GoldButton>} />
@@ -1351,7 +1421,7 @@ function QuizzesSection() {
             {quizzes.map(q => (
               <button
                 key={q.id}
-                onClick={() => setSelQuiz(q)}
+                onClick={() => setSelectedQuizId(q.id)}
                 style={{
                   display: "block", width: "100%", textAlign: "start",
                   padding: "9px 12px", borderRadius: 9, border: "none",
@@ -1879,3 +1949,9 @@ function SearchIcon() { return <svg width="13" height="13" viewBox="0 0 24 24" f
 function ChevronLeftIcon(){return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>; }
 function CheckCircleIcon(){return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>; }
 function SpinnerIcon(){return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>; }
+
+
+function ScopedShortsExport() {
+  const orgId = useOrg({ optional: true })?.currentOrg?.id ?? null;
+  return <ShortsExport key={orgId ?? "no-org"} orgId={orgId} />;
+}

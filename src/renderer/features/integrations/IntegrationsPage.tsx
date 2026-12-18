@@ -556,7 +556,7 @@ export function IntegrationsPage() {
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", overflow: "hidden", background: "var(--bg-base)" }}>
       {/* ── Top bar ── */}
-      <div style={{ padding: "20px 28px", borderBottom: "1px solid var(--b1)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexShrink: 0, background: "var(--bg-surface)" }}>
+      <div style={{ padding: "20px 28px", borderBottom: "1px solid var(--b1)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16, flexShrink: 0, background: "var(--bg-surface)" }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: "var(--t1)" }}>{t("header.title")}</h1>
           <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--t4)" }}>
@@ -564,17 +564,17 @@ export function IntegrationsPage() {
             {t("header.subtitle", { connected: connectedCount, available: backendCount })}
           </p>
         </div>
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
           {/* Search */}
           <div style={{ position: "relative" }}>
-            <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--t4)" }}>
+            <span style={{ position: "absolute", insetInlineStart: 10, top: "50%", transform: "translateY(-50%)", color: "var(--t4)" }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
             </span>
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={t("search.placeholder")}
-              style={{ padding: "8px 12px 8px 32px", borderRadius: 8, border: "1px solid var(--b1)", background: "var(--bg-card)", color: "var(--t1)", fontSize: 13, width: 220, outline: "none" }}
+              style={{ padding: "8px 12px", paddingInlineStart: 32, borderRadius: 8, border: "1px solid var(--b1)", background: "var(--bg-card)", color: "var(--t1)", fontSize: 13, width: 220, maxWidth: "100%", outline: "none" }}
             />
           </div>
           {/* Refresh */}

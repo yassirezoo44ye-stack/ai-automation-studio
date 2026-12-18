@@ -6,7 +6,8 @@
       "agents": "Agents"
     },
     "newAgent": "+ New Agent",
-    "loadAgentsError": "Could not load agents"
+    "loadAgentsError": "Could not load agents",
+    "loadProjectsError": "Could not load projects. Check your connection or access and try again."
   },
   "agentsTab": {
     "form": {
@@ -58,6 +59,7 @@
   },
   "chatTab": {
     "sidebar": {
+      "conversations": "Conversations",
       "demoProject": "Demo Project",
       "defaultAgent": "🤖 Claude (default)",
       "newChat": "+ New Chat",
@@ -78,6 +80,10 @@
       "loadError": "Failed to load tasks."
     },
     "messages": {
+      "openShortsStudio": "Open Shorts Studio",
+      "waiting": "Waiting for a reply",
+      "emptyReply": "No reply text was received. You can rephrase your request and try again.",
+      "stopped": "You stopped the reply.",
       "loading": "Loading conversation…",
       "loadError": "Failed to load this conversation.",
       "emptyAgentName": "Flow AI",

@@ -44,9 +44,9 @@
   },
   "workflows": {
     "freshHint": "Nothing is running yet as a result of opening this page. Browse the templates below before starting a demo.",
-    "activeRuns": "Active Workflow Runs",
+    "activeRuns": "Recent workflow runs",
     "refresh": "↻ Refresh",
-    "empty": "No active runs — start a workflow below.",
+    "empty": "No runs yet — run a template below.",
     "stepsProgress": "{{done}}/{{total}} steps",
     "status": {
       "running": "Running",
@@ -70,10 +70,6 @@
       "approval": {
         "name": "Human-in-the-Loop",
         "desc": "Pause at checkpoints for manual review and approval"
-      },
-      "saga": {
-        "name": "Saga (Compensating)",
-        "desc": "Distributed transaction with automatic rollback"
       }
     },
     "pipelineTitle": "How Automations Work",
@@ -89,11 +85,15 @@
       "actionSub": "Transform / Run",
       "integration": "Integration",
       "integrationSub": "External App"
-    }
+    },
+    "templatesNote": "Each template is saved as a workflow in your organization and really runs. Its steps are demo steps that don't touch any external system."
   },
   "approvals": {
     "title": "Pending Approvals",
     "empty": "No pending approvals.",
+    "loading": "Loading pending approvals…",
+    "loadFailed": "Could not load pending approvals. Retry or check your access.",
+    "retry": "Retry",
     "runId": "run {{id}}…",
     "approve": "Approve",
     "reject": "Reject",
@@ -108,7 +108,7 @@
     "loadTasksFailed": "Could not load tasks",
     "createTaskFailed": "Failed to create task",
     "taskCreated": "Task created",
-    "workflowStarted": "Workflow started — run_id: {{runId}}",
+    "workflowStarted": "Workflow started — follow its steps above.",
     "workflowStartFailed": "Failed to start workflow",
     "loadWorkflowsFailed": "Could not load workflow runs",
     "updateTaskFailed": "Task update failed. Your task was kept.",
@@ -125,5 +125,10 @@
     "descriptionNoOrgs": "Automation runs belong to an organization. Create one first.",
     "descriptionHasOrgs": "Pick an organization on the Organizations page to see its automation runs.",
     "action": "Go to Organizations"
+  },
+  "lists": {
+    "tasksFailed": "Could not load tasks. Retry or check your access.",
+    "runsFailed": "Could not load workflow runs. Retry or check your access.",
+    "viewRun": "View run: {{name}}"
   }
 }

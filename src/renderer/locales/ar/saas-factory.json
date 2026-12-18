@@ -18,7 +18,8 @@
     "ariaLabel": "صِف فكرتك",
     "cta": "ابنِ تطبيقي ⚡",
     "building": "جارٍ البناء…",
-    "examplesLabel": "تحتاج إلهاماً؟"
+    "examplesLabel": "تحتاج إلهاماً؟",
+    "orgLoading": "جارٍ تحميل المؤسسة…"
   },
   "pipeline": {
     "idea": "الفكرة",

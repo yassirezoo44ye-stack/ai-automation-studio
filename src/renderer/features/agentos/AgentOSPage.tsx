@@ -10,6 +10,9 @@ import { apiFetch } from "../../utils/api";
 import { useToast } from "../../contexts/toast";
 import { GoldButton, GlassCard } from "../../shared/ui/gold";
 import { useAgentLiveness } from "../../shared/hooks/useAgentLiveness";
+import { useOrg } from "../../contexts/OrgContext";
+import { AgentAvatar } from "../../shared/ui/AgentAvatar";
+import { useAgentOSData } from "./useAgentOSData";
 import { useAgentRunSteps } from "../../shared/hooks/useAgentRunSteps";
 import type { AgentResult, AgentInfo, MemoryRecord, SystemStatus, Suggestion, DeliberationBid } from "./api";
 
@@ -412,6 +415,7 @@ function AgentGrid({ agents, isRunning }: { agents: AgentInfo[]; isRunning: (nam
       <div style={S.cardHeader}>
         <span>{t("agentGrid.title", { count: agents.length })}</span>
       </div>
+      {agents.length === 0 && <p>{t("inventory.empty")}</p>}
       {Object.entries(groups).map(([group, items]) => (
         <div key={group} style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 8 }}>
@@ -428,10 +432,11 @@ function AgentGrid({ agents, isRunning }: { agents: AgentInfo[]; isRunning: (nam
                   : t("agentGrid.ready", { defaultValue: "Ready" });
               return (
                 <div
-                  key={a.name}
+                  key={a.id ?? a.name}
                   className={`agent-card${running ? " agent-card--running" : ""}`}
                 >
                   <div className="agent-card__header">
+                    <span aria-hidden="true"><AgentAvatar name={a.name} avatar={a.avatar ?? undefined} size={32} /></span>
                     <span className={`agent-card__dot ${running ? "agent-card__dot--running" : "agent-card__dot--idle"}`} />
                     <span className="agent-card__name">{a.name}</span>
                     {running
@@ -524,11 +529,15 @@ function EvolutionPanel({
   onGenerate: (desc: string) => Promise<void>;
 }) {
   const { t } = useTranslation("agentos");
+  const toast = useToast();
   const [genDesc, setGenDesc]   = useState("");
   const [loading, setLoading]   = useState<string | null>(null);
 
   const run = async (key: string, fn: () => Promise<void>) => {
-    setLoading(key); try { await fn(); } finally { setLoading(null); }
+    setLoading(key);
+    try { await fn(); }
+    catch { toast(t("inventory.actionFailed"), "err"); }
+    finally { setLoading(null); }
   };
 
   return (
@@ -674,16 +683,32 @@ function PerformancePanel({ stats }: { stats: PerfData | null }) {
 type Tab = "terminal" | "agents" | "memory" | "evolution" | "performance" | "jobs";
 
 export function AgentOSPage() {
+  const { currentOrgId } = useOrg();
+  const scope = currentOrgId ?? "personal";
+  return <AgentOSWorkspace key={scope} scope={scope} />;
+}
+
+function LoadNotice({ loading, error, retry }: { loading: boolean; error: boolean; retry: () => void }) {
+  const { t } = useTranslation("agentos");
+  if (error) return <div role="alert"><p>{t("inventory.loadFailed")}</p>
+    <GoldButton variant="ghost" onClick={retry}>{t("inventory.retry")}</GoldButton></div>;
+  if (loading) return <p role="status">{t("inventory.loading")}</p>;
+  return null;
+}
+
+function AgentOSWorkspace({ scope }: { scope: string }) {
   const { t } = useTranslation("agentos");
   const { activeProjectId: _activeProjectId } = useAppContext();
   const toast = useToast();
   const [tab, setTab]               = useState<Tab>("terminal");
   const [results, setResults]       = useState<AgentResult[]>([]);
-  const [agents, setAgents]         = useState<AgentInfo[]>([]);
-  const [records, setRecords]       = useState<MemoryRecord[]>([]);
-  const [status, setStatus]         = useState<SystemStatus | null>(null);
-  const [perfData, setPerfData]     = useState<PerfData | null>(null);
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const data = useAgentOSData(scope);
+  const agents = data.agents.items;
+  const records = data.memory.items;
+  const status = data.status.items[0] ?? null;
+  const perfData = data.performance.items[0] ?? null;
+  const [suggestionOverride, setSuggestionOverride] = useState<Suggestion[] | null>(null);
+  const suggestions = suggestionOverride ?? status?.suggestions ?? [];
   // Ref to the CommandTerminal container — used by the retry button on
   // RuntimeErrorCard to scroll back to the terminal so the user can re-run.
   const terminalRef = useRef<HTMLDivElement>(null);
@@ -694,31 +719,16 @@ export function AgentOSPage() {
     [runningDeltas, agents],
   );
 
-  const refresh = useCallback(async () => {
-    try {
-      const [s, a, m, p] = await Promise.all([
-        agentOsApi.status(),
-        agentOsApi.agents(),
-        agentOsApi.memory(50),
-        agentOsApi.performance(),
-      ]);
-      setStatus(s);
-      setAgents(a.agents);
-      setRecords(m.records);
-      setPerfData(p);
-      setSuggestions(s.suggestions ?? []);
-    } catch { /* backend may be offline */ }
-  }, []);
-
-  useEffect(() => { void Promise.resolve().then(refresh); }, [refresh]);
-
-  // Refresh when switching tabs
-  useEffect(() => { void Promise.resolve().then(refresh); }, [tab, refresh]);
+  const refreshData = data.refresh;
+  const refresh = useCallback(() => {
+    setSuggestionOverride(null);
+    refreshData();
+  }, [refreshData]);
 
   const handleResult = useCallback((r: AgentResult) => {
     setResults(prev => [r, ...prev].slice(0, 20));
     toast(r.success ? t("toast.resultSuccess", { agent: r.agent }) : t("toast.resultFailed", { error: r.error ?? t("toast.resultFailedDefault") }), r.success ? "ok" : "err");
-    setTimeout(refresh, 500);
+    refresh();
   }, [refresh, toast, t]);
 
   const handleEvolve = async () => {
@@ -730,7 +740,7 @@ export function AgentOSPage() {
 
   const handleSuggest = async () => {
     const res = await agentOsApi.suggest(3);
-    setSuggestions(res.suggestions);
+    setSuggestionOverride(res.suggestions);
     toast(t("toast.suggestionsReady", { count: res.count }), "ok");
   };
 
@@ -740,7 +750,7 @@ export function AgentOSPage() {
       toast(t("toast.agentCreated", { name: res.agent_name }), "ok");
       refresh();
     } else {
-      toast(res.error ?? t("toast.generateFailedDefault"), "err");
+      throw new Error(res.error ?? t("toast.generateFailedDefault"));
     }
   };
 
@@ -788,9 +798,15 @@ export function AgentOSPage() {
             ))}
           </>
         )}
-        {tab === "agents" && <AgentGrid agents={agents} isRunning={isAgentRunning} />}
-        {tab === "memory" && <ExecutionLog records={records} />}
+        {tab === "agents" && (data.agents.error || (data.agents.loading && !agents.length)
+          ? <LoadNotice loading={data.agents.loading} error={data.agents.error} retry={refresh} />
+          : <AgentGrid agents={agents} isRunning={isAgentRunning} />)}
+        {tab === "memory" && (data.memory.error || (data.memory.loading && !records.length)
+          ? <LoadNotice loading={data.memory.loading} error={data.memory.error} retry={refresh} />
+          : <ExecutionLog records={records} />)}
         {tab === "evolution" && (
+          <>
+          <LoadNotice loading={data.status.loading && !status} error={data.status.error} retry={refresh} />
           <EvolutionPanel
             status={status}
             suggestions={suggestions}
@@ -798,8 +814,11 @@ export function AgentOSPage() {
             onSuggest={handleSuggest}
             onGenerate={handleGenerate}
           />
+          </>
         )}
-        {tab === "performance" && <PerformancePanel stats={perfData} />}
+        {tab === "performance" && (data.performance.error || (data.performance.loading && !perfData)
+          ? <LoadNotice loading={data.performance.loading} error={data.performance.error} retry={refresh} />
+          : <PerformancePanel stats={perfData} />)}
         {tab === "jobs"        && <JobsMonitor />}
       </div>
     </div>
@@ -808,7 +827,7 @@ export function AgentOSPage() {
 
 // ── Jobs Monitor ──────────────────────────────────────────────────────────────
 
-function JobsMonitor() {
+export function JobsMonitor() {
   type Job = {
     job_id: string; kind: string; status: string;
     progress: number; error?: string;
@@ -822,6 +841,7 @@ function JobsMonitor() {
   const [jobs, setJobs]       = useState<Job[]>([]);
   const [stats, setStats]     = useState<JobStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [now, setNow]         = useState(() => Date.now());
 
   useEffect(() => {
@@ -832,12 +852,25 @@ function JobsMonitor() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [jr, sr] = await Promise.all([
-        apiFetch("/api/jobs").then(r => r.json()).catch(() => ({ jobs: [] })),
-        apiFetch("/api/jobs/stats").then(r => r.json()).catch(() => null) as Promise<JobStats | null>,
+      const [jobsResult, statsResult] = await Promise.allSettled([
+        apiFetch("/api/jobs"),
+        apiFetch("/api/jobs/stats"),
       ]);
-      setJobs(jr.jobs ?? []);
-      setStats(sr);
+      if (jobsResult.status !== "fulfilled" || !jobsResult.value.ok) {
+        throw new Error("Background jobs could not be loaded");
+      }
+      const jobsPayload = await jobsResult.value.json();
+      setJobs(Array.isArray(jobsPayload.jobs) ? jobsPayload.jobs : []);
+
+      if (statsResult.status === "fulfilled" && statsResult.value.ok) {
+        try { setStats(await statsResult.value.json()); }
+        catch { setStats(null); }
+      } else {
+        setStats(null);
+      }
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
     } finally { setLoading(false); }
   }, []);
 
@@ -869,7 +902,7 @@ function JobsMonitor() {
     <GlassCard lift={false}>
       <div style={S.cardHeader}>
         <span>{t("jobsMonitor.title")}</span>
-        <GoldButton variant="ghost" onClick={load} disabled={loading} style={{ padding: "4px 10px", fontSize: 11 }}>
+        <GoldButton variant="ghost" onClick={load} disabled={loading} ariaLabel={t("jobsMonitor.retry")} style={{ padding: "4px 10px", fontSize: 11 }}>
           {loading ? "…" : "↻"}
         </GoldButton>
       </div>
@@ -887,6 +920,10 @@ function JobsMonitor() {
 
       {loading ? (
         <div style={{ color: "var(--t3)", fontSize: 13 }}>{t("jobsMonitor.loading")}</div>
+      ) : loadError ? (
+        <div role="alert" style={{ color: "var(--red)", fontSize: 13, padding: "12px 0" }}>
+          {t("jobsMonitor.loadError")}
+        </div>
       ) : jobs.length === 0 ? (
         <div style={{ color: "var(--t3)", fontSize: 13, textAlign: "center", padding: "20px 0" }}>
           {t("jobsMonitor.empty")}

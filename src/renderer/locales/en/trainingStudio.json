@@ -221,6 +221,10 @@
   },
   "comingSoon": "Coming soon",
   "errors": {
+    "coursesLoadFailed": "Could not load courses. Please retry.",
+    "lessonsLoadFailed": "Could not load lessons. Please retry.",
+    "lessonContentLoadFailed": "Could not load lesson content. Please retry.",
+    "videosLoadFailed": "Could not load videos. Please retry.",
     "loadFailed":   "Failed to load. Please try again.",
     "saveFailed":   "Failed to save.",
     "deleteFailed": "Failed to delete.",
@@ -238,6 +242,11 @@
     "saving":  "Saving…"
   },
   "shorts": {
+    "loadingWorkspace": "Loading workspace…",
+    "selectWorkspace": "Select or create an organization to use Shorts Studio",
+    "workspaceTitle": "YouTube Shorts Studio",
+    "backToAssistant": "Back to My AI Assistant",
+    "privateExportNote": "Add and review your media, then export it to your device. This editor does not upload to YouTube.",
     "durationPartial": "Known duration: {{seconds}} seconds from {{measured}} of {{total}} scenes. Preview the remaining scenes to estimate the total.",
     "durationTooShort": "Estimated duration: {{seconds}} seconds. Extend narration to at least 30 seconds.",
     "durationTooLong": "Known duration: {{seconds}} seconds, already over 60 seconds. Shorten the narration.",
@@ -266,5 +275,30 @@
     "failed": "Video export failed.",
     "preview": "Exported video preview",
     "download": "Download MP4"
+  },
+  "shortsLibrary": {
+    "title": "My saved videos",
+    "save": "Save in Flow",
+    "share": "Share video file",
+    "noOrg": "Choose a workspace to save private videos.",
+    "privacy": "Only you can open these saved files in this workspace. Up to 5 MP4s, 4 MB each. Nothing is published.",
+    "import": "Add an MP4",
+    "retry": "Retry",
+    "empty": "No saved videos yet.",
+    "open": "Open",
+    "remove": "Remove",
+    "confirmRemove": "Confirm removal",
+    "cancel": "Cancel",
+    "preview": "Saved video preview",
+    "download": "Download MP4",
+    "loading": "Working…",
+    "saved": "Video saved privately in Flow.",
+    "removed": "Video removed from your private list.",
+    "shareHandedOff": "File handed to the share sheet.",
+    "shareFallback": "File sharing isn't available here. Download the MP4, then share it from your device.",
+    "size": "Video is larger than 4 MB; you can still download it.",
+    "invalid": "Choose a valid MP4 file.",
+    "full": "Your private list is full. Remove one video before saving another.",
+    "failed": "Couldn't complete this action. Please try again."
   }
 }

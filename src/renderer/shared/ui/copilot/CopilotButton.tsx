@@ -1,9 +1,13 @@
+import { isShortsWorkspace } from "../../utils/shortsWorkspace";
+import { useAppContext } from "../../../contexts/app";
 import { useCopilot } from "../../../contexts/copilot";
 import { CopilotPanel } from "./CopilotPanel";
 
-/** Persistent floating action button — mounted once in AppLayout, available on every page. */
+/** The dedicated chat already has its own composer and assistant. */
 export function CopilotButton() {
   const { open, setOpen } = useCopilot();
+  const { page } = useAppContext();
+  if (page === "ai" || (page === "training" && isShortsWorkspace(window.location.search))) return null;
 
   return (
     <div className="g-copilot-fab-wrap">

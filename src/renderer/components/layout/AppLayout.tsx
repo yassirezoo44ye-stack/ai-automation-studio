@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useCallback, useEffect, useRef } from "react";
+import { sectionOf } from "../../app/navSections";
 import { useTranslation } from "react-i18next";
 import { useAppContext } from "../../contexts/app";
 import { BrandWordmark } from "../../BrandWordmark";
@@ -177,6 +178,29 @@ function PageTopBar({ onOpenCmd }: { onOpenCmd: () => void }) {
   );
 }
 
+/** Sibling pages of the current section, so the sidebar can stay at four items. */
+function SectionTabs() {
+  const { t } = useTranslation("common");
+  const { page, setPage } = useAppContext();
+  const section = sectionOf(page);
+  if (!section || section.pages.length < 2) return null;
+  return (
+    <nav className="section-tabs" aria-label={t(`sidebar.${section.labelKey}`)}>
+      {section.pages.map(item => (
+        <button
+          key={item.id}
+          type="button"
+          className={`section-tabs__tab ${item.id === page ? "section-tabs__tab--active" : ""}`}
+          aria-current={item.id === page ? "page" : undefined}
+          onClick={() => setPage(item.id)}
+        >
+          {t(`sidebar.nav.${item.navKey}`)}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 function WorkspaceContent() {
   const { t } = useTranslation("common");
   const { page } = useAppContext();
@@ -303,6 +327,7 @@ export function AppLayout() {
           {/* Page-switch progress bar */}
           {isPageTransitioning && <div className="page-nav-progress" aria-hidden="true" />}
 
+          <SectionTabs />
           <WorkspaceContent />
         </main>
       </div>

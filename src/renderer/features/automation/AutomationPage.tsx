@@ -4,22 +4,39 @@
  * Data: /api/tasks, /api/agents, /workflows/*
  */
 import { NotificationRunDetails } from "./NotificationRunDetails";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useScopedList } from "../../shared/hooks/useScopedList";
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { useToast } from "../../contexts/toast";
 import { apiFetch, parseJSON, authH } from "../../utils/api";
+import { runTemplate, type RunnableTemplateKind } from "./workflowTemplates";
 import { relTime } from "../../utils/time";
 import { S, C } from "../../styles/theme";
 import { GoldButton, GlassCard } from "../../shared/ui/gold";
 import { EmptyState } from "../../shared/ui/EmptyState";
 import { useOrg } from "../../contexts/OrgContext";
 import { useAppContext } from "../../contexts/app";
-import type { Task, Agent } from "../../types";
+import type { Task } from "../../types";
 
 type AutoTab = "tasks" | "workflows";
 type TaskStatus = Task["status"];
 type TaskPriority = Task["priority"];
+type WfRun = { run_id: string; name: string; status: string; error?: string | null };
+
+async function fetchTasks(signal: AbortSignal): Promise<Task[]> {
+  const path = "/api/tasks?sort=created";
+  const data = await parseJSON<{ tasks: Task[] }>(await apiFetch(path, { signal }), path);
+  if (!Array.isArray(data.tasks)) throw new Error("Invalid task list");
+  return data.tasks;
+}
+
+async function fetchRuns(signal: AbortSignal): Promise<WfRun[]> {
+  const path = "/api/automation-runs?limit=10";
+  const data = await parseJSON<{ items: WfRun[] }>(await apiFetch(path, { signal }), path);
+  if (!Array.isArray(data.items)) throw new Error("Invalid run list");
+  return data.items;
+}
 
 const STATUS_COLOR: Record<TaskStatus, string> = {
   pending:     C.gray,
@@ -33,8 +50,9 @@ const PRIORITY_DOT: Record<TaskPriority, string> = {
   high:   C.red,
 };
 
-function TaskCard({ task, onStatusChange, onDelete }: {
+function TaskCard({ task, busy, onStatusChange, onDelete }: {
   task: Task;
+  busy: boolean;
   onStatusChange: (id: string, status: TaskStatus) => void;
   onDelete: (id: string) => void;
 }) {
@@ -47,6 +65,7 @@ function TaskCard({ task, onStatusChange, onDelete }: {
   return (
     <GlassCard style={{ padding: "14px 18px", display: "flex", gap: 12, alignItems: "flex-start" }}>
       <button
+        disabled={busy}
         onClick={() => onStatusChange(task.id, task.status === "done" ? "pending" : "done")}
         style={{ background: "none", border: "none", cursor: "pointer", padding: 0, marginTop: 2, color: task.status === "done" ? C.green : "rgba(255,255,255,0.2)", flexShrink: 0 }}
         aria-label={task.status === "done" ? t("taskCard.markPending") : t("taskCard.markDone")}
@@ -82,13 +101,14 @@ function TaskCard({ task, onStatusChange, onDelete }: {
       <div style={{ display: "flex", gap: 2, flexShrink: 0 }}>
         {task.status !== "in_progress" && task.status !== "done" && (
           <button
+            disabled={busy}
             onClick={() => onStatusChange(task.id, "in_progress")}
             className="btn-icon" title={t("taskCard.start")} style={{ width: 28, height: 28 }}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           </button>
         )}
-        <button onClick={() => onDelete(task.id)} className="btn-icon" title={t("taskCard.delete")} style={{ width: 28, height: 28, color: C.redSoft }}>
+        <button disabled={busy} onClick={() => onDelete(task.id)} className="btn-icon" title={t("taskCard.delete")} style={{ width: 28, height: 28, color: C.redSoft }}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg>
         </button>
       </div>
@@ -100,26 +120,26 @@ export function AutomationPage() {
   const { t } = useTranslation("automation");
   const toast = useToast();
   const { freshProjectEntry, setPage } = useAppContext();
+  const { currentOrgId, orgs } = useOrg();
+  const [selectedRunOrg, setSelectedRunOrg] = useState(currentOrgId);
   const [selectedRunId, setSelectedRunId] = useState(() => new URLSearchParams(window.location.search).get("run"));
   const [tab, setTab] = useState<AutoTab>(() => freshProjectEntry || new URLSearchParams(window.location.search).get("run") ? "workflows" : "tasks");
   useEffect(() => {
     const sync = () => {
       const runId = new URLSearchParams(window.location.search).get("run");
+      setSelectedRunOrg(currentOrgId);
       setSelectedRunId(runId);
       if (runId) setTab("workflows");
     };
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
-  }, []);
+  }, [currentOrgId]);
   const closeRun = () => {
     const target = new URL(window.location.href);
     target.searchParams.delete("run");
     window.history.replaceState(null, "", target.pathname + target.search + target.hash);
     setSelectedRunId(null);
   };
-  const [tasks, setTasks]     = useState<Task[]>([]);
-  const [, setAgents]         = useState<Agent[]>([]);
-  const [loading, setLoading] = useState(true);
   const [filter, setFilter]   = useState<TaskStatus | "all">("all");
   const [search, setSearch]   = useState("");
   const [creating, setCreating] = useState(false);
@@ -128,61 +148,90 @@ export function AutomationPage() {
   const [saving, setSaving]   = useState(false);
 
   // ── Workflow state ──────────────────────────────────────────────────────────
-  type WfRun = { run_id: string; name: string; status: string; error?: string | null };
-  const [wfRuns, setWfRuns]         = useState<WfRun[]>([]);
+
   // Workflow runs are organization-scoped (the API requires X-Organization-Id).
   // Without an organization, show the same "create/pick an organization" state
   // the other org-scoped workspaces use instead of calling the API and failing.
-  const { currentOrgId, orgs } = useOrg();
-  const [wfLoading, setWfLoading]   = useState(false);
+
   const [runningDemo, setRunningDemo] = useState<string | null>(null);
+  const taskList = useScopedList(currentOrgId ?? "personal", fetchTasks);
+  const runList = useScopedList(currentOrgId, fetchRuns);
+  const refreshRuns = runList.refresh;
+  const tasks = taskList.items;
+  const loading = taskList.loading;
+  const wfRuns = runList.items;
+  const wfLoading = runList.loading;
+  const [approvalsKey, setApprovalsKey] = useState(0);
+  const lastOrg = useRef(currentOrgId);
+  const taskActions = useRef(new Set<string>());
+  const [busyTasks, setBusyTasks] = useState(new Set<string>());
+  const creatingTask = useRef(false);
+  const runAction = useRef<AbortController | null>(null);
+  useEffect(() => () => runAction.current?.abort(), [currentOrgId]);
+  const detailsRef = useRef<HTMLDivElement>(null);
 
-  const loadTasks = useCallback(async () => {
-    setLoading(true);
-    try {
-      const r = await apiFetch("/api/tasks?sort=created_at&limit=100");
-      const d = await parseJSON<{ tasks?: Task[] }>(r, "/api/tasks");
-      setTasks(d.tasks ?? []);
-    } catch { toast(t("toast.loadTasksFailed"), "err"); }
-    finally { setLoading(false); }
-  }, [toast, t]);
-
-  const loadWorkflows = useCallback(async () => {
-    if (!currentOrgId) { setWfRuns([]); setWfLoading(false); return; }
-    setWfLoading(true);
-    try {
-      const r = await apiFetch("/api/automation-runs?status=running&limit=20");
-      const d = await parseJSON<{ items?: WfRun[] }>(r, "/api/automation-runs"); setWfRuns(d.items ?? []);
-    } catch { toast(t("toast.loadWorkflowsFailed"), "err"); }
-    finally { setWfLoading(false); }
-  }, [currentOrgId, toast, t]);
-
-  const runDemoWorkflow = async (kind: string) => {
-    setRunningDemo(kind);
-    try {
-      const r = await apiFetch("/api/automation-runs", {
-        method: "POST",
-        body: JSON.stringify({ name: kind, triggered_by: "manual" }),
-      });
-      if (!r.ok) throw new Error();
-      const d = await r.json();
-      toast(t("toast.workflowStarted", { runId: d.run_id }), "ok");
-      setTimeout(loadWorkflows, 800);
-    } catch { toast(t("toast.workflowStartFailed"), "err"); }
-    finally { setRunningDemo(null); }
+  const openRun = (runId: string) => {
+    const target = new URL(window.location.href);
+    target.searchParams.set("run", runId);
+    window.history.replaceState(null, "", target.pathname + target.search + target.hash);
+    setSelectedRunOrg(currentOrgId);
+    setSelectedRunId(runId);
   };
 
   useEffect(() => {
-    void Promise.resolve().then(loadTasks);
-    void Promise.resolve().then(loadWorkflows);
-    apiFetch("/api/agents")
-      .then(r => parseJSON<Agent[]>(r, "/api/agents"))
-      .then(setAgents)
-      .catch(() => {});
-  }, [loadTasks, loadWorkflows]);
+    const previous = lastOrg.current;
+    lastOrg.current = currentOrgId;
+    if (!previous && currentOrgId) {
+      void Promise.resolve().then(() => setSelectedRunOrg(currentOrgId));
+    }
+    if (previous && previous !== currentOrgId) {
+      void Promise.resolve().then(() => {
+        const target = new URL(window.location.href);
+        target.searchParams.delete("run");
+        window.history.replaceState(null, "", target.pathname + target.search + target.hash);
+        setSelectedRunId(null);
+      });
+    }
+  }, [currentOrgId]);
+
+  useEffect(() => {
+    if (tab === "workflows" && selectedRunId && currentOrgId) {
+      detailsRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [tab, selectedRunId, currentOrgId]);
+
+  // Refresh active runs while the workflow list is visible.
+  useEffect(() => {
+    if (tab !== "workflows" || !currentOrgId || wfLoading || runList.error ||
+      !wfRuns.some(run => run.status === "pending" || run.status === "running")) return;
+    const timer = window.setTimeout(() => {
+      void refreshRuns().then(() => setApprovalsKey(k => k + 1));
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [tab, currentOrgId, wfLoading, runList.error, refreshRuns, wfRuns]);
+
+  const runDemoWorkflow = async (kind: RunnableTemplateKind) => {
+    if (!currentOrgId || runAction.current) return;
+    const controller = new AbortController();
+    runAction.current = controller;
+    setRunningDemo(kind);
+    try {
+      // Saves the template as a real definition in this organization (once)
+      // and runs it — never a definition-less run that "completes" with no steps.
+      const runId = await runTemplate(kind, currentOrgId, controller.signal);
+      if (lastOrg.current !== currentOrgId) return;
+      toast(t("toast.workflowStarted"), "ok");
+      openRun(runId);
+      await runList.refresh();
+      setApprovalsKey(k => k + 1);
+    } catch { if (!controller.signal.aborted && lastOrg.current === currentOrgId) toast(t("toast.workflowStartFailed"), "err"); }
+    finally { if (runAction.current === controller) { runAction.current = null; setRunningDemo(null); } }
+  };
+
 
   async function createTask() {
-    if (!newTitle.trim()) return;
+    if (!newTitle.trim() || creatingTask.current) return;
+    creatingTask.current = true;
     setSaving(true);
     try {
       const r = await apiFetch("/api/tasks", {
@@ -190,25 +239,45 @@ export function AutomationPage() {
         body: JSON.stringify({ title: newTitle.trim(), priority: newPriority }),
       });
       if (!r.ok) throw new Error();
-      setNewTitle(""); setCreating(false); loadTasks(); toast(t("toast.taskCreated"));
-    } catch { toast(t("toast.createTaskFailed"), "err"); }
-    finally { setSaving(false); }
+      if (lastOrg.current !== currentOrgId) return;
+      setNewTitle(""); setCreating(false); void taskList.refresh(); toast(t("toast.taskCreated"));
+    } catch { if (lastOrg.current === currentOrgId) toast(t("toast.createTaskFailed"), "err"); }
+    finally { creatingTask.current = false; setSaving(false); }
   }
 
+  const taskKey = (id: string) => (currentOrgId ?? "personal") + ":" + id;
+  const beginTaskAction = (id: string) => {
+    const key = taskKey(id);
+    if (taskActions.current.has(key)) return false;
+    taskActions.current.add(key);
+    setBusyTasks(new Set(taskActions.current));
+    return true;
+  };
+  const endTaskAction = (id: string) => {
+    taskActions.current.delete(taskKey(id));
+    setBusyTasks(new Set(taskActions.current));
+  };
+
   async function updateStatus(id: string, status: TaskStatus) {
+    if (!beginTaskAction(id)) return;
     try {
       const response = await apiFetch(`/api/tasks/${id}`, {
         method: "PUT", headers: authH(),
         body: JSON.stringify({ status }),
       });
       if (!response.ok) throw new Error("Task update rejected");
-      setTasks(prev => prev.map(task => task.id === id ? { ...task, status } : task));
-    } catch { toast(t("toast.updateTaskFailed"), "err"); await loadTasks(); }
+      if (lastOrg.current !== currentOrgId) return;
+      taskList.update(prev => prev.map(task => task.id === id ? { ...task, status } : task));
+      void taskList.refresh();
+    } catch { if (lastOrg.current === currentOrgId) { toast(t("toast.updateTaskFailed"), "err"); await taskList.refresh(); } }
+    finally { endTaskAction(id); }
   }
 
   async function deleteTask(id: string) {
-    try { const response = await apiFetch(`/api/tasks/${id}`, { method: "DELETE" }); if (!response.ok) throw new Error("Task deletion rejected"); setTasks(prev => prev.filter(task => task.id !== id)); }
-    catch { toast(t("toast.deleteTaskFailed"), "err"); await loadTasks(); }
+    if (!beginTaskAction(id)) return;
+    try { const response = await apiFetch(`/api/tasks/${id}`, { method: "DELETE" }); if (!response.ok) throw new Error("Task deletion rejected"); if (lastOrg.current !== currentOrgId) return; taskList.update(prev => prev.filter(task => task.id !== id)); void taskList.refresh(); }
+    catch { if (lastOrg.current === currentOrgId) { toast(t("toast.deleteTaskFailed"), "err"); await taskList.refresh(); } }
+    finally { endTaskAction(id); }
   }
 
   const filtered = tasks
@@ -297,10 +366,12 @@ export function AutomationPage() {
           </div>
 
           {/* Task list */}
-          {loading ? (
+          {loading && tasks.length === 0 ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {[1,2,3,4].map(i => <div key={i} className="skeleton" style={{ height: 72, borderRadius: 12 }} />)}
             </div>
+          ) : taskList.error ? (
+            <ListError message={t("lists.tasksFailed")} retry={() => void taskList.refresh()} />
           ) : filtered.length === 0 ? (
             <div className="empty-state">
               <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" style={{ color: "var(--ta)" }}>
@@ -318,7 +389,7 @@ export function AutomationPage() {
             >
               {filtered.map(t => (
                 <motion.div key={t.id} variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }}>
-                  <TaskCard task={t} onStatusChange={updateStatus} onDelete={deleteTask} />
+                  <TaskCard task={t} busy={busyTasks.has(taskKey(t.id))} onStatusChange={updateStatus} onDelete={deleteTask} />
                 </motion.div>
               ))}
             </motion.div>
@@ -329,7 +400,11 @@ export function AutomationPage() {
       {/* ── Workflows tab ─────────────────────────────────────────────────────── */}
       {tab === "workflows" && (
         <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
-          {selectedRunId && <NotificationRunDetails key={selectedRunId} runId={selectedRunId} onClose={closeRun} />}
+          {selectedRunId && currentOrgId && (selectedRunOrg === null || selectedRunOrg === currentOrgId) && (
+            <div ref={detailsRef}>
+              <NotificationRunDetails key={currentOrgId + ":" + selectedRunId} runId={selectedRunId} onClose={closeRun} refreshKey={approvalsKey} />
+            </div>
+          )}
 
           {freshProjectEntry && !selectedRunId && (
             <p style={{ margin: 0, color: "var(--t2)", fontSize: 14, lineHeight: 1.6 }}>
@@ -389,13 +464,15 @@ export function AutomationPage() {
             <GlassCard lift={false}>
               <div style={{ ...S.cardTitle, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span>{t("workflows.activeRuns")}</span>
-                <GoldButton variant="ghost" onClick={loadWorkflows} disabled={wfLoading}>
+                <GoldButton variant="ghost" onClick={() => { void runList.refresh(); setApprovalsKey(k => k + 1); }} disabled={wfLoading}>
                   {wfLoading ? "…" : t("workflows.refresh")}
                 </GoldButton>
               </div>
               <div style={{ padding: "0 0 4px" }}>
-                {wfLoading ? (
+                {wfLoading && wfRuns.length === 0 ? (
                   <div style={{ padding: "16px 18px" }}><div className="skeleton" style={{ height: 40, borderRadius: 8 }} /></div>
+                ) : runList.error ? (
+                  <ListError message={t("lists.runsFailed")} retry={() => void runList.refresh()} />
                 ) : wfRuns.length === 0 ? (
                   <div style={{ padding: "16px 18px", color: "var(--t4)", fontSize: 13 }}>{t("workflows.empty")}</div>
                 ) : wfRuns.map(run => {
@@ -420,6 +497,9 @@ export function AutomationPage() {
                           {statusLabel}
                         </span>
                       </div>
+                      <div>
+                        <GoldButton variant="ghost" onClick={() => openRun(run.run_id)}>{t("lists.viewRun", { name: run.name })}</GoldButton>
+                      </div>
                       {run.error && <div style={{ fontSize: 11, color: C.red }}>{run.error}</div>}
                     </div>
                   );
@@ -429,7 +509,8 @@ export function AutomationPage() {
 
             {/* Workflow templates → run via real API */}
             <div>
-              <div className="section-label" style={{ marginBottom: 12 }}>{t("workflows.templatesLabel")}</div>
+              <div className="section-label" style={{ marginBottom: 4 }}>{t("workflows.templatesLabel")}</div>
+              <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--t3)" }}>{t("workflows.templatesNote")}</p>
               <motion.div
                 style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 12 }}
                 initial="hidden" animate="show"
@@ -439,7 +520,7 @@ export function AutomationPage() {
                   { kind: "sequential", name: t("workflows.templates.sequential.name"), desc: t("workflows.templates.sequential.desc"), icon: "📋" },
                   { kind: "parallel",   name: t("workflows.templates.parallel.name"),   desc: t("workflows.templates.parallel.desc"),   icon: "⚡" },
                   { kind: "approval",   name: t("workflows.templates.approval.name"),   desc: t("workflows.templates.approval.desc"),   icon: "👤" },
-                  { kind: "saga",       name: t("workflows.templates.saga.name"),       desc: t("workflows.templates.saga.desc"),       icon: "🔄" },
+
                 ] as const).map(wf => (
                   <motion.div key={wf.kind} variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}>
                     <GlassCard style={{ cursor: runningDemo ? "wait" : "default" }}>
@@ -467,7 +548,10 @@ export function AutomationPage() {
             {/* Pending approvals */}
             <GlassCard lift={false}>
               <div style={S.cardTitle}>{t("approvals.title")}</div>
-              <ApprovalsList />
+              <ApprovalsList key={currentOrgId} orgId={currentOrgId} reloadKey={approvalsKey} onDecision={() => {
+                setApprovalsKey(k => k + 1);
+                void runList.refresh();
+              }} />
             </GlassCard>
             </>
           )}
@@ -477,22 +561,33 @@ export function AutomationPage() {
   );
 }
 
-function ApprovalsList() {
-  type Approval = { run_id: string; step_id: string; step_name: string };
+function ListError({ message, retry }: { message: string; retry: () => void }) {
+  const { t } = useTranslation("automation");
+  return <div role="alert" style={{ padding: "12px 18px", display: "flex", alignItems: "center", gap: 12 }}>
+    <span>{message}</span><GoldButton variant="ghost" onClick={retry}>{t("approvals.retry")}</GoldButton>
+  </div>;
+}
+
+type Approval = { run_id: string; step_id: string; step_name: string };
+
+async function fetchApprovals(signal: AbortSignal): Promise<Approval[]> {
+  const path = "/api/automation-runs/pending-approvals";
+  const data = await parseJSON<{ approvals: Approval[] }>(await apiFetch(path, { signal }), path);
+  if (!Array.isArray(data.approvals)) throw new Error("Invalid approvals list");
+  return data.approvals;
+}
+
+function ApprovalsList({ reloadKey = 0, onDecision, orgId }: {
+  reloadKey?: number; onDecision: () => void; orgId: string;
+}) {
   const { t } = useTranslation("automation");
   const toast = useToast();
-  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const list = useScopedList(orgId, fetchApprovals, reloadKey);
+  const approvals = list.items;
+  const loading = list.loading;
+  const loadError = list.error;
   const [busy, setBusy] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const r = await apiFetch("/api/automation-runs/pending-approvals");
-      if (r.ok) { const d = await r.json(); setApprovals(d.approvals ?? []); }
-    } catch {}
-  }, []);
-
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
-
+  
   const decide = async (run_id: string, step_id: string, action: "approve" | "reject") => {
     setBusy(`${run_id}:${step_id}`);
     try {
@@ -502,10 +597,22 @@ function ApprovalsList() {
       const r = await apiFetch(endpoint, { method: "POST" });
       if (!r.ok) throw new Error();
       toast(action === "approve" ? t("approvals.toast.approved") : t("approvals.toast.rejected"), "ok");
-      setApprovals(p => p.filter(a => !(a.run_id === run_id && a.step_id === step_id)));
+      list.update(p => p.filter(a => !(a.run_id === run_id && a.step_id === step_id)));
+      onDecision();
     } catch { toast(action === "approve" ? t("approvals.toast.approveFailed") : t("approvals.toast.rejectFailed"), "err"); }
     finally { setBusy(null); }
   };
+
+  if (loading && approvals.length === 0) return (
+    <div aria-live="polite" style={{ padding: "12px 18px", color: "var(--t4)", fontSize: 13 }}>{t("approvals.loading")}</div>
+  );
+
+  if (loadError) return (
+    <div role="alert" style={{ padding: "12px 18px", color: "var(--red)", fontSize: 13, display: "flex", alignItems: "center", gap: 12 }}>
+      <span>{t("approvals.loadFailed")}</span>
+      <GoldButton variant="ghost" onClick={() => void list.refresh()} disabled={loading}>{t("approvals.retry")}</GoldButton>
+    </div>
+  );
 
   if (approvals.length === 0) return (
     <div style={{ padding: "12px 18px", color: "var(--t4)", fontSize: 13 }}>{t("approvals.empty")}</div>

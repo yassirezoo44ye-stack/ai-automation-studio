@@ -2,44 +2,29 @@
  * AgentOS API client — typed wrappers for /api/agentos/* endpoints.
  */
 
-const BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "") + "/api/agentos";
+import { apiFetch, parseJSON } from "../../utils/api";
 
-function authHeaders(): HeadersInit {
-  const token = localStorage.getItem("access_token") ?? "";
-  return {
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
+const BASE = "/api/agentos";
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${path} failed: ${res.status}`);
-  return res.json();
+  const url = BASE + path;
+  const response = await apiFetch(url, { method: "POST", body: JSON.stringify(body) });
+  return parseJSON<T>(response, url);
 }
 
-async function get<T>(path: string, params?: Record<string, string>): Promise<T> {
-  const url = new URL(`${BASE}${path}`, window.location.origin);
-  if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-  const res = await fetch(url.toString(), { headers: authHeaders() });
-  if (!res.ok) throw new Error(`${path} failed: ${res.status}`);
-  return res.json();
+async function get<T>(path: string, params?: Record<string, string>, signal?: AbortSignal): Promise<T> {
+  const query = params ? new URLSearchParams(params).toString() : "";
+  const url = BASE + path + (query ? "?" + query : "");
+  return parseJSON<T>(await apiFetch(url, { signal }), url);
 }
 
-// Fetches the deliverable as a blob (so the Authorization header can ride
-// along, unlike a plain <a href>) and triggers a save-as via a throwaway
-// object URL — mirrors the standard blob-download pattern, no server
-// redirect or token-in-URL involved.
+// Download with the same session and organization headers as other requests.
 async function downloadDeliverable(deliverableId: string, suggestedName: string): Promise<void> {
-  const res = await fetch(`${BASE}/deliverables/${deliverableId}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error(`deliverable download failed: ${res.status}`);
+  const res = await apiFetch(BASE + "/deliverables/" + encodeURIComponent(deliverableId));
+  if (!res.ok) throw new Error("Deliverable download failed: " + res.status);
   const blob = await res.blob();
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement("a");
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
   a.href = url;
   a.download = suggestedName;
   document.body.appendChild(a);
@@ -78,6 +63,8 @@ export interface AgentLiveStatus {
 }
 
 export interface AgentInfo {
+  id?         : string;
+  avatar?     : string | null;
   name        : string;
   description : string;
   group       : string;
@@ -190,18 +177,18 @@ export const agentOsApi = {
 
   downloadDeliverable,
 
-  status: () => get<SystemStatus>("/status"),
+  status: (signal?: AbortSignal) => get<SystemStatus>("/status", undefined, signal),
 
-  agents: () => get<{ count: number; agents: AgentInfo[] }>("/agents"),
+  agents: (signal?: AbortSignal) => get<{ count: number; agents: AgentInfo[] }>("/agents", undefined, signal),
 
-  memory: (n = 50) => get<{ count: number; records: MemoryRecord[] }>("/memory", { n: String(n) }),
+  memory: (n = 50, signal?: AbortSignal) => get<{ count: number; records: MemoryRecord[] }>("/memory", { n: String(n) }, signal),
 
-  performance: () => get<{
+  performance: (signal?: AbortSignal) => get<{
     total_executions      : number;
     global_error_rate     : number;
     underperforming_agents: string[];
     agent_stats           : AgentStats[];
-  }>("/performance"),
+  }>("/performance", undefined, signal),
 
   evolve: (dry_run = false) => post<Record<string, unknown>>("/evolve", { dry_run }),
 

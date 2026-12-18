@@ -1,6 +1,9 @@
 {
   "title": "AgentOS",
-  "badges": { "autonomous": "مستقل", "llmReady": "LLM ✓" },
+  "badges": {
+    "autonomous": "مستقل",
+    "llmReady": "LLM ✓"
+  },
   "refresh": "↻ تحديث",
   "tabs": {
     "terminal": "الطرفية",
@@ -11,8 +14,13 @@
     "jobs": "المهام"
   },
   "terminal": {
+    "noProject": "لا يوجد مشروع نشط — افتح منشئ التطبيقات أولاً",
     "title": "🧠 طرفية اللغة الطبيعية",
-    "modes": { "run": "تشغيل", "deliberate": "تداول", "plan": "تخطيط" },
+    "modes": {
+      "run": "تشغيل",
+      "deliberate": "تداول",
+      "plan": "تخطيط"
+    },
     "placeholder": {
       "plan": "صف هدفك: بناء ونشر أداة استخلاص ويب",
       "deliberate": "صف مهمة — سيصوّت الوكلاء على من يتولاها",
@@ -34,6 +42,9 @@
     }
   },
   "agentGrid": {
+    "idle": "خامل",
+    "ready": "جاهز",
+    "runs": "تشغيلات",
     "title": "⚡ الوكلاء المسجّلون ({{count}})",
     "running": "قيد التشغيل"
   },
@@ -47,7 +58,13 @@
     "evolving": "جارٍ التطوّر…",
     "suggestButton": "اقتراح",
     "suggesting": "…",
-    "stats": { "agents": "الوكلاء", "executions": "التنفيذات", "loopTicks": "دورات الحلقة", "evolutions": "التطوّرات", "llm": "LLM" },
+    "stats": {
+      "agents": "الوكلاء",
+      "executions": "التنفيذات",
+      "loopTicks": "دورات الحلقة",
+      "evolutions": "التطوّرات",
+      "llm": "LLM"
+    },
     "suggestedImprovements": "تحسينات مقترحة:",
     "generateAgent": "توليد وكيل جديد:",
     "generatePlaceholder": "وكيل للحد من المعدل يتتبّع استدعاءات API لكل مستخدم",
@@ -62,8 +79,14 @@
   },
   "jobsMonitor": {
     "title": "⚙ المهام الخلفية",
-    "stats": { "total": "الإجمالي", "active": "نشطة", "dead": "متوقفة" },
+    "stats": {
+      "total": "الإجمالي",
+      "active": "نشطة",
+      "dead": "متوقفة"
+    },
     "loading": "جارٍ التحميل…",
+    "loadError": "تعذّر تحميل المهام. تحقق من الاتصال أو الصلاحية ثم أعد المحاولة.",
+    "retry": "تحديث المهام",
     "empty": "لا مهام بعد — تظهر هنا المهام التي تُنشأ عبر الواجهة البرمجية.",
     "cancel": "إلغاء",
     "status": {
@@ -102,5 +125,12 @@
     "suggestionsReady": "{{count}} اقتراح (اقتراحات) جاهزة",
     "agentCreated": "تم إنشاء الوكيل: {{name}}",
     "generateFailedDefault": "فشل التوليد"
+  },
+  "inventory": {
+    "empty": "لا يوجد وكلاء.",
+    "loadFailed": "تعذّر تحميل هذا القسم. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.",
+    "retry": "إعادة المحاولة",
+    "loading": "جارٍ التحميل…",
+    "actionFailed": "فشل الإجراء. أعد المحاولة."
   }
 }
