@@ -86,18 +86,15 @@
 }
 .new-project__arrow { display: inline-block; direction: ltr; }
 [dir="rtl"] .new-project__arrow { transform: scaleX(-1); }
-.new-project__illustration { display: none; }
-@media (min-width: 640px) {
-  .new-project__illustration {
-    display: grid;
-    place-items: center;
-    margin-inline-start: auto;
-    flex: 0 0 clamp(4rem, 9vw, 6rem);
-    aspect-ratio: 1;
-    color: var(--accent);
-    background: var(--bg-card);
-    border: 1px solid var(--b1);
-    border-radius: 18px;
-  }
-  .new-project__illustration svg { inline-size: 40%; block-size: 40%; }
+
+.new-project__editor {
+  min-inline-size: 0;
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border: 1px solid var(--b1);
+  border-radius: 14px;
 }
+.new-project__editor label { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.75rem; }
+.new-project__editor select { max-inline-size: 100%; }
+.new-project__editor-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.new-project__card:disabled { cursor: default; }

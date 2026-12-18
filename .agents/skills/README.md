@@ -14,6 +14,26 @@
 | [flow-career-assistance](flow-career-assistance/SKILL.md) | مطابقة الوظائف وصياغة طلبات مستندة للملف |
 | [flow-arabic-visual-learning](flow-arabic-visual-learning/SKILL.md) | دروس عربية بصرية وتمارين وطباعة |
 | [flow-device-management](flow-device-management/SKILL.md) | حالة الأجهزة والتحكم ضمن التفويض |
+| [flow-action-hierarchy](flow-action-hierarchy/SKILL.md) | ترتيب إجراءات الواجهة |
+| [flow-brand-consistency](flow-brand-consistency/SKILL.md) | توحيد هوية الواجهة |
+| [flow-navigation-organization](flow-navigation-organization/SKILL.md) | تنظيم التنقل داخل المنصة |
+| [flow-page-toolbars](flow-page-toolbars/SKILL.md) | توحيد أشرطة أدوات الصفحات |
+| [flow-form-quality](flow-form-quality/SKILL.md) | تحسين نماذج الإدخال |
+| [flow-rtl-interface-audit](flow-rtl-interface-audit/SKILL.md) | تدقيق العربية واتجاه الواجهة |
+| [flow-mobile-workspaces](flow-mobile-workspaces/SKILL.md) | تكييف مساحات العمل للهاتف |
+| [flow-keyboard-accessibility](flow-keyboard-accessibility/SKILL.md) | إتاحة الواجهة بلوحة المفاتيح |
+| [flow-color-contrast](flow-color-contrast/SKILL.md) | توحيد الألوان والتباين |
+| [flow-icon-labels](flow-icon-labels/SKILL.md) | توحيد الأيقونات والتسميات |
+| [flow-error-recovery](flow-error-recovery/SKILL.md) | تحسين رسائل الخطأ والاسترداد |
+| [flow-loading-empty-states](flow-loading-empty-states/SKILL.md) | توحيد التحميل والحالات الفارغة |
+| [flow-draft-recovery](flow-draft-recovery/SKILL.md) | حفظ المسودات واستعادتها |
+| [flow-role-aware-ui](flow-role-aware-ui/SKILL.md) | تنظيم الواجهة حسب الدور |
+| [flow-destructive-dialogs](flow-destructive-dialogs/SKILL.md) | توحيد حوارات التأكيد |
+| [flow-workspace-search](flow-workspace-search/SKILL.md) | تحسين البحث داخل المنصة |
+| [flow-notification-center](flow-notification-center/SKILL.md) | تنظيم مركز الإشعارات |
+| [flow-onboarding-flow](flow-onboarding-flow/SKILL.md) | تبسيط بدء الاستخدام |
+| [flow-tables-and-filters](flow-tables-and-filters/SKILL.md) | تحسين الجداول والفلاتر |
+| [flow-journey-regression](flow-journey-regression/SKILL.md) | اختبار الرحلات بعد تعديل الواجهة |
 
 ## الاستخدام بواسطة مساعد تطوير
 
@@ -46,7 +66,7 @@
 
 ## AgentOS
 
-يسجّل محمّل الوكلاء تسعة وكلاء بأسماء المهارات نفسها من `app/agents/builtin/flow_skills.py`. يمكن استدعاؤهم ضمن مسار kernel المعتاد أو التعاون والتخطيط؛ وتطبق عليهم حدود رؤية السجل وملكية أسمائه.
+يسجّل محمّل الوكلاء وكيلًا لكل مهارة مسجّلة بأسماء المهارات نفسها من `app/agents/builtin/flow_skills.py`. يمكن استدعاؤهم ضمن مسار kernel المعتاد أو التعاون والتخطيط؛ وتطبق عليهم حدود رؤية السجل وملكية أسمائه.
 
 يعرض `GET /api/agentos/skills` الكتالوج للمستخدم المسجل. لاختيار مهارة صراحة أرسل إلى `POST /api/agentos/run` مع المصادقة المعتادة:
 
@@ -65,7 +85,7 @@
 
 أُضيفت تعليمات التخطيط إلى استدعاء النموذج في `PlanAgent` وتعليمات بناء التطبيقات إلى مراجعة الكود في `AnalyzeAgent`، مع إبقاء صيغ مخرجاتهما. يُمرَّر للمخطط سجل الوكلاء المرئي لمؤسسة التشغيل فقط. مسار التحكم بالأجهزة الموجود يستخدم مهارته الافتراضية عبر `AgentRuntime` مع أدواته وضوابطه القائمة.
 
-الجدولة وحفظ حالة سير العمل وربط هذه المهارات بمسارات أخرى تحتاج تكاملًا منفصلًا مع تلك المحركات. لا تثبت اختبارات الربط جاهزية كل وظائف المهارات التسع للإنتاج.
+الجدولة وحفظ حالة سير العمل وربط هذه المهارات بمسارات أخرى تحتاج تكاملًا منفصلًا مع تلك المحركات. لا تثبت اختبارات الربط جاهزية كل وظائف المهارات للإنتاج.
 
 للمهارات المرتبطة بالنشر والتطوير راجع [دليل مهارات التطوير](../../docs/FLOW_DEVELOPMENT_SKILLS.md).
 

@@ -1,6 +1,6 @@
 # Flow — instructions for future development sessions
 
-This repository includes nine local skills in `.agents/skills/`. Discover them at
+This repository includes local skills in `.agents/skills/`. Discover them at
 session start by reading `.agents/skills/README.md`; read the relevant `SKILL.md`
 before using it. Select only skills relevant to the user's task. They are reusable
 instructions, not proof of available tools or completed work.
@@ -9,6 +9,7 @@ instructions, not proof of available tools or completed work.
 - React/TypeScript/FastAPI implementation: `flow-app-building`.
 - Jobs, schedules, retries: `flow-automation-operations`.
 - Customer records: `flow-leads-management`.
+- Platform UI: `flow-action-hierarchy`, `flow-brand-consistency`, `flow-navigation-organization`.
 - Content and visual briefs: `flow-content-design`.
 - Source-backed metrics: `flow-business-analysis`.
 - Jobs and career drafts: `flow-career-assistance`.

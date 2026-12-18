@@ -8,6 +8,24 @@ SKILL_IDS = (
     "flow-project-planning", "flow-app-building", "flow-automation-operations",
     "flow-leads-management", "flow-content-design", "flow-business-analysis",
     "flow-career-assistance", "flow-arabic-visual-learning", "flow-device-management",
+    "flow-action-hierarchy", "flow-brand-consistency", "flow-navigation-organization",
+    "flow-page-toolbars",
+    "flow-form-quality",
+    "flow-rtl-interface-audit",
+    "flow-mobile-workspaces",
+    "flow-keyboard-accessibility",
+    "flow-color-contrast",
+    "flow-icon-labels",
+    "flow-error-recovery",
+    "flow-loading-empty-states",
+    "flow-draft-recovery",
+    "flow-role-aware-ui",
+    "flow-destructive-dialogs",
+    "flow-workspace-search",
+    "flow-notification-center",
+    "flow-onboarding-flow",
+    "flow-tables-and-filters",
+    "flow-journey-regression",
 )
 DEFAULT_AGENT_SKILLS = {
     "architect": ("flow-project-planning",),
@@ -36,7 +54,7 @@ def validate_skill_ids(values: list[str] | tuple[str, ...]) -> list[str]:
     return list(dict.fromkeys(values))
 
 
-@lru_cache(maxsize=9)
+@lru_cache(maxsize=len(SKILL_IDS))
 def load_skill(skill_id: str) -> Skill:
     validate_skill_ids([skill_id])  # allowlist BEFORE constructing a path
     root = SKILLS_ROOT.resolve()
