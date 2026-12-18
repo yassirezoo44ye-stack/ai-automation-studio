@@ -15,8 +15,9 @@
  *
  * Preview surfaces:
  *   proxy URL  (/api/projects/{id}/proxy/) → iframe (same-origin relative URL)
- *   blob URL   (object URL from html driver) → iframe (blob: URL)
+ *   static HTML → isolated preview frame
  */
+import { StaticPreviewFrame } from "./StaticPreviewFrame";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef } from "react";
 
@@ -25,7 +26,7 @@ export type RuntimeState =
   | "ready_to_run"
   | "starting"
   | "running"
-  | "preview"    // P0-C: static HTML blob URL — not a real running server
+  | "preview"    // P0-C: static HTML preview — not a real running server
   | "stopping"
   | "stopped"
   | "failed";
@@ -39,7 +40,7 @@ export type RuntimeError = {
 interface Props {
   runtimeState: RuntimeState;
   previewUrl: string | null;
-  previewType: "proxy" | "blob" | null;
+  previewHtml: string | null;
   runtimeError: RuntimeError | null;
   buildDone: boolean;
   projectName: string;
@@ -174,22 +175,20 @@ function StartingView({ messages }: { messages: string[] }) {
 
 function RunningView({
   previewUrl,
-  previewType,
+  previewHtml,
   onStop,
   onRestart,
   label = "Running",
 }: {
-  previewUrl: string;
-  previewType: "proxy" | "blob";
+  previewUrl: string | null;
+  previewHtml: string | null;
   onStop: () => void;
   onRestart: () => void;
-  /** Status label shown in the toolbar. "Running" = real server; "Preview" = static blob. */
+  /** Status label shown in the toolbar. "Running" = real server; "Preview" = static HTML. */
   label?: string;
 }) {
-  // Browser-only generated HTML runs in an opaque iframe, not the Flow origin.
-  const iframeSrc = previewType === "proxy"
-    ? `${window.location.origin}${previewUrl}`
-    : previewUrl;
+  const iframeSrc = previewUrl ? `${window.location.origin}${previewUrl}` : null;
+  const { t } = useTranslation("appBuilder");
 
   const isPreview = label !== "Running";
   const dotColor  = isPreview ? "var(--teal, #0ea5e9)" : "var(--green)";
@@ -216,27 +215,29 @@ function RunningView({
             textOverflow: "ellipsis", whiteSpace: "nowrap",
             fontFamily: "var(--font-mono, monospace)",
           }}>
-            {previewUrl}
+            {previewUrl ?? t("staticPreview.frame")}
           </div>
         </div>
         <button style={BTN_GHOST} onClick={onRestart}>↺ Restart</button>
         <button style={BTN_DANGER} onClick={onStop}>■ Stop</button>
-        {previewType === "proxy" && (
+        {iframeSrc && (
           <button
             style={BTN_GHOST}
-            onClick={() => window.open(iframeSrc, "_blank")}
+            onClick={() => window.open(iframeSrc, "_blank", "noopener,noreferrer")}
           >
             ⇱ Open
           </button>
         )}
       </div>
       {/* Iframe preview */}
-      <iframe
-        src={iframeSrc}
-        title="App Preview"
-        style={{ flex: 1, border: "none", width: "100%", height: "100%" }}
-        sandbox={previewType === "blob" ? "allow-scripts" : "allow-scripts allow-forms allow-same-origin allow-popups allow-modals"}
-      />
+      {previewHtml ? <StaticPreviewFrame html={previewHtml} /> : iframeSrc && (
+        <iframe
+          src={iframeSrc}
+          title="App Preview"
+          style={{ flex: 1, border: "none", width: "100%", height: "100%" }}
+          sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
+        />
+      )}
     </div>
   );
 }
@@ -343,7 +344,7 @@ function StoppingView() {
 export function RuntimePanel({
   runtimeState,
   previewUrl,
-  previewType,
+  previewHtml,
   runtimeError,
   buildDone,
   projectName: _projectName,
@@ -371,18 +372,18 @@ export function RuntimePanel({
       {runtimeState === "starting" && (
         <StartingView messages={startupMessages} />
       )}
-      {runtimeState === "running" && previewUrl && previewType && (
+      {runtimeState === "running" && previewUrl && (
         <RunningView
           previewUrl={previewUrl}
-          previewType={previewType}
+          previewHtml={null}
           onStop={onStop}
           onRestart={onRestart}
         />
       )}
-      {runtimeState === "preview" && previewUrl && previewType && (
+      {runtimeState === "preview" && previewHtml && (
         <RunningView
           previewUrl={previewUrl}
-          previewType={previewType}
+          previewHtml={previewHtml}
           onStop={onStop}
           onRestart={onRestart}
           label="Preview"

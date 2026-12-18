@@ -42,7 +42,7 @@ class KernelExecuteRequest(BaseModel):
     user_id: str | None = None
 
 
-@router.post("/api/kernel/execute")
+@router.post("/api/kernel/execute", dependencies=[Depends(require_platform_admin)])
 async def kernel_execute(req: KernelExecuteRequest):
     from app.kernel import get_kernel
     kernel = get_kernel()
@@ -72,7 +72,7 @@ async def kernel_modifications():
     }
 
 
-@router.post("/api/kernel/rollback/{index}")
+@router.post("/api/kernel/rollback/{index}", dependencies=[Depends(require_platform_admin)])
 async def kernel_rollback(index: int):
     from app.kernel import get_kernel
     try:

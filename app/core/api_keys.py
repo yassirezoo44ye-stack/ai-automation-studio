@@ -248,28 +248,6 @@ def _dev_key_enabled() -> bool:
     return bool(_DEV_KEY_RAW) and is_development()
 
 
-def _presented_key(request: Request) -> str:
-    auth = request.headers.get("Authorization", "")
-    return (auth.removeprefix("ApiKey ").strip() if auth.startswith("ApiKey ") else "") \
-        or request.headers.get("X-API-Key", "").strip()
-
-
-async def validate_presented_key(request: Request) -> bool:
-    """True when the request carries a real, active, unexpired API key.
-
-    Used by api_auth_middleware so the API-key branch authenticates instead of
-    only checking that a header is present."""
-    raw = _presented_key(request)
-    if not raw.startswith(_ACCEPTED_PREFIXES):
-        return False
-    try:
-        rec = await lookup_key(raw)
-    except Exception:
-        log.warning("api key lookup failed", exc_info=True)
-        return False
-    return bool(rec and rec.active and not rec.is_expired())
-
-
 async def lookup_key(raw_key: str) -> ApiKeyRecord | None:
     if _dev_key_enabled() and secrets.compare_digest(raw_key, _DEV_KEY_RAW):
         return _dev_key_record()
@@ -294,6 +272,48 @@ async def _touch_usage(key_hash: str) -> None:
         log.debug("api_key usage update failed", exc_info=True)
 
 
+# Every scope a key may carry. "ai" is the dedicated scope for the AI gateway
+# (/api/ai/*): a key needs it to call AI endpoints as its owner. "agents" is a
+# separate, older scope and does NOT grant AI access.
+VALID_SCOPES: frozenset[str] = frozenset({"read", "write", "admin", "agents", "marketplace", "ai"})
+
+
+# ── Validation (shared by require_api_key and factory.api_auth_middleware) ───
+
+def extract_raw_api_key(request: Request) -> str:
+    """Raw key from `Authorization: ApiKey <key>` or `X-API-Key: <key>`."""
+    auth = request.headers.get("Authorization", "")
+    from_auth = auth[len("ApiKey "):].strip() if auth.startswith("ApiKey ") else ""
+    return from_auth or request.headers.get("X-API-Key", "").strip()
+
+
+def has_api_key_header(request: Request) -> bool:
+    return (
+        request.headers.get("Authorization", "").startswith("ApiKey ")
+        or bool(request.headers.get("X-API-Key", ""))
+    )
+
+
+async def validate_api_key(raw: str) -> ApiKeyRecord:
+    """Resolve a raw key to an active, unexpired record or raise 401.
+
+    SECURITY: api_auth_middleware used to let ANY request carrying an API-key
+    header through unvalidated, on the assumption that each route checks the
+    key itself via require_api_key(). Most routes do not, so a junk header
+    (`X-API-Key: x`) bypassed authentication on them entirely. The middleware
+    now calls this before letting the request reach routing."""
+    if not raw or not raw.startswith(_ACCEPTED_PREFIXES):
+        raise HTTPException(401, "Valid API key required (Authorization: ApiKey flow_...)")
+    rec = await lookup_key(raw)
+    if not rec:
+        raise HTTPException(401, "Invalid API key")
+    if not rec.active:
+        raise HTTPException(401, "API key has been revoked")
+    if rec.is_expired():
+        raise HTTPException(401, "API key has expired")
+    return rec
+
+
 # ── FastAPI dependency ────────────────────────────────────────────────────────
 
 def require_api_key(scopes: list[str] | None = None):
@@ -308,18 +328,7 @@ def require_api_key(scopes: list[str] | None = None):
     required = scopes or []
 
     async def _dep(request: Request) -> ApiKeyRecord:
-        # Extract token
-        raw    = _presented_key(request)
-        if not raw or not raw.startswith(_ACCEPTED_PREFIXES):
-            raise HTTPException(401, "Valid API key required (Authorization: ApiKey flow_...)")
-
-        rec = await lookup_key(raw)
-        if not rec:
-            raise HTTPException(401, "Invalid API key")
-        if not rec.active:
-            raise HTTPException(401, "API key has been revoked")
-        if rec.is_expired():
-            raise HTTPException(401, "API key has expired")
+        rec = await validate_api_key(extract_raw_api_key(request))
         if required and not rec.has_scope(required):
             raise HTTPException(403, f"API key lacks required scope: {required}")
 

@@ -57,10 +57,11 @@ def test_admin_cannot_remove_a_peer_admin():
     _raises(svc.remove_member(ORG, actor_id=ACTOR, member_user_id=TARGET))
 
 
-def test_manager_cannot_invite_at_or_above_their_rank():
+def test_manager_cannot_invite_above_their_rank():
+    # Inviting at one's own rank is allowed (see test_settings_m2_hardening);
+    # only a higher role would be a self-promotion through a second account.
     svc = _svc({ACTOR: "manager"})
-    for role in ("admin", "manager"):
-        _raises(svc.create_invitation(ORG, actor_id=ACTOR, email="me@example.test", role=role))
+    _raises(svc.create_invitation(ORG, actor_id=ACTOR, email="me@example.test", role="admin"))
 
 
 def test_owner_may_still_manage_anyone():
