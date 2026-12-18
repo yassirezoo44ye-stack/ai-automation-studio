@@ -127,11 +127,12 @@ class _FakeOAuthConn:
         return _NullTransaction()
 
     def _by_email(self, email):
-        return next((dict(u) for u in self.users.values() if u["email"] == email), None)
+        # Mirrors the real lookup: lower(email)=$1 (case-insensitive).
+        return next((dict(u) for u in self.users.values() if u["email"].lower() == email.lower()), None)
 
     async def fetchrow(self, sql, *args):
         s = " ".join(sql.split())
-        if "SELECT * FROM users WHERE email=$1" in s:
+        if "SELECT * FROM users WHERE lower(email)=$1" in s:
             return self._by_email(args[0])
         if "FROM users WHERE id=$1" in s:  # covers both `SELECT *` and the column-list variant
             row = self.users.get(str(args[0]))

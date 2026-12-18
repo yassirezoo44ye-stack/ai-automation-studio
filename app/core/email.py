@@ -52,7 +52,10 @@ async def send_verification_email(to: str, token: str) -> None:
 
 
 async def send_password_reset_email(to: str, token: str) -> None:
-    url = f"{_APP_URL}/reset-password?token={token}"
+    # The reset form lives in the frontend. APP_URL is the API's own address
+    # in production, and its catch-all redirect used to drop ?token=, so the
+    # link opened a reset page with no token.
+    url = f"{_FRONTEND_URL}/reset-password?token={token}"
     await send_email(
         to,
         "Reset your Flow password",
