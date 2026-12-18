@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow static preview</title>
+<style>html,body{width:100%;height:100%;margin:0}iframe{width:100%;height:100%;border:0;display:block}</style>
+</head>
+<body>
+<script>
+(() => {
+  "use strict";
+  if (window.parent === window) return;
+
+  // This bridge is sandboxed. The URL's origin identifies the trusted parent;
+  // the bridge and nested preview themselves have opaque document origins.
+  const parentOrigin = location.origin;
+  function receive(event) {
+    const data = event.data;
+    if (event.source !== parent || event.origin !== parentOrigin ||
+        data?.type !== "flow:static-preview:document" ||
+        typeof data.html !== "string" || !data.html.trim() || data.html.length > 2000000) return;
+
+    removeEventListener("message", receive);
+    const preview = document.createElement("iframe");
+    preview.title = "Generated HTML";
+    preview.setAttribute("sandbox", "allow-scripts");
+    preview.referrerPolicy = "no-referrer";
+    preview.srcdoc = data.html;
+    preview.addEventListener("load", () => {
+      parent.postMessage({ type: "flow:static-preview:loaded" }, parentOrigin);
+    }, { once: true });
+    document.body.append(preview);
+  }
+  addEventListener("message", receive);
+})();
+</script>
+</body>
+</html>
