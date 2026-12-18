@@ -89,7 +89,7 @@ def _run_reset(consumed_row):
 
 def test_reset_password_consumes_token_atomically_by_hash():
     future = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=5)
-    conn, result = _run_reset({"user_id": "u1", "expires_at": future, "email": "u1@example.com"})
+    conn, result = _run_reset({"user_id": "u1", "expires_at": future, "email": "a@example.com"})
     from app.routers.auth_users import _reset_token_digest
     first = conn.fetchrow.await_args_list[0]
     assert first.args[0].startswith("DELETE FROM password_reset_tokens")
