@@ -166,6 +166,7 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
       : null,
   );
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
+  const [verifyEmailFailed, setVerifyEmailFailed] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [oauthStarting, setOauthStarting] = useState(false);
   const oauthPending = useRef(false);
@@ -242,6 +243,8 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
           throw e;
         }
         trackEvent("signup"); // attribution only — no PII sent
+        // The account exists even when the email failed; say so instead of "check your inbox".
+        setVerifyEmailFailed(res.email_sent === false);
         setRegisteredEmail(values.email);
         return res;
       });
@@ -291,7 +294,9 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
         body: JSON.stringify({ email }),
         signal,
       });
-      return parseJSON<{ message: string }>(res, "/api/auth/resend-verification");
+      const out = await parseJSON<{ message: string }>(res, "/api/auth/resend-verification");
+      setVerifyEmailFailed(false);
+      return out;
     });
   }
 
@@ -508,8 +513,10 @@ export function AuthPage({ initialTab = "login", onBack }: AuthPageProps = {}) {
               <div style={{ textAlign: "center" }}>
                 <div style={{ fontSize: 48, marginBottom: 12 }}>📧</div>
                 <p style={{ color: "var(--t1)", fontWeight: 600, marginBottom: 6 }}>{t("verify.checkInbox")}</p>
-                <p style={{ color: "var(--t3)", fontSize: 13, marginBottom: 20 }}>
-                  {t("verify.sentTo", { email: registeredEmail })}
+                <p role={verifyEmailFailed ? "alert" : undefined} style={{ color: verifyEmailFailed ? "var(--yellow)" : "var(--t3)", fontSize: 13, marginBottom: 20 }}>
+                  {verifyEmailFailed
+                    ? t("verify.notSent", { email: registeredEmail })
+                    : t("verify.sentTo", { email: registeredEmail })}
                 </p>
                 {resendSubmit.error && <ErrorBanner message={resendSubmit.error} suggestedFix={resendSubmit.suggestedFix} onRetry={resendSubmit.retry} />}
                 {resendSubmit.success && <SuccessBanner message={t("verify.emailSent")} />}
