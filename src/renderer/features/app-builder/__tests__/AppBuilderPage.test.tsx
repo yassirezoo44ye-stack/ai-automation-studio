@@ -21,6 +21,7 @@ import {
   render,
   screen,
   fireEvent,
+  act,
   waitFor,
 } from "@testing-library/react";
 import {
@@ -48,10 +49,15 @@ vi.setConfig({ testTimeout: 60_000 });
 // that AppBuilderPage's chat-scroll useEffect triggers on every render.
 HTMLElement.prototype.scrollIntoView = vi.fn();
 
+// Simulate the open state only. Native modal behavior is tested in Chromium.
+HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+HTMLDialogElement.prototype.close ??= function () { this.open = false; };
+
 /* ── Global mocks ─────────────────────────────────────────────────────────── */
 
 const routeContext = vi.hoisted(() => ({
   fresh: false,
+  freshAppDraftId: null as string | null,
   userId: "test-user",
   orgId: "test-org",
   projectId: null as string | null,
@@ -62,6 +68,7 @@ vi.mock("../../../contexts/app", () => ({
   useAppContext: () => ({
     setPage: routeContext.setPage,
     freshProjectEntry: routeContext.fresh,
+    freshAppDraftId: routeContext.freshAppDraftId,
     activeProjectId: routeContext.projectId,
     setActiveProject: routeContext.setActiveProject,
   }),
@@ -172,6 +179,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   routeContext.fresh = false;
+  routeContext.freshAppDraftId = null;
   routeContext.userId = "test-user";
   routeContext.orgId = "test-org";
   routeContext.projectId = null;
@@ -1101,6 +1109,94 @@ describe("entry from New Project", () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
+  it("focuses the review, labels the editor, and returns an edited draft on Escape without building", async () => {
+    routeContext.fresh = true;
+    vi.mocked(apiFetch).mockResolvedValueOnce(new Response(null, { status: 200 }));
+    vi.mocked(parseJSON).mockResolvedValue({ plan });
+    render(<AppBuilderPage />);
+    submitPrompt("Count stock");
+
+    const dialog = await screen.findByRole("dialog", { name: "review.title" });
+    expect(screen.getByRole("heading", { name: "review.title" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "review.modify" }));
+    const editor = screen.getByRole("textbox", { name: "review.modifyHint" });
+    expect(editor).toHaveFocus();
+    fireEvent.change(editor, { target: { value: "Count stock with alerts" } });
+    expect(screen.getByRole("button", { name: "review.approve" })).toBeDisabled();
+    fireEvent(dialog, new Event("cancel", { bubbles: false, cancelable: true }));
+
+    const idea = await screen.findByRole("textbox", { name: "entry.ideaLabel" });
+    expect(idea).toHaveValue("Count stock with alerts");
+    expect(idea).toHaveFocus();
+    expect(screen.queryByRole("dialog", { name: "review.title" })).not.toBeInTheDocument();
+    expect(_createProjectSpy).not.toHaveBeenCalled();
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+  });
+
+  it("restores only the same unfinished visit and doesn't request a plan or build on reload", () => {
+    routeContext.fresh = true;
+    routeContext.freshAppDraftId = "visit-a";
+    vi.mocked(apiFetch).mockClear();
+    const view = render(<AppBuilderPage />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Stock A" } });
+    view.unmount();
+
+    const restored = render(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("Stock A");
+    routeContext.orgId = "another-org";
+    restored.rerender(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    routeContext.orgId = "test-org";
+    routeContext.userId = "another-account";
+    restored.rerender(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    routeContext.userId = "test-user";
+    restored.rerender(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("Stock A");
+    restored.unmount();
+
+    routeContext.freshAppDraftId = "visit-b";
+    render(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(_createProjectSpy).not.toHaveBeenCalled();
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+  });
+
+  it("cancels stalled planning, keeps the idea, and ignores a late reply while retrying", async () => {
+    routeContext.fresh = true;
+    routeContext.freshAppDraftId = "visit-cancel";
+    let finishOld!: (response: Response) => void;
+    let finishRetry!: (response: Response) => void;
+    const oldRequest = new Promise<Response>(resolve => { finishOld = resolve; });
+    const retryRequest = new Promise<Response>(resolve => { finishRetry = resolve; });
+    vi.mocked(apiFetch).mockReset().mockImplementationOnce(() => oldRequest).mockImplementationOnce(() => retryRequest);
+    vi.mocked(parseJSON).mockReset().mockResolvedValueOnce({ plan: { ...plan, name: "Current plan" } });
+    render(<AppBuilderPage />);
+    submitPrompt("Count stock");
+    const cancel = await screen.findByRole("button", { name: "entry.cancelPlanning" });
+    expect(cancel).toHaveFocus();
+    const firstSignal = vi.mocked(apiFetch).mock.calls[0][1]?.signal;
+    fireEvent.click(cancel);
+    expect(firstSignal?.aborted).toBe(true);
+    expect(screen.getByRole("status")).toHaveTextContent("entry.planningCancelled");
+    const idea = screen.getByRole("textbox", { name: "entry.ideaLabel" });
+    expect(idea).toHaveValue("Count stock");
+    expect(idea).toHaveFocus();
+
+    submitPrompt("Count stock with alerts");
+    await act(async () => { finishOld(new Response(null, { status: 200 })); });
+    expect(screen.getByRole("status")).toHaveTextContent("entry.preparing");
+    expect(parseJSON).not.toHaveBeenCalled();
+
+    await act(async () => { finishRetry(new Response(null, { status: 200 })); });
+    expect(screen.getByRole("dialog", { name: "review.title" })).toBeInTheDocument();
+    expect(screen.getAllByText("Current plan").length).toBeGreaterThan(0);
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+    expect(_createProjectSpy).not.toHaveBeenCalled();
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+  });
+
   it("keeps the revised idea if a fresh plan cannot be regenerated", async () => {
     routeContext.fresh = true;
     vi.mocked(apiFetch)
@@ -1156,8 +1252,59 @@ describe("entry from New Project", () => {
     expect(streamBuildSpy.mock.calls[0][3]).toEqual(plan);
   });
 
+  it("ignores the cancelled build's late completion while a second attempt is active", async () => {
+    vi.mocked(apiFetch).mockReset().mockResolvedValue({ ok: false } as Response);
+    let finishOld!: () => void;
+    let finishNew!: () => void;
+    const old = new Promise<void>(resolve => { finishOld = resolve; });
+    const newer = new Promise<void>(resolve => { finishNew = resolve; });
+    const lateDone: BuildEvent = { type: "done", files: ["index.html"], description: "old", run_command: "open index.html", language: "html" };
+    streamBuildSpy.mockImplementationOnce(async function* () { await old; yield lateDone; });
+    streamBuildSpy.mockImplementationOnce(async function* () { await newer; yield { type: "error", message: "New run error" }; });
+    render(<AppBuilderPage />);
+    submitPrompt("Build my app");
+    await waitFor(() => expect(streamBuildSpy).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "overlay.cancel" }));
+    submitPrompt("Build my app again");
+    await waitFor(() => expect(streamBuildSpy).toHaveBeenCalledTimes(2));
+
+    await act(async () => finishOld());
+    expect(screen.getByRole("button", { name: "overlay.cancel" })).toBeInTheDocument();
+    expect(screen.queryByText("delivery.generated")).not.toBeInTheDocument();
+    await act(async () => finishNew());
+    expect(await screen.findByRole("alert")).toHaveTextContent("New run error");
+  });
+
+  it("uses the same creation key after losing the response and reloading the approved visit", async () => {
+    routeContext.fresh = true;
+    const visitId = "4d29deba-013f-44ab-b470-08b9c6ef5bce";
+    routeContext.freshAppDraftId = visitId;
+    const idea = "Count stock";
+    vi.mocked(apiFetch).mockReset().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.mocked(parseJSON).mockReset().mockResolvedValue({ plan });
+    _createProjectSpy.mockRejectedValueOnce(new TypeError("network lost"));
+    _createProjectSpy.mockResolvedValueOnce({ id: newId, name: "Inventory" });
+    streamBuildSpy.mockImplementation(() => makeEventStream([]));
+    const first = render(<AppBuilderPage />);
+    submitPrompt(idea);
+    fireEvent.click(await screen.findByRole("button", { name: "review.approve" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("entry.creationUnconfirmed");
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+    first.unmount();
+
+    render(<AppBuilderPage />);
+    expect(screen.getByRole("textbox")).toHaveValue(idea);
+    expect(_createProjectSpy).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "review.approve" }));
+    await waitFor(() => expect(streamBuildSpy).toHaveBeenCalledTimes(1));
+    expect(_createProjectSpy.mock.calls.map(args => args[2])).toEqual([visitId, visitId]);
+    expect(streamBuildSpy.mock.calls[0][0]).toBe(newId);
+  });
+
   it("copies the approved Arabic idea into the created project before a failed build, then restores it after reload", async () => {
     routeContext.fresh = true;
+    routeContext.freshAppDraftId = "visit-transfer";
     const idea = "أنشئ عداد مهام عربي بدون خادم";
     vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 200 }));
     vi.mocked(parseJSON).mockResolvedValue({ plan });
@@ -1170,32 +1317,36 @@ describe("entry from New Project", () => {
     fireEvent.click(await screen.findByRole("button", { name: "review.approve" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("delivery.interrupted");
     expect(sessionStorage.getItem(draftKey(newId))).toBe(idea);
+    expect(sessionStorage.getItem(`flow:app-builder:unfinished:v1:${JSON.stringify([routeContext.userId, routeContext.orgId])}`)).toBeNull();
     view.unmount();
     routeContext.fresh = false;
+    routeContext.freshAppDraftId = null;
     routeContext.projectId = newId;
+    vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 404 }));
     render(<AppBuilderPage />);
-    expect(screen.getByRole("textbox")).toHaveValue(idea);
+    expect(await screen.findByRole("textbox")).toHaveValue(idea);
     expect(_createProjectSpy).toHaveBeenCalledTimes(1);
     expect(streamBuildSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("never restores project drafts to a different project, organization, or user", () => {
+  it("never restores project drafts to a different project, organization, or user", async () => {
     routeContext.projectId = newId;
+    vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 404 }));
     const view = render(<AppBuilderPage />);
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "private project draft" } });
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "private project draft" } });
     routeContext.projectId = "other-project";
     view.rerender(<AppBuilderPage />);
-    expect(screen.getByRole("textbox")).toHaveValue("");
+    expect(await screen.findByRole("textbox")).toHaveValue("");
     routeContext.projectId = newId;
     view.rerender(<AppBuilderPage />);
-    expect(screen.getByRole("textbox")).toHaveValue("private project draft");
+    expect(await screen.findByRole("textbox")).toHaveValue("private project draft");
     routeContext.orgId = "other-org";
     view.rerender(<AppBuilderPage />);
-    expect(screen.getByRole("textbox")).toHaveValue("");
+    expect(await screen.findByRole("textbox")).toHaveValue("");
     routeContext.orgId = "test-org";
     routeContext.userId = "other-user";
     view.rerender(<AppBuilderPage />);
-    expect(screen.getByRole("textbox")).toHaveValue("");
+    expect(await screen.findByRole("textbox")).toHaveValue("");
   });
 
   it("restores a pre-fix project description and refuses to retry without a reviewable plan", async () => {
@@ -1214,9 +1365,11 @@ describe("entry from New Project", () => {
 
   it("keeps a failed explicitly selected project from generating a duplicate", async () => {
     routeContext.projectId = newId;
-    vi.mocked(apiFetch).mockResolvedValue(new Response(null, { status: 200 }));
+    vi.mocked(apiFetch).mockImplementation(async path =>
+      new Response(null, { status: path.endsWith("/static-preview") ? 404 : 200 }));
     vi.mocked(parseJSON).mockResolvedValue({ plan });
     render(<AppBuilderPage />);
+    await screen.findByRole("textbox");
     submitPrompt("Continue inventory app");
     fireEvent.click(await screen.findByRole("button", { name: "review.approve" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("entry.projectMissing");

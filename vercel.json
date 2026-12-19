@@ -2,6 +2,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "git": { "deploymentEnabled": { "review/flow-new-project-recovery-dec19": false } },
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://ai-automation-studio-viio.onrender.com/api/:path*" },
     { "source": "/((?!flow-static-preview\\.html$).*)", "destination": "/index.html" }

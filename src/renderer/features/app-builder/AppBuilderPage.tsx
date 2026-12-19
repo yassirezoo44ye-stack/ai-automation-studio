@@ -23,13 +23,14 @@ import { useAppContext } from "../../contexts/app";
 import { useAuth } from "../../contexts/AuthContext";
 import { useOrg } from "../../contexts/OrgContext";
 import { PublishToDiscoverModal } from "../discover/components/PublishToDiscoverModal";
-import { apiFetch, parseJSON, isBillingRequiredError } from "../../utils/api";
+import { APIError, apiFetch, parseJSON, isBillingRequiredError } from "../../utils/api";
 import { useToast } from "../../contexts/toast";
 import {
   createProject,
   streamBuild,
   promptToProjectName,
   getProject,
+  BuildStreamInterruptedError,
 } from "./services/builderService";
 import { streamRun, stopProject } from "./services/runnerService";
 import type { RunEvent } from "./services/runnerService";
@@ -390,14 +391,19 @@ function BillingErrorOverlay({
 /* ══════════════════════════════════════════════════════════════════
    Main AppBuilderPage
    ══════════════════════════════════════════════════════════════════ */
-function readDraft(key: string | null) {
+function readDraft(key: string | null, visitId: string | null = null) {
   if (!key) return null;
-  try { return sessionStorage.getItem(key); } catch { return null; }
+  try {
+    const stored = sessionStorage.getItem(key);
+    if (!visitId || stored === null) return stored;
+    const draft = JSON.parse(stored);
+    return draft?.visitId === visitId && typeof draft.value === "string" ? draft.value : null;
+  } catch { return null; }
 }
 
-function writeDraft(key: string | null, value: string) {
+function writeDraft(key: string | null, value: string, visitId: string | null = null) {
   if (!key) return;
-  try { sessionStorage.setItem(key, value); } catch { /* storage unavailable */ }
+  try { sessionStorage.setItem(key, visitId ? JSON.stringify({ visitId, value }) : value); } catch { /* storage unavailable */ }
 }
 
 export function AppBuilderPage() {
@@ -409,7 +415,7 @@ export function AppBuilderPage() {
 
 function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
   const { t } = useTranslation("appBuilder");
-  const { setPage, activeProjectId, setActiveProject, freshProjectEntry } = useAppContext();
+  const { setPage, activeProjectId, setActiveProject, freshProjectEntry, freshAppDraftId } = useAppContext();
   // Keep the entry mode for this visit, including the switch to the created project's URL.
   const [startedFresh] = useState(() => !!freshProjectEntry);
   const freshCreatedProjectId = useRef<string | null>(null);
@@ -445,24 +451,41 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
   const [showPublishModal, setShowPublishModal] = useState(false);
 
   // Drafts are tab-local and isolated by account, organization, and explicit project.
-  // A fresh entry starts blank; transfer its prompt before navigating to the created project.
+  // One unfinished idea per user/workspace tab, matched to its history visit.
+  // Fresh card launches never load a project draft or an earlier visit's idea.
   const keyForProject = useCallback((projectId: string | null) => draftScope
     ? `flow:app-builder:draft:v2:${draftScope}:${projectId ?? "legacy"}` : null, [draftScope]);
   const draftProjectId = activeProjectId ?? createdDuringVisit;
   const reviewRequired = startedFresh || !!draftProjectId;
-  const draftKey = startedFresh && !draftProjectId ? null : keyForProject(draftProjectId);
-  const [draft, setDraft] = useState(() => ({ key: draftKey, value: readDraft(draftKey) }));
-  const entryPrompt = (draft.key === draftKey ? draft.value : readDraft(draftKey))
+  const uncreated = startedFresh && !draftProjectId;
+  const freshDraftKey = draftScope ? `flow:app-builder:unfinished:v1:${draftScope}` : null;
+  const visitId = uncreated ? freshAppDraftId : null;
+  const draftKey = uncreated ? (visitId ? freshDraftKey : null) : keyForProject(draftProjectId);
+  const [draft, setDraft] = useState(() => ({ key: draftKey, visitId, value: readDraft(draftKey, visitId) }));
+  const entryPrompt = (draft.key === draftKey && draft.visitId === visitId ? draft.value : readDraft(draftKey, visitId))
     ?? (savedIdea && savedIdea.projectId === draftProjectId ? savedIdea.text : "");
   const setEntryPrompt = useCallback((value: string) => {
-    setDraft({ key: draftKey, value });
-    writeDraft(draftKey, value);
-  }, [draftKey]);
+    setDraft({ key: draftKey, visitId, value });
+    writeDraft(draftKey, value, visitId);
+  }, [draftKey, visitId]);
 
   // ── Phase 2: Plan overlay ────────────────────────────────────────
   const [planState, setPlanState]         = useState<PlanState>("idle");
   const [currentPlan, setCurrentPlan]     = useState<BuildPlan | null>(null);
   const [pendingPrompt, setPendingPrompt] = useState("");
+
+  const [editingProjectKey, setEditingProjectKey] = useState<string | null>(null);
+  const entryIdeaRef = useRef<HTMLTextAreaElement>(null);
+  const cancelPlanningRef = useRef<HTMLButtonElement>(null);
+  const [planningCancelled, setPlanningCancelled] = useState(false);
+  const returnToIdea = useRef(false);
+  useEffect(() => {
+    if (planState === "planning") cancelPlanningRef.current?.focus();
+    if (planState === "idle" && returnToIdea.current && entryIdeaRef.current) {
+      returnToIdea.current = false;
+      entryIdeaRef.current.focus();
+    }
+  }, [planState, isBuilding, editingProjectKey]);
 
   // ── Phase 2: Build event timeline (real SSE events) ──────────────
   const [buildEvents, setBuildEvents]     = useState<BuildEventItem[]>([]);
@@ -621,29 +644,48 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
       // URL-based identity takes precedence; fall back to sessionStorage for legacy paths.
       const storedPid = activeProjectIdRef.current ?? (startedFresh ? freshCreatedProjectId.current : sessionStorage.getItem("flow_active_project"));
       if (startedFresh && !storedPid) {
-        const project = await createProject(promptToProjectName(prompt), prompt);
+        let project: Awaited<ReturnType<typeof createProject>>;
+        try {
+          project = await createProject(promptToProjectName(prompt), prompt, freshAppDraftId ?? undefined);
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          if (error instanceof Error && error.name === "AbortError") throw error;
+          if (isBillingRequiredError(error)) throw error;
+          if (freshAppDraftId) {
+            returnToIdea.current = true;
+            throw new Error(t(error instanceof APIError && error.details.status === 409
+              ? "entry.creationConflict" : "entry.creationUnconfirmed"));
+          }
+          throw error;
+        }
         if (!project?.id || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(project.id)) {
           throw new Error(t("entry.projectMissing"));
         }
+        if (controller.signal.aborted) return;
         freshCreatedProjectId.current = project.id;
         setCreatedDuringVisit(project.id);
-        if (controller.signal.aborted) return;
         setProjectName(project.name);
         const key = keyForProject(project.id);
         writeDraft(key, prompt);
-        setDraft({ key, value: prompt });
+        setDraft({ key, visitId: null, value: prompt });
+        if (freshDraftKey && freshAppDraftId && readDraft(freshDraftKey, freshAppDraftId) !== null) {
+          try { sessionStorage.removeItem(freshDraftKey); } catch { /* storage unavailable */ }
+        }
         setActiveProject(project.id, "build");
         projectId = project.id;
       } else if (storedPid) {
         try {
           const existing = await getProject(storedPid);
+          if (controller.signal.aborted) return;
           setProjectName(existing.name);
           projectId = storedPid;
         } catch {
+          if (controller.signal.aborted) return;
           if (startedFresh || activeProjectIdRef.current) throw new Error(t("entry.projectMissing"));
           // Legacy entry keeps its existing fallback behavior.
           const name = promptToProjectName(prompt);
           const project = await createProject(name, prompt);
+          if (controller.signal.aborted) return;
           setProjectName(project.name);
           sessionStorage.setItem("flow_active_project", project.id);
           projectId = project.id;
@@ -651,6 +693,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
       } else {
         const name = promptToProjectName(prompt);
         const project = await createProject(name, prompt);
+        if (controller.signal.aborted) return;
         setProjectName(project.name);
         sessionStorage.setItem("flow_active_project", project.id);
         projectId = project.id;
@@ -659,7 +702,9 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
       // ── Step 2: stream the build — project_id is always set here ──
       // Pass the approved plan (when present) so the backend injects it into
       // the code-generation context, producing files that match the reviewed plan.
+      if (controller.signal.aborted) return;
       for await (const event of streamBuild(projectId, prompt, controller.signal, approvedPlan)) {
+        if (controller.signal.aborted) break;
         // Accumulate all real SSE events for the Build timeline (Phase 2).
         // Error messages are intentionally NOT stored verbatim — the full message
         // is shown in the BuildingOverlay / BillingErrorOverlay. Storing it again
@@ -708,7 +753,11 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
             setPhases([...currentPhases]);
             setBuildFileCount(event.files.length);
             setBuildLanguage(event.language ?? "");
-            toast(t("delivery.generated"), "ok");
+            if (event.static_preview_saved === false) {
+              toast(t("delivery.generatedUnsaved"), "info");
+            } else {
+              toast(t(event.static_preview_saved ? "delivery.generatedSaved" : "delivery.generated"), "ok");
+            }
             setBuildDone(true);
             // Transition runtime state: build done → ready to run
             setRuntimeState("ready_to_run");
@@ -733,14 +782,17 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
                 prompt,
               });
             } else {
-              setBuildError(localizeBuildError(event.message));
+              setBuildError(event.code === "BUILD_ALREADY_RUNNING"
+                ? t("delivery.alreadyRunning")
+                : localizeBuildError(event.message));
             }
             break;
           }
         }
       }
     } catch (err: unknown) {
-      const isAbort = err instanceof Error && (err.name === "AbortError" || err.message === "AbortError");
+      const isAbort = controller.signal.aborted
+        || (err instanceof Error && (err.name === "AbortError" || err.message === "AbortError"));
       if (!isAbort) {
         if (phaseIdx < currentPhases.length) {
           currentPhases[phaseIdx] = { ...currentPhases[phaseIdx], status: "error" };
@@ -756,21 +808,42 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
           });
         } else {
           const msg = err instanceof Error ? err.message : t("delivery.failed");
-          setBuildError(localizeBuildError(msg));
+          if (err instanceof BuildStreamInterruptedError) returnToIdea.current = true;
+          setBuildError(err instanceof BuildStreamInterruptedError
+            ? t("delivery.connectionInterrupted") : localizeBuildError(msg));
         }
       }
     } finally {
-      isBuildingRef.current = false;
-      setIsBuilding(false);
-      abortRef.current = null;
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        isBuildingRef.current = false;
+        setIsBuilding(false);
+      }
     }
-  }, [toast, startedFresh, setActiveProject, keyForProject, t]);
+  }, [toast, startedFresh, setActiveProject, keyForProject, freshDraftKey, freshAppDraftId, t]);
 
   /** Cancel an in-progress build. */
   const handleCancel = useCallback(() => {
-    abortRef.current?.abort();
+    const controller = abortRef.current;
+    abortRef.current = null;
+    controller?.abort();
+    returnToIdea.current = true;
     setIsBuilding(false);
     isBuildingRef.current = false;
+  }, []);
+
+  const handleCancelPlanning = useCallback(() => {
+    const controller = planningRef.current;
+    if (!controller) return;
+    // Release this attempt before aborting so a retry may start immediately.
+    // The old request checks its own signal and cannot clear a newer request.
+    planningRef.current = null;
+    controller.abort();
+    returnToIdea.current = true;
+    setPlanningCancelled(true);
+    setCurrentPlan(null);
+    setPendingPrompt("");
+    setPlanState("idle");
   }, []);
 
   /**
@@ -788,6 +861,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
    */
   const handleStartBuild = useCallback(async (prompt: string) => {
     if (planningRef.current) return;
+    setPlanningCancelled(false);
     setBuildError(null);
     setPendingPrompt(prompt);
     setBuildEvents([]);
@@ -824,6 +898,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
       if (controller.signal.aborted) return;
       setPlanState("idle");
       if (reviewRequired) {
+        returnToIdea.current = true;
         setCurrentPlan(null);
         setBuildError(t(draftProjectId ? "entry.retryPlanUnavailable" : "entry.planUnavailable"));
       } else {
@@ -1024,6 +1099,159 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
     const suggestions = ["crm", "hr", "dashboard", "store"].map(key => t(`entry.examples.${key}`));
 
     const canBuild = entryPrompt.trim().length > 0;
+    const previewKey = JSON.stringify([draftScope, activeProjectId]);
+
+    const ideaEditor = (
+      <>
+        {/* Main card */}
+        <div className="ab-entry-card" style={{
+          background: "var(--bg-surface)",
+          borderRadius: 20,
+          border: "1px solid var(--b1)",
+          boxShadow: "var(--shadow-lg)",
+        }}>
+          {/* Title block */}
+          <div style={{ marginBottom: 28, textAlign: "center" }}>
+            <h1 style={{
+              fontSize: 28, fontWeight: 800,
+              color: "var(--t1)", margin: "0 0 8px",
+              lineHeight: 1.25, letterSpacing: "-0.01em",
+            }}>
+              {t("entry.title")}
+            </h1>
+            <p style={{ fontSize: 14, color: "var(--t4)", margin: 0, lineHeight: 1.6 }}>
+              {t(uncommittedEntry ? "entry.guidance" : "entry.legacyGuidance")}
+            </p>
+          </div>
+
+          {/* Textarea */}
+          <textarea
+            ref={entryIdeaRef}
+            value={entryPrompt}
+            onChange={e => setEntryPrompt(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && canBuild) {
+                e.preventDefault();
+                void handleStartBuild(entryPrompt.trim());
+              }
+            }}
+            placeholder={t("entry.placeholder")}
+            aria-label={t("entry.ideaLabel")}
+            aria-describedby={uncommittedEntry ? "app-builder-next-step" : undefined}
+            rows={4}
+            style={{
+              width: "100%", boxSizing: "border-box",
+              padding: "14px 16px",
+              borderRadius: 12,
+              border: "1.5px solid var(--b1)",
+              background: "var(--bg-card)",
+              color: "var(--t1)",
+              fontSize: 15, lineHeight: 1.6,
+              resize: "vertical",
+              outline: "none",
+              fontFamily: "inherit",
+              textAlign: "start",
+              display: "block",
+              marginBottom: buildError ? 12 : 16,
+              transition: "border-color 0.15s",
+            }}
+            onFocus={e => { e.currentTarget.style.borderColor = "var(--accent)"; }}
+            onBlur={e => { e.currentTarget.style.borderColor = "var(--b1)"; }}
+          />
+
+          {planningCancelled && (
+            <p role="status" className="ab-entry-hint ab-plan-cancelled">
+              {t("entry.planningCancelled")}
+            </p>
+          )}
+
+          {/* Error pill — shows verbatim error message for test compatibility */}
+          {buildError && (
+            <div role="alert" style={{
+              marginBottom: 14,
+              padding: "10px 14px",
+              borderRadius: 10,
+              background: "var(--red-dim, rgba(239,68,68,0.08))",
+              border: "1px solid rgba(239,68,68,0.25)",
+              display: "flex", alignItems: "flex-start", gap: 10,
+              direction: "rtl",
+            }}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--red, #ef4444)" strokeWidth="2" style={{ flexShrink: 0, marginTop: 1 }}>
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span style={{ fontSize: 13, color: "var(--red, #ef4444)", lineHeight: 1.5, flex: 1 }}>
+                {buildError}
+              </span>
+              <button
+                onClick={() => { setBuildError(null); setPhases(INITIAL_PHASES); }}
+                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--t4)", fontSize: 18, lineHeight: 1, padding: "0 0 0 4px", flexShrink: 0 }}
+                aria-label={t("entry.dismissError")}
+              >
+                ×
+              </button>
+            </div>
+          )}
+
+          <BarrelButton
+            className="ab-entry-primary"
+            emoji="📝"
+            disabled={!canBuild}
+            onClick={() => { if (canBuild) void handleStartBuild(entryPrompt.trim()); }}
+          >
+            {t(uncommittedEntry ? "entry.preparePlan" : "entry.start")}
+          </BarrelButton>
+
+          {uncommittedEntry && (
+            <p id="app-builder-next-step" className="ab-entry-hint">
+              {t("entry.nextStep")}
+            </p>
+          )}
+        </div>
+
+        {/* Suggestion chips */}
+        <div style={{ marginTop: 16 }}>
+          <p style={{
+            fontSize: 11, fontWeight: 600,
+            color: "var(--t5)", textAlign: "center",
+            marginBottom: 10, letterSpacing: "0.04em",
+            textTransform: "uppercase",
+          }}>
+            {t("entry.suggestions")}
+          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+            {suggestions.map(s => (
+              <button
+                key={s}
+                onClick={() => setEntryPrompt(s)}
+                style={{
+                  padding: "8px 16px", minHeight: 44,
+                  borderRadius: 999,
+                  border: "1px solid var(--b1)",
+                  background: "var(--bg-surface)",
+                  color: "var(--t3)",
+                  fontSize: 13, cursor: "pointer",
+                  transition: "border-color 0.12s, color 0.12s",
+                  fontFamily: "inherit",
+                  lineHeight: 1.4,
+                }}
+                onMouseEnter={e => {
+                  e.currentTarget.style.borderColor = "var(--accent-border)";
+                  e.currentTarget.style.color = "var(--accent)";
+                }}
+                onMouseLeave={e => {
+                  e.currentTarget.style.borderColor = "var(--b1)";
+                  e.currentTarget.style.color = "var(--t3)";
+                }}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      </>
+    );
 
     return (
       <div style={{
@@ -1060,148 +1288,19 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
         }}>
           <div style={{ maxWidth: 580, width: "100%" }}>
 
-            {/* Main card */}
-            <div className="ab-entry-card" style={{
-              background: "var(--bg-surface)",
-              borderRadius: 20,
-              border: "1px solid var(--b1)",
-              boxShadow: "var(--shadow-lg)",
-            }}>
-              {/* Title block */}
-              <div style={{ marginBottom: 28, textAlign: "center" }}>
-                <h1 style={{
-                  fontSize: 28, fontWeight: 800,
-                  color: "var(--t1)", margin: "0 0 8px",
-                  lineHeight: 1.25, letterSpacing: "-0.01em",
-                }}>
-                  {t("entry.title")}
-                </h1>
-                <p style={{ fontSize: 14, color: "var(--t4)", margin: 0, lineHeight: 1.6 }}>
-                  {t(uncommittedEntry ? "entry.guidance" : "entry.legacyGuidance")}
-                </p>
-              </div>
-
-              {/* Textarea */}
-              <textarea
-                value={entryPrompt}
-                onChange={e => setEntryPrompt(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && canBuild) {
-                    e.preventDefault();
-                    void handleStartBuild(entryPrompt.trim());
-                  }
+            {activeProjectId && !uncommittedEntry ? (
+              <SavedStaticPreview
+                key={previewKey}
+                projectId={activeProjectId}
+                editing={editingProjectKey === previewKey || !!buildError || planningCancelled}
+                onEdit={() => {
+                  returnToIdea.current = true;
+                  setEditingProjectKey(previewKey);
                 }}
-                placeholder={t("entry.placeholder")}
-                aria-label={t("entry.ideaLabel")}
-                aria-describedby={uncommittedEntry ? "app-builder-next-step" : undefined}
-                rows={4}
-                style={{
-                  width: "100%", boxSizing: "border-box",
-                  padding: "14px 16px",
-                  borderRadius: 12,
-                  border: "1.5px solid var(--b1)",
-                  background: "var(--bg-card)",
-                  color: "var(--t1)",
-                  fontSize: 15, lineHeight: 1.6,
-                  resize: "vertical",
-                  outline: "none",
-                  fontFamily: "inherit",
-                  textAlign: "start",
-                  display: "block",
-                  marginBottom: buildError ? 12 : 16,
-                  transition: "border-color 0.15s",
-                }}
-                onFocus={e => { e.currentTarget.style.borderColor = "var(--accent)"; }}
-                onBlur={e => { e.currentTarget.style.borderColor = "var(--b1)"; }}
-              />
-
-              {/* Error pill — shows verbatim error message for test compatibility */}
-              {buildError && (
-                <div role="alert" style={{
-                  marginBottom: 14,
-                  padding: "10px 14px",
-                  borderRadius: 10,
-                  background: "var(--red-dim, rgba(239,68,68,0.08))",
-                  border: "1px solid rgba(239,68,68,0.25)",
-                  display: "flex", alignItems: "flex-start", gap: 10,
-                  direction: "rtl",
-                }}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--red, #ef4444)" strokeWidth="2" style={{ flexShrink: 0, marginTop: 1 }}>
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="8" x2="12" y2="12"/>
-                    <line x1="12" y1="16" x2="12.01" y2="16"/>
-                  </svg>
-                  <span style={{ fontSize: 13, color: "var(--red, #ef4444)", lineHeight: 1.5, flex: 1 }}>
-                    {buildError}
-                  </span>
-                  <button
-                    onClick={() => { setBuildError(null); setPhases(INITIAL_PHASES); }}
-                    style={{ background: "none", border: "none", cursor: "pointer", color: "var(--t4)", fontSize: 18, lineHeight: 1, padding: "0 0 0 4px", flexShrink: 0 }}
-                    aria-label={t("entry.dismissError")}
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
-
-              <BarrelButton
-                className="ab-entry-primary"
-                emoji="📝"
-                disabled={!canBuild}
-                onClick={() => { if (canBuild) void handleStartBuild(entryPrompt.trim()); }}
               >
-                {t(uncommittedEntry ? "entry.preparePlan" : "entry.start")}
-              </BarrelButton>
-
-              {activeProjectId && <SavedStaticPreview key={activeProjectId} projectId={activeProjectId} />}
-              {uncommittedEntry && (
-                <p id="app-builder-next-step" className="ab-entry-hint">
-                  {t("entry.nextStep")}
-                </p>
-              )}
-            </div>
-
-            {/* Suggestion chips */}
-            <div style={{ marginTop: 16 }}>
-              <p style={{
-                fontSize: 11, fontWeight: 600,
-                color: "var(--t5)", textAlign: "center",
-                marginBottom: 10, letterSpacing: "0.04em",
-                textTransform: "uppercase",
-              }}>
-                {t("entry.suggestions")}
-              </p>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
-                {suggestions.map(s => (
-                  <button
-                    key={s}
-                    onClick={() => setEntryPrompt(s)}
-                    style={{
-                      padding: "8px 16px", minHeight: 44,
-                      borderRadius: 999,
-                      border: "1px solid var(--b1)",
-                      background: "var(--bg-surface)",
-                      color: "var(--t3)",
-                      fontSize: 13, cursor: "pointer",
-                      transition: "border-color 0.12s, color 0.12s",
-                      fontFamily: "inherit",
-                      lineHeight: 1.4,
-                    }}
-                    onMouseEnter={e => {
-                      e.currentTarget.style.borderColor = "var(--accent-border)";
-                      e.currentTarget.style.color = "var(--accent)";
-                    }}
-                    onMouseLeave={e => {
-                      e.currentTarget.style.borderColor = "var(--b1)";
-                      e.currentTarget.style.color = "var(--t3)";
-                    }}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-
+                {ideaEditor}
+              </SavedStaticPreview>
+            ) : ideaEditor}
           </div>
         </div>
 
@@ -1261,23 +1360,31 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
 
           {/* Planning spinner */}
           {planState === "planning" && (
-            <div style={{
+            <div className="ab-planning" style={{
               position: "absolute", inset: 0,
               background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              zIndex: 20,
+              display: "flex", alignItems: "safe center", justifyContent: "center",
+              overflow: "auto", padding: 16, zIndex: 20,
             }}>
               <div style={{ textAlign: "center" }}>
                 <div style={{ display: "flex", gap: 6, justifyContent: "center", marginBottom: 16 }}>
                   {[0,1,2].map(i => (
-                    <div key={i} style={{
+                    <div className="ab-plan-dot" aria-hidden="true" key={i} style={{
                       width: 9, height: 9, borderRadius: "50%", background: "var(--accent)",
-                      animation: `bounce 1s ease-in-out ${i * 0.15}s infinite`,
+                      animationDelay: `${i * 0.15}s`,
                     }} />
                   ))}
                 </div>
                 <div style={{ fontSize: 15, color: "white", fontWeight: 700 }} role="status">{t("entry.preparing")}</div>
-                <div style={{ fontSize: 13, color: "rgba(255,255,255,0.55)", marginTop: 6 }}>{t("entry.preparingDetail")}</div>
+                <div style={{ fontSize: 13, color: "rgba(255,255,255,0.75)", marginTop: 6 }}>{t("entry.preparingDetail")}</div>
+                <button
+                  ref={cancelPlanningRef}
+                  type="button"
+                  className="g-btn g-btn--ghost ab-planning-cancel"
+                  onClick={handleCancelPlanning}
+                >
+                  {t("entry.cancelPlanning")}
+                </button>
               </div>
             </div>
           )}
@@ -1288,11 +1395,13 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
               plan={currentPlan}
               prompt={pendingPrompt}
               isRefining={false}
+              onDraftChange={reviewRequired ? setEntryPrompt : undefined}
               startedFresh={uncommittedEntry}
               reviewRequired={reviewRequired}
               onApprove={() => { setPlanState("idle"); void handleBuild(pendingPrompt, currentPlan); }}
               onModify={newPrompt => { if (reviewRequired) setEntryPrompt(newPrompt); setPlanState("idle"); setCurrentPlan(null); void handleStartBuild(newPrompt); }}
               onCancel={draft => {
+                returnToIdea.current = true;
                 if (draft !== undefined) setEntryPrompt(draft);
                 setPlanState("idle"); setCurrentPlan(null); setPendingPrompt("");
               }}

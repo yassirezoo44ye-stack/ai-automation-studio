@@ -28,6 +28,8 @@ export interface AppContextType {
   setPage: (p: Page, options?: { freshProject?: boolean }) => void;
   /** Entered from a new-project card: do not resume a previous project. */
   freshProjectEntry: boolean;
+  /** Client-side identity for the current uncreated App Builder visit. */
+  freshAppDraftId: string | null;
   /** True while a page switch that suspended on an uncached lazy chunk is still resolving. */
   isPageTransitioning: boolean;
   sidebarCollapsed: boolean;
@@ -55,6 +57,7 @@ export const AppContext = createContext<AppContextType>({
   page: "home",
   setPage: () => {},
   freshProjectEntry: false,
+  freshAppDraftId: null,
   isPageTransitioning: false,
   sidebarCollapsed: false,
   setSidebarCollapsed: () => {},

@@ -614,3 +614,68 @@ class TestBuildRequestContract(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+async def _collect_response(response):
+    return "".join([event async for event in response.body_iterator])
+
+
+def test_interrupted_stream_keeps_last_good_files_and_rejects_overlap(tmp_path, monkeypatch):
+    import asyncio
+    from app.routers import build as build_mod
+    from app.services import app_builder as app_builder_service
+
+    pool, _ = _fake_pool()
+    owned_id = uuid.uuid4()
+    monkeypatch.setattr(build_mod, "get_pool", lambda: pool)
+    monkeypatch.setattr(build_mod, "ai_rate_limit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(build_mod, "owner_user_id", AsyncMock(return_value=uuid.uuid4()))
+    monkeypatch.setattr(build_mod, "resolve_project_id", AsyncMock(return_value=owned_id))
+    monkeypatch.setattr(build_mod, "_is_dev_account", lambda _: True)
+    monkeypatch.setattr(build_mod, "workspace", lambda _: tmp_path)
+    monkeypatch.setattr(app_builder_service, "get_app_builder_service", MagicMock(
+        return_value=MagicMock(generate_spec=AsyncMock(side_effect=RuntimeError("synthetic")))))
+    index = tmp_path / "index.html"
+    index.write_text("<h1>last good</h1>", encoding="utf-8")
+    partial = "<<<FILE: index.html>>>\n<h1>unconfirmed</h1>\n<<<ENDFILE>>>\n"
+    complete = ("<<<FILE: index.html>>>\n<h1>approved</h1>\n<<<ENDFILE>>>\n<<<META>>>\n"
+                '{"run_command":"open index.html","language":"html"}\n<<<ENDMETA>>>\n')
+    stream = MagicMock(side_effect=lambda *args, **kwargs: _StreamChunks(
+        [{"type": "delta", "text": partial if stream.call_count <= 2 else complete}]))
+    monkeypatch.setattr(build_mod.InferenceEngine, "stream", stream)
+
+    async def run():
+        req = build_mod.BuildRequest(project_id=str(owned_id), prompt="Build a counter")
+        first = (await build_mod.build_stream(req, MagicMock())).body_iterator
+        try:
+            async for event in first:
+                if '"type": "file"' in event:
+                    break
+            assert index.read_text(encoding="utf-8") == "<h1>last good</h1>"
+            blocked = await _collect_response(await build_mod.build_stream(req, MagicMock()))
+            assert '"code": "BUILD_ALREADY_RUNNING"' in blocked
+            assert '"type": "done"' not in blocked
+            assert stream.call_count == 1
+        finally:
+            await first.aclose()  # Simulate the client disconnecting after a draft file.
+        assert index.read_text(encoding="utf-8") == "<h1>last good</h1>"
+        interrupted = await _collect_response(await build_mod.build_stream(req, MagicMock()))
+        assert '"type": "error"' in interrupted
+        assert '"type": "done"' not in interrupted
+        assert index.read_text(encoding="utf-8") == "<h1>last good</h1>"
+        finished = await _collect_response(await build_mod.build_stream(req, MagicMock()))
+        assert '"type": "done"' in finished
+        assert index.read_text(encoding="utf-8") == "<h1>approved</h1>"
+        assert stream.call_count == 3
+
+    asyncio.run(run())
+
+
+def test_preview_candidate_is_single_static_index_and_size_is_bytes():
+    from app.routers import build
+
+    assert build._static_preview_candidate({"index.html": "<p>عداد</p>"}, {"requires_backend": False}) == "<p>عداد</p>"
+    assert build._static_preview_candidate({"index.html": "<h1>App</h1>"}, {"requires_backend": True}) is None
+    assert build._static_preview_candidate({"index.html": "<h1>App</h1>", "app.js": "test()"}, {}) is None
+    assert build._static_preview_candidate({"index.html": "س" * 262145}, {}) is None
+    assert build._static_preview_candidate({"index.html": ""}, {}) is None
