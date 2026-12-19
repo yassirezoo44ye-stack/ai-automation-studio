@@ -31,3 +31,109 @@ button.ab-review-primary:disabled {
   line-height: 1.6;
   font-size: 13px;
 }
+
+.ab-review-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  margin: auto;
+  width: min(620px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: clamp(16px, 5vw, 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  color: var(--t1);
+  background: var(--bg-surface);
+  border-radius: 20px;
+  border: 1px solid var(--b1);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 40%);
+}
+
+.ab-review-dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.ab-review-dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ab-review-dialog button {
+  min-block-size: 44px;
+}
+
+.ab-planning-cancel {
+  min-height: 44px;
+  margin-block-start: 16px;
+  white-space: normal;
+}
+
+.ab-planning-cancel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.ab-plan-cancelled {
+  margin-block: 0 12px;
+}
+
+.ab-plan-dot {
+  animation: bounce 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-planning .ab-plan-dot {
+    animation: none;
+  }
+}
+
+.ab-saved-preview {
+  color: var(--t1);
+  background: var(--bg-surface);
+  border: 1px solid var(--b1);
+  border-radius: 20px;
+  margin-block-end: 16px;
+}
+
+.ab-saved-preview h1 {
+  margin-block: 0 8px;
+  font-size: 24px;
+}
+
+.ab-saved-preview p {
+  color: var(--t3);
+  line-height: 1.6;
+}
+
+.ab-saved-preview-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.ab-saved-preview-actions button {
+  min-block-size: 44px;
+}
+
+.ab-saved-preview-edit {
+  background: var(--bg-card);
+  border: 1px solid var(--accent-border, var(--b1));
+  border-radius: 12px;
+  color: var(--t1);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  padding-inline: 12px;
+}
+
+.ab-saved-preview-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ab-saved-preview-frame {
+  margin-block-start: 12px;
+  height: min(55vh, 480px);
+  border: 1px solid var(--b1);
+}

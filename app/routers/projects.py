@@ -1,3 +1,4 @@
+import hashlib
 import json
 import uuid
 
@@ -20,6 +21,7 @@ def _validate_project_name(v: str) -> str:
 class ProjectCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     description: str | None = Field(None, max_length=500)
+    client_request_id: uuid.UUID | None = None
 
     @field_validator("name")
     @classmethod
@@ -37,23 +39,7 @@ class ProjectUpdate(BaseModel):
         return _validate_project_name(v) if v is not None else v
 
 
-@router.post("/api/projects", status_code=201)
-async def create_project(project: ProjectCreate, request: Request):
-    async with get_pool().acquire() as conn:
-        uid = await _owner_user_id(conn, request)
-        # Return the full row so the frontend Project type is satisfied: the
-        # previous response ({id, message}) left name/description/status/
-        # created_at undefined, which caused setProjectName(undefined) and an
-        # empty project-name display immediately after creation.
-        row = await conn.fetchrow(
-            "INSERT INTO projects (user_id, name, description) VALUES ($1,$2,$3) "
-            "RETURNING id, name, description, status, created_at, updated_at",
-            uid, project.name, project.description,
-        )
-        await conn.execute(
-            "INSERT INTO usage_logs (user_id, action, details) VALUES ($1,'project_created',$2)",
-            uid, json.dumps({"project_id": str(row["id"]), "name": project.name}),
-        )
+def _project_response(row):
     return {
         "id": str(row["id"]),
         "name": row["name"],
@@ -62,6 +48,56 @@ async def create_project(project: ProjectCreate, request: Request):
         "created_at": row["created_at"].isoformat(),
         "updated_at": row["updated_at"].isoformat(),
     }
+
+
+async def _insert_project(conn, uid, project: ProjectCreate):
+    row = await conn.fetchrow(
+        "INSERT INTO projects (user_id, name, description) VALUES ($1,$2,$3) "
+        "RETURNING id, name, description, status, created_at, updated_at",
+        uid, project.name, project.description,
+    )
+    await conn.execute(
+        "INSERT INTO usage_logs (user_id, action, details) VALUES ($1,'project_created',$2)",
+        uid, json.dumps({"project_id": str(row["id"]), "name": project.name}),
+    )
+    return row
+
+
+@router.post("/api/projects", status_code=201)
+async def create_project(project: ProjectCreate, request: Request):
+    async with get_pool().acquire() as conn:
+        uid = await _owner_user_id(conn, request)
+        request_id = project.client_request_id
+        if request_id is None:
+            return _project_response(await _insert_project(conn, uid, project))
+
+        # The fingerprint is for matching a normalized request, not authentication.
+        fingerprint = hashlib.sha256(json.dumps([project.name, project.description]).encode()).digest()
+        async with conn.transaction(isolation="read_committed"):
+            # A competing insert waits on the unique key. Lookup uses a new
+            # statement snapshot, so it can see that transaction's receipt.
+            claimed = await conn.fetchval(
+                "INSERT INTO project_creation_requests (user_id, request_id, request_fingerprint) "
+                "VALUES ($1,$2,$3) ON CONFLICT (user_id, request_id) DO NOTHING RETURNING TRUE",
+                uid, request_id, fingerprint,
+            )
+            if not claimed:
+                row = await conn.fetchrow(
+                    "SELECT r.request_fingerprint, p.id, p.name, p.description, p.status, p.created_at, p.updated_at "
+                    "FROM project_creation_requests r LEFT JOIN projects p ON p.id=r.project_id AND p.user_id=r.user_id "
+                    "WHERE r.user_id=$1 AND r.request_id=$2",
+                    uid, request_id,
+                )
+                if not row or row["request_fingerprint"] != fingerprint or row["id"] is None:
+                    raise HTTPException(409, "Project creation request can no longer be replayed")
+                return _project_response(row)
+
+            row = await _insert_project(conn, uid, project)
+            await conn.execute(
+                "UPDATE project_creation_requests SET project_id=$3 WHERE user_id=$1 AND request_id=$2",
+                uid, request_id, row["id"],
+            )
+            return _project_response(row)
 
 
 @router.get("/api/projects")

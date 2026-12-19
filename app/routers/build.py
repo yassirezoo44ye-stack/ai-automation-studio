@@ -1,4 +1,5 @@
 import asyncio
+from hashlib import sha256
 import io
 import json
 import re
@@ -11,6 +12,7 @@ import uuid
 from pathlib import Path
 
 import anthropic
+from anyio import CancelScope, to_thread
 import httpx
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
@@ -347,17 +349,109 @@ def _build_prompt_with_plan(prompt: str, plan: dict | None) -> str:
     )
 
 
+# Local workspaces belong to this worker. Only one streamed generation may
+# replace a given workspace in this process at a time.
+_active_stream_builds: set[str] = set()
+
+
+# Limit persisted previews independently from the transport and browser limits.
+_STATIC_PREVIEW_MAX_BYTES = 512 * 1024
+
+
+def _static_preview_candidate(files: dict[str, str], delivery: dict) -> str | None:
+    if set(files) != {"index.html"} or delivery.get("requires_backend"):
+        return None
+    html = files["index.html"]
+    return html if html.strip() and len(html.encode("utf-8")) <= _STATIC_PREVIEW_MAX_BYTES else None
+
+
+async def _save_static_preview(project_id: str, owner: uuid.UUID, html: str) -> bool:
+    async with get_pool().acquire() as conn:
+        result = await conn.execute(
+            "INSERT INTO project_static_previews (project_id, html) "
+            "SELECT id, $3 FROM projects WHERE id=$1 AND user_id=$2 "
+            "ON CONFLICT (project_id) DO UPDATE SET html=EXCLUDED.html, saved_at=now()",
+            uuid.UUID(project_id), owner, html,
+        )
+    return result == "INSERT 0 1"
+
+
+async def _owned_static_preview(project_id: uuid.UUID, request: Request):
+    async with get_pool().acquire() as conn:
+        owner = await owner_user_id(conn, request)
+        artifact = await conn.fetchrow(
+            "SELECT s.html, s.saved_at FROM project_static_previews s "
+            "JOIN projects p ON p.id=s.project_id WHERE p.id=$1 AND p.user_id=$2",
+            project_id, owner,
+        )
+    if not artifact:
+        raise HTTPException(404, "No saved static preview")
+    return artifact
+
+
+@router.get("/api/projects/{project_id}/static-preview")
+async def get_static_preview(project_id: uuid.UUID, request: Request, response: Response):
+    artifact = await _owned_static_preview(project_id, request)
+    response.headers["Cache-Control"] = "private, no-store"
+    html = artifact["html"]
+    return {
+        "path": "index.html", "content": html, "saved_at": artifact["saved_at"],
+        "revision": sha256(html.encode("utf-8")).hexdigest(),
+    }
+
+
+@router.get("/api/projects/{project_id}/static-preview/download")
+async def download_static_preview(project_id: uuid.UUID, request: Request, revision: str | None = None):
+    artifact = await _owned_static_preview(project_id, request)
+    html_bytes = artifact["html"].encode("utf-8")
+    if revision != sha256(html_bytes).hexdigest():
+        raise HTTPException(409, "Saved preview changed; refresh before downloading")
+    # Only completed snapshot bytes, never workspace files or repository metadata.
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("index.html", html_bytes)
+    name = f"flow-html-{project_id.hex[:8]}.zip"
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+class _BuildStreamingResponse(StreamingResponse):
+    async def stream_response(self, send):
+        try:
+            await super().stream_response(send)
+        finally:
+            # A client can disconnect while ASGI is sending a frame, not only
+            # while awaiting the next one. Close the owned generator either way.
+            with CancelScope(shield=True):
+                await self.body_iterator.aclose()
+
+
+def _write_validated_files(ws: Path, files: dict[str, str]) -> None:
+    # Resolve every path before touching existing files.
+    destinations = [(safe_path(ws, path), content) for path, content in files.items()]
+    for dest, content in destinations:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(content, "utf-8")
+
+
 @router.post("/api/build/stream")
 async def build_stream(req: BuildRequest, request: Request):
     """
-    Single-call async streaming build.
+    Single-call async streaming build with an explicit verified delivery boundary.
 
     Root-cause fix for "No files yet":
       - AsyncAnthropic: async for text in stream.text_stream yields control to
         the event loop between tokens — event loop NEVER blocks.
       - Single LLM call: no N+1 round-trips that allow the proxy to time out.
       - Parses <<<FILE: path>>> / <<<ENDFILE>>> delimiters in real-time.
-      - Writes each file and emits its SSE event the moment <<<ENDFILE>>> arrives.
+      - Reports draft files during generation and persists only a validated delivery.
       - Heartbeat every 15 s keeps the Render proxy alive.
     """
     from app.core.reliability import get_bulkhead
@@ -372,17 +466,17 @@ async def build_stream(req: BuildRequest, request: Request):
     # Unlike every other endpoint in this file, req.project_id was never
     # verified against the caller here — uid was fetched but only used
     # later for the usage_logs insert, never to check ownership before
-    # workspace(req.project_id) and the file writes below.
+    # workspace(project_id) and the file writes below.
     async with get_pool().acquire() as conn:
         uid = await owner_user_id(conn, request)
-        await resolve_project_id(conn, req.project_id, uid)
+        project_id = str(await resolve_project_id(conn, req.project_id, uid))
 
     commerce = is_store_request(req.prompt) or (req.plan or {}).get("delivery_contract") == CONTRACT
     if commerce:
         expected = store_plan()
         if req.plan and req.plan != expected:
             raise HTTPException(409, "Regenerate and approve the runnable store plan: this plan uses another stack or external services not included in the cash-on-delivery scaffold.")
-        ws = workspace(req.project_id)
+        ws = workspace(project_id)
         validate_store_workspace(ws)
 
     async def event_stream():
@@ -464,48 +558,46 @@ async def build_stream(req: BuildRequest, request: Request):
                 )
 
             parser = _BuildParser()
-            ws = workspace(req.project_id)
+            ws = workspace(project_id)
             buf = ""
             last_heartbeat = time.time()
             stream_error: str | None = None
             total_tokens = 0
             delivered: dict[str, str] = {}
 
-            async for chunk in chunk_source:
-                ctype = chunk.get("type")
-                if ctype == "delta":
-                    text = chunk.get("text") or ""
-                    if not text:
-                        continue
-                    buf += text
-
-                    # Heartbeat — prevents Render/nginx idle-timeout on long builds
-                    now = time.time()
-                    if now - last_heartbeat > 15:
-                        yield _sse("heartbeat", ts=round(now, 1))
-                        last_heartbeat = now
-
-                    # Process complete lines from buffer
-                    while "\n" in buf:
-                        line, buf = buf.split("\n", 1)
-                        event = parser.feed(line)
-                        if event is None:
+            async with contextlib.aclosing(aiter(chunk_source)) as source:
+                async for chunk in source:
+                    ctype = chunk.get("type")
+                    if ctype == "delta":
+                        text = chunk.get("text") or ""
+                        if not text:
                             continue
-                        etype, data = event
-                        if etype == "file_start":
-                            yield _sse("status", message=f"✍️ Writing {data}…")
-                        elif etype == "file_done":
-                            path, content = data
-                            delivered[path] = content
-                            dest = safe_path(ws, path)
-                            dest.parent.mkdir(parents=True, exist_ok=True)
-                            await asyncio.to_thread(dest.write_text, content, "utf-8")
-                            yield _sse("file", path=path, content=content)
-                elif ctype == "usage" and chunk.get("usage"):
-                    total_tokens = chunk["usage"].get("total_tokens", 0)
-                elif ctype == "error":
-                    stream_error = chunk.get("error") or "Unknown AI provider error"
-                    break
+                        buf += text
+
+                        # Heartbeat — prevents Render/nginx idle-timeout on long builds
+                        now = time.time()
+                        if now - last_heartbeat > 15:
+                            yield _sse("heartbeat", ts=round(now, 1))
+                            last_heartbeat = now
+
+                        # Process complete lines from buffer
+                        while "\n" in buf:
+                            line, buf = buf.split("\n", 1)
+                            event = parser.feed(line)
+                            if event is None:
+                                continue
+                            etype, data = event
+                            if etype == "file_start":
+                                yield _sse("status", message=f"✍️ Preparing {data}…")
+                            elif etype == "file_done":
+                                path, content = data
+                                delivered[path] = content
+                                yield _sse("file", path=path, content=content)
+                    elif ctype == "usage" and chunk.get("usage"):
+                        total_tokens = chunk["usage"].get("total_tokens", 0)
+                    elif ctype == "error":
+                        stream_error = chunk.get("error") or "Unknown AI provider error"
+                        break
 
             if stream_error:
                 log.warning("build_stream provider error: %s", stream_error)
@@ -514,7 +606,7 @@ async def build_stream(req: BuildRequest, request: Request):
 
             if total_tokens and not dev_mode:
                 with contextlib.suppress(Exception):
-                    await record_org_tokens(org_id, total_tokens, req.project_id)
+                    await record_org_tokens(org_id, total_tokens, project_id)
 
             # Flush remaining buffer (last line without trailing newline)
             if buf.strip():
@@ -522,9 +614,6 @@ async def build_stream(req: BuildRequest, request: Request):
                 if event and event[0] == "file_done":
                     path, content = event[1]
                     delivered[path] = content
-                    dest = safe_path(ws, path)
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    await asyncio.to_thread(dest.write_text, content, "utf-8")
                     yield _sse("file", path=path, content=content)
 
             if not parser.completed_files:
@@ -545,7 +634,19 @@ async def build_stream(req: BuildRequest, request: Request):
             except HTTPException as exc:
                 yield _sse("error", message=exc.detail)
                 return
-            yield _sse("done", delivery=delivery,
+            # The AnyIO worker finishes a short disk commit even if the client
+            # disconnects during it; the per-project guard stays held until then.
+            await to_thread.run_sync(_write_validated_files, ws, delivered)
+            snapshot: dict[str, bool] = {}
+            html = _static_preview_candidate(delivered, delivery)
+            if html is not None:
+                try:
+                    snapshot["static_preview_saved"] = await _save_static_preview(project_id, uid, html)
+                except Exception:
+                    # Do not include markup, bindings, or credentials in log output.
+                    log.warning("Static preview could not be saved for project %s", project_id)
+                    snapshot["static_preview_saved"] = False
+            yield _sse("done", delivery=delivery, **snapshot,
                        description=meta.get("description", ""),
                        files=parser.completed_files,
                        run_command=meta.get("run_command", ""),
@@ -567,8 +668,20 @@ async def build_stream(req: BuildRequest, request: Request):
         finally:
             await bulkhead_cm.__aexit__(None, None, None)
 
-    return StreamingResponse(
-        event_stream(),
+    async def guarded_stream():
+        if project_id in _active_stream_builds:
+            yield _sse("error", code="BUILD_ALREADY_RUNNING", message="A build is already running for this project.")
+            return
+        _active_stream_builds.add(project_id)
+        try:
+            async with contextlib.aclosing(event_stream()) as events:
+                async for event in events:
+                    yield event
+        finally:
+            _active_stream_builds.discard(project_id)
+
+    return _BuildStreamingResponse(
+        guarded_stream(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

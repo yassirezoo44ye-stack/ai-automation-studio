@@ -20,3 +20,18 @@ it("accepts an unpadded completion and never repeats generation after a stream d
   expect(received[0].type).toBe("done");
   expect(fetch).toHaveBeenCalledOnce();
 });
+
+it("reports a transport failure without claiming draft files were saved", async () => {
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  const events = streamBuild("owned-project", "build");
+  await expect(events.next()).rejects.toMatchObject({ name: "BuildStreamInterruptedError" });
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("keeps a user abort distinct from an interrupted connection", async () => {
+  const control = new AbortController();
+  control.abort();
+  const error = new DOMException("aborted", "AbortError");
+  vi.mocked(fetch).mockRejectedValueOnce(error);
+  await expect(streamBuild("owned-project", "build", control.signal).next()).rejects.toBe(error);
+});

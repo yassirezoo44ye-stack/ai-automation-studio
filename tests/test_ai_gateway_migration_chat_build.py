@@ -508,8 +508,8 @@ class TestBuildStreamParserIntegration(unittest.IsolatedAsyncioTestCase):
 
     async def test_raw_exception_mid_stream_is_caught_not_leaked(self):
         """Same guarantee as chat.py's run_stream: a raw exception escaping
-        InferenceEngine.stream() (not a StreamChunk error) after a file has
-        already been written must surface as a clean SSE error event, not
+        InferenceEngine.stream() (not a StreamChunk error) after a draft file
+        was reported must surface as a clean SSE error event, not
         an unhandled crash — and must not proceed to the completion tail
         (done/meta/usage_logs)."""
         from app.routers import build as build_mod
@@ -553,9 +553,9 @@ class TestBuildStreamParserIntegration(unittest.IsolatedAsyncioTestCase):
             events = [chunk async for chunk in resp.body_iterator]
 
         joined = "".join(events)
-        # The file completed before the drop must still have been written
-        # and its SSE event still flushed (no silent truncation).
-        self.assertIn("partial.py", written_files)
+        # Progress events may expose a draft, but a dropped build must not
+        # publish it into the project's working files.
+        self.assertNotIn("partial.py", written_files)
         self.assertIn('"type": "file"', joined)
         # The raw ConnectionError must never leak as a traceback — only a
         # clean SSE error event — and completion events must never follow.

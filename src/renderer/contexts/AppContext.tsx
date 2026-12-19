@@ -31,6 +31,10 @@ type ParsedRoute = { page: Page; projectId: string | null; freshProject: boolean
 
 const FRESH_PROJECT_PAGES = new Set<Page>(["app-builder", "business-lab", "saas-factory", "design", "automation"]);
 const NEW_PROJECT_PARAM = "new";
+const freshAppVisitFromHistory = (): string | null => {
+  const value: unknown = window.history.state?.flowAppDraftId;
+  return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value) ? value : null;
+};
 
 function parseCurrentPath(): ParsedRoute {
   const path = window.location.pathname;
@@ -79,6 +83,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [page, setPageState] = useState<Page>(initialRoute.page);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(initialRoute.projectId);
   const [freshProjectEntry, setFreshProjectEntry] = useState(initialRoute.freshProject);
+  // History identity survives reload, but a new card starts a separate visit.
+  const [freshAppDraftId, setFreshAppDraftId] = useState(() =>
+    initialRoute.page === "app-builder" && initialRoute.freshProject
+      ? freshAppVisitFromHistory() ?? crypto.randomUUID() : null,
+  );
 
   // Page switches run as a transition so a lazy chunk that hasn't loaded yet
   // never interrupts an in-flight commit: React keeps the current page fully
@@ -91,7 +100,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isPageTransitioning, startPageTransition] = useTransition();
   const setPage = useCallback((p: Page, options?: { freshProject?: boolean }) => {
     const fresh = !!options?.freshProject && FRESH_PROJECT_PAGES.has(p);
+    const newDraftId = fresh && p === "app-builder" ? crypto.randomUUID() : null;
     startPageTransition(() => {
+      setFreshAppDraftId(newDraftId);
       if (fresh) setActiveProjectId(null);
       setFreshProjectEntry(fresh);
       setPageState(p);
@@ -104,6 +115,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     startPageTransition(() => {
       setActiveProjectId(projectId);
       setFreshProjectEntry(false);
+      setFreshAppDraftId(null);
       setPageState(newPage);
     });
   }, []);
@@ -136,6 +148,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const current = new URL(window.location.href);
     const samePath = current.pathname === path;
     if (samePath && (current.searchParams.get(NEW_PROJECT_PARAM) === "1") === freshProjectEntry) {
+      if (freshAppDraftId && freshAppVisitFromHistory() !== freshAppDraftId) {
+        window.history.replaceState({ ...window.history.state, flowAppDraftId: freshAppDraftId }, "");
+      }
       isHydrated.current = true;
       return;
     }
@@ -143,21 +158,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (freshProjectEntry) target.searchParams.set(NEW_PROJECT_PARAM, "1");
     else target.searchParams.delete(NEW_PROJECT_PARAM);
     const url = target.pathname + target.search + target.hash;
+    const historyState = freshAppDraftId ? { flowAppDraftId: freshAppDraftId } : null;
     if (!isHydrated.current) {
       // First render: silently correct the URL without a history entry.
       isHydrated.current = true;
-      window.history.replaceState(null, "", url);
+      window.history.replaceState(historyState, "", url);
     } else {
       // User navigated via UI — create a history entry for Back/Forward.
-      window.history.pushState(null, "", url);
+      window.history.pushState(historyState, "", url);
     }
-  }, [page, activeProjectId, freshProjectEntry]);
+  }, [page, activeProjectId, freshProjectEntry, freshAppDraftId]);
 
   // Sync React state with browser Back / Forward.
   useEffect(() => {
     const handlePopState = () => {
       const { page: newPage, projectId, freshProject } = parseCurrentPath();
+      const draftId = newPage === "app-builder" && freshProject
+        ? freshAppVisitFromHistory() ?? crypto.randomUUID() : null;
       startPageTransition(() => {
+        setFreshAppDraftId(draftId);
         setActiveProjectId(projectId);
         setFreshProjectEntry(freshProject);
         setPageState(newPage);
@@ -171,7 +190,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => setThemeState(prev => prev === "dark" ? "light" : "dark"), []);
 
   return (
-    <AppContext.Provider value={{ page, setPage, freshProjectEntry, isPageTransitioning, sidebarCollapsed, setSidebarCollapsed, theme, setTheme, toggleTheme, feedIntent, setFeedIntent, activeProjectId, setActiveProject }}>
+    <AppContext.Provider value={{ page, setPage, freshProjectEntry, freshAppDraftId, isPageTransitioning, sidebarCollapsed, setSidebarCollapsed, theme, setTheme, toggleTheme, feedIntent, setFeedIntent, activeProjectId, setActiveProject }}>
       {children}
     </AppContext.Provider>
   );

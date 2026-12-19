@@ -19,8 +19,8 @@ import type { Project } from "../../../shared/types";
 export type BuildEventStatus    = { type: "status";    message: string };
 export type BuildEventHeartbeat = { type: "heartbeat"; ts: number };
 export type BuildEventFile      = { type: "file";      path: string; content: string };
-export type BuildEventDone      = { type: "done";      description: string; files: string[]; run_command: string; language: string };
-export type BuildEventError     = { type: "error";     message: string };
+export type BuildEventDone      = { type: "done";      description: string; files: string[]; run_command: string; language: string; static_preview_saved?: boolean };
+export type BuildEventError     = { type: "error";     message: string; code?: string };
 export type BuildEventDevMode   = { type: "dev_mode";  provider: string };
 
 export type BuildEvent =
@@ -30,6 +30,13 @@ export type BuildEvent =
   | BuildEventDone
   | BuildEventError
   | BuildEventDevMode;
+
+export class BuildStreamInterruptedError extends Error {
+  constructor() {
+    super("Build interrupted before completion");
+    this.name = "BuildStreamInterruptedError";
+  }
+}
 
 /* ── FastAPI detail normaliser ─────────────────────────────────── */
 /**
@@ -56,11 +63,15 @@ export function normalizeApiDetail(detail: unknown, fallback: string): string {
 
 /* ── Project creation ───────────────────────────────────────────── */
 export async function createProject(
-  name: string, description: string,
+  name: string, description: string, clientRequestId?: string,
 ): Promise<Project> {
   const r = await apiFetch("/api/projects", {
     method: "POST",
-    body: JSON.stringify({ name: name.slice(0, 100), description: description.slice(0, 500) }),
+    body: JSON.stringify({
+      name: name.slice(0, 100),
+      description: description.slice(0, 500),
+      client_request_id: clientRequestId,
+    }),
   });
   return parseJSON<Project>(r, "/api/projects");
 }
@@ -95,11 +106,15 @@ export async function* streamBuild(
 ): AsyncGenerator<BuildEvent> {
   const body: Record<string, unknown> = { project_id: projectId, prompt, model: loadPrefs().buildModel };
   if (approvedPlan) body.plan = approvedPlan;
+  function interrupted(error: unknown): never {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new BuildStreamInterruptedError();
+  }
   const res = await apiFetch("/api/build/stream", {
     method: "POST",
     body: JSON.stringify(body),
     signal,
-  });
+  }).catch(interrupted);
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
@@ -137,14 +152,19 @@ export async function* streamBuild(
     });
   }
 
-  if (!res.body) throw new Error("No readable body from build stream");
+  if (!res.body) throw new BuildStreamInterruptedError();
   let complete = false;
-  for await (const event of readSSE<BuildEvent>(res.body)) {
-    if (event.type === "done" || event.type === "error") complete = true;
-    yield event;
-    if (complete) break;
+  try {
+    for await (const event of readSSE<BuildEvent>(res.body)) {
+      if (event.type === "done" || event.type === "error") complete = true;
+      yield event;
+      if (complete) break;
+    }
+  } catch (error) {
+    interrupted(error);
   }
-  if (!complete) throw new Error("Build interrupted before completion. Generated files were kept; retry to finish.");
+  signal?.throwIfAborted();
+  if (!complete) throw new BuildStreamInterruptedError();
 }
 
 /* ── Derive a project name from a free-form prompt ─────────────── */

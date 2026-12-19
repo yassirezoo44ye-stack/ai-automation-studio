@@ -91,6 +91,29 @@ async def init_db(conn: asyncpg.Connection) -> None:
             updated_at  TIMESTAMPTZ DEFAULT NOW()
         )
     ''')
+    # Versioned static preview data is independent of the worker's filesystem.
+    await conn.execute("""
+        CREATE TABLE IF NOT EXISTS project_static_previews (
+            project_id UUID PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+            html TEXT NOT NULL CHECK (octet_length(html) BETWEEN 1 AND 524288),
+            saved_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    """)
+    # Keep the creation receipt even if the project is deleted: a late retry
+    # must not silently recreate it. Receipts disappear with the owner.
+    await conn.execute("""
+        CREATE TABLE IF NOT EXISTS project_creation_requests (
+            user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            request_id UUID NOT NULL,
+            request_fingerprint BYTEA NOT NULL,
+            project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+            PRIMARY KEY (user_id, request_id)
+        )
+    """)
+    await conn.execute("""
+        CREATE INDEX IF NOT EXISTS idx_project_creation_requests_project
+        ON project_creation_requests(project_id) WHERE project_id IS NOT NULL
+    """)
     await conn.execute('''
         CREATE TABLE IF NOT EXISTS conversations (
             id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
