@@ -107,3 +107,44 @@ def to_openai_chat(messages: list[Message]) -> list[dict[str, Any]]:
         if parts:
             out.append({"role": "user" if m.role == "tool" else m.role, "content": parts})
     return out
+
+
+class StreamedToolCalls:
+    """Rebuilds tool calls from OpenAI-style streaming deltas.
+
+    OpenAI-compatible APIs stream a call in pieces keyed by ``index``: the
+    first piece carries the id and name, later pieces only fragments of the
+    JSON arguments. Reading the first piece alone (as the OpenAI stream did)
+    gave every streamed call empty arguments.
+    """
+
+    def __init__(self) -> None:
+        self._calls: dict[int, dict[str, Any]] = {}
+
+    def add(self, index: int | None, call_id: str | None = None,
+            name: str | None = None, arguments: str | None = None) -> None:
+        slot = self._calls.setdefault(index or 0, {"id": "", "name": "", "args": []})
+        if call_id:
+            slot["id"] = call_id
+        if name:
+            slot["name"] = name
+        if arguments:
+            slot["args"].append(arguments)
+
+    def finish(self) -> list[ToolCall]:
+        calls = []
+        for index in sorted(self._calls):
+            slot = self._calls[index]
+            if not slot["name"]:
+                continue
+            raw = "".join(slot["args"]).strip()
+            try:
+                args = json.loads(raw) if raw else {}
+            except ValueError:
+                args = {}
+            calls.append(ToolCall(
+                id=slot["id"] or f"call_{index}",
+                name=slot["name"],
+                arguments=args if isinstance(args, dict) else {},
+            ))
+        return calls

@@ -13,7 +13,7 @@ from app.ai.models import (
     ToolCall, UsageStats, Message,
 )
 from app.ai.providers.base import BaseProvider
-from app.ai.tool_messages import to_openai_chat
+from app.ai.tool_messages import StreamedToolCalls, to_openai_chat
 
 _PRICING: dict[str, tuple[float, float]] = {
     "gpt-4o":         (2.5  / 1e6, 10.0 / 1e6),
@@ -138,6 +138,7 @@ class OpenAIProvider(BaseProvider):
             kwargs["tools"] = _to_sdk_tools(request.tools)
 
         input_tokens = output_tokens = 0
+        streamed_calls = StreamedToolCalls()
 
         async for chunk in await client.chat.completions.create(**kwargs):
             if chunk.usage:
@@ -151,17 +152,14 @@ class OpenAIProvider(BaseProvider):
                 yield StreamChunk(type="delta", text=delta.content)
             if delta.tool_calls:
                 for tc in delta.tool_calls:
-                    if tc.function and tc.function.name:
-                        try:
-                            args = json.loads(tc.function.arguments or "{}")
-                        except json.JSONDecodeError:
-                            args = {}
-                        yield StreamChunk(
-                            type="tool_call",
-                            tool_call=ToolCall(
-                                id=tc.id or "", name=tc.function.name, arguments=args
-                            ),
-                        )
+                    fn = tc.function
+                    streamed_calls.add(
+                        getattr(tc, "index", 0), tc.id,
+                        fn.name if fn else None, fn.arguments if fn else None,
+                    )
+
+        for call in streamed_calls.finish():
+            yield StreamChunk(type="tool_call", tool_call=call)
 
         cost = self.calculate_cost(model, input_tokens, output_tokens)
         yield StreamChunk(

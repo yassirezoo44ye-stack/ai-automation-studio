@@ -19,7 +19,7 @@ from app.ai.providers.anthropic import _to_sdk_messages as anthropic_messages
 from app.ai.providers.gemini import _split_parts, _to_gemini_contents
 from app.ai.providers.openai import _to_sdk_messages as openai_messages
 from app.ai.tool_messages import (
-    assistant_tool_message, to_openai_chat, tool_names_by_id, tool_results_message,
+    StreamedToolCalls, assistant_tool_message, to_openai_chat, tool_names_by_id, tool_results_message,
 )
 from app.core.ai.providers import groq, openrouter
 
@@ -137,3 +137,29 @@ def test_gemini_reads_function_calls_without_touching_response_text():
 
 def test_tool_names_by_id_maps_every_call():
     assert tool_names_by_id(_round()) == {"toolu_1": "get_current_time"}
+
+
+# ── Streamed OpenAI-style tool calls ─────────────────────────────────────────
+
+def test_streamed_argument_fragments_are_joined():
+    acc = StreamedToolCalls()
+    acc.add(0, "call_a", "search", "")
+    acc.add(0, None, None, '{"q": "مطا')
+    acc.add(0, None, None, 'عم"}')
+    [call] = acc.finish()
+    assert (call.id, call.name, call.arguments) == ("call_a", "search", {"q": "مطاعم"})
+
+
+def test_streamed_parallel_calls_keep_their_order():
+    acc = StreamedToolCalls()
+    acc.add(1, "c2", "b", "{}")
+    acc.add(0, "c1", "a", '{"x": 1}')
+    assert [(c.id, c.name, c.arguments) for c in acc.finish()] == [("c1", "a", {"x": 1}), ("c2", "b", {})]
+
+
+def test_streamed_broken_json_gives_empty_arguments_not_a_crash():
+    acc = StreamedToolCalls()
+    acc.add(None, None, "a", '{"x": ')
+    acc.add(5, "nameless", None, "{}")
+    [call] = acc.finish()
+    assert (call.id, call.arguments) == ("call_0", {})
