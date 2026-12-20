@@ -1,5 +1,8 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { useAppContext } from "../../contexts/app";
+import { handOffToAssistant, peekAssistantHandoff } from "../../shared/utils/assistantHandoff";
+import { diagnosticPrompt } from "./phoneSkillPrompts";
 import { compareStorage, parseDoctorReport, type DoctorReport } from "./doctorReport";
 
 const card = { background: "var(--bg-elevated)", border: "1px solid var(--b1)", borderRadius: 12, padding: 16 };
@@ -10,6 +13,8 @@ const MAX_REPORT_BYTES = 128 * 1024;
 // Files are explicitly chosen by the user and processed only in this component.
 export function DeviceDoctor() {
   const { t, i18n } = useTranslation("devices");
+  const { setPage } = useAppContext();
+  const [handoffError, setHandoffError] = useState(false);
   const [current, setCurrent] = useState<DoctorReport | null>(null);
   const [before, setBefore] = useState<DoctorReport | null>(null);
   const [errors, setErrors] = useState<{ current?: string; before?: string }>({});
@@ -25,6 +30,7 @@ export function DeviceDoctor() {
     setCurrent(null);
     setBefore(null);
     setErrors({});
+    setHandoffError(false);
     setPending({});
     if (currentInput.current) currentInput.current.value = "";
     if (beforeInput.current) beforeInput.current.value = "";
@@ -47,6 +53,14 @@ export function DeviceDoctor() {
     } finally {
       if (generation === generations.current[target]) setPending(prev => ({ ...prev, [target]: false }));
     }
+  }
+
+  function prepareAnalysis() {
+    if (!current) return;
+    const prompt = diagnosticPrompt(current, i18n.language);
+    handOffToAssistant(prompt);
+    if (peekAssistantHandoff() !== prompt) { setHandoffError(true); return; }
+    setPage("ai");
   }
 
   const unknown = t("doctor.unknown");
@@ -88,6 +102,9 @@ export function DeviceDoctor() {
               <h3 style={{ margin: 0, color: "var(--t1)", overflowWrap: "anywhere" }}>{current.model} · Android {current.android_version}</h3>
               <p style={{ margin: "4px 0", fontSize: 12 }}>{t("doctor.captured", { date: date(current.captured_at) })}</p>
             </div>
+            <button type="button" onClick={prepareAnalysis} style={{ width: "fit-content", padding: "9px 12px", borderRadius: 8, background: "var(--bg-input)", border: "1px solid var(--b1)", color: "var(--t1)", cursor: "pointer" }}>{t("phoneSkills.analyzeReport")}</button>
+            <p style={{ margin: 0, fontSize: 12 }}>{t("phoneSkills.analysisPrivacy")}</p>
+            {handoffError && <p role="alert">{t("phoneSkills.handoffError")}</p>}
             <div style={card}>
               <strong>{t("doctor.storage")} · {current.storage.used_percent}%</strong>
               <div role="progressbar" aria-label={t("doctor.storage")} aria-valuemin={0} aria-valuemax={100}

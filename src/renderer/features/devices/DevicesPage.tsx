@@ -17,6 +17,7 @@ import { useDevices } from "./hooks/useDevices";
 import { useDeviceSession } from "./hooks/useDeviceSession";
 import { DeviceCard } from "./DeviceCard";
 import { DeviceDoctor } from "./DeviceDoctor";
+import { PhoneSkills } from "./PhoneSkills";
 import { DeviceRegistrationModal } from "./DeviceRegistrationModal";
 import { DeviceControlPanel } from "./DeviceControlPanel";
 import type { LayoutEntry } from "./types/devices.types";
@@ -26,6 +27,8 @@ import type { LayoutEntry } from "./types/devices.types";
 const MAX_ENROLLED = 5;
 
 const PAGE_STYLES = `
+  .mdc-page { padding: 24px 28px; }
+  @media (max-width: 600px) { .mdc-page { padding: 14px 12px; } }
   .mdc-grid {
     display: grid;
     grid-template-columns: 1fr 340px;
@@ -123,11 +126,11 @@ export function DevicesPage() {
   const atLimit       = slotsUsed >= MAX_ENROLLED;
 
   return (
-    <div style={{ padding: "24px 28px", height: "100%", overflowY: "auto", overflowX: "hidden" }}>
+    <div className="mdc-page" style={{ height: "100%", overflowY: "auto", overflowX: "hidden" }}>
       <style>{PAGE_STYLES}</style>
 
       {/* ── Page header ─────────────────────────────────────────────────────── */}
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 16, marginBottom: 20 }}>
+      <div style={{ display: "flex", alignItems: "flex-start", flexWrap: "wrap", gap: 16, marginBottom: 20 }}>
         <div style={{ flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
             <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "var(--t1)" }}>
@@ -145,7 +148,7 @@ export function DevicesPage() {
           </div>
 
         </div>
-        <div style={{ display: "flex", gap: 8, flexShrink: 0, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", minWidth: 0, alignItems: "center" }}>
           {/* Slot counter */}
           {!loading && (
             <div style={{
@@ -216,6 +219,7 @@ export function DevicesPage() {
         </div>
       )}
 
+      <PhoneSkills />
       <DeviceDoctor />
 
       {/* ── Two-column grid ─────────────────────────────────────────────────── */}
