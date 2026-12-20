@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { useDevices } from "./hooks/useDevices";
 import { useDeviceSession } from "./hooks/useDeviceSession";
 import { DeviceCard } from "./DeviceCard";
+import { DeviceDoctor } from "./DeviceDoctor";
 import { DeviceRegistrationModal } from "./DeviceRegistrationModal";
 import { DeviceControlPanel } from "./DeviceControlPanel";
 import type { LayoutEntry } from "./types/devices.types";
@@ -214,6 +215,8 @@ export function DevicesPage() {
           {error}
         </div>
       )}
+
+      <DeviceDoctor />
 
       {/* ── Two-column grid ─────────────────────────────────────────────────── */}
       <div className="mdc-grid">
