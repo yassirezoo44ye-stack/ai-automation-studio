@@ -67,6 +67,14 @@
     "usernamePlaceholder": "Enter username",
     "passwordPlaceholder": "Enter password",
     "tokenPlaceholder": "Enter JWT token",
-    "apiKeyPlaceholder": "Enter API key or secret"
+    "apiKeyPlaceholder": "Enter API key or secret",
+    "botToken": "Bot token",
+    "botTokenPlaceholder": "Token from BotFather",
+    "chatId": "Chat ID",
+    "chatIdPlaceholder": "Chat or channel ID, e.g. -100123456",
+    "webhookUrl": "Webhook URL",
+    "webhookUrlPlaceholder": "Production URL of your n8n Webhook node (https)",
+    "webhookSecret": "Shared secret",
+    "webhookSecretPlaceholder": "At least 16 characters, also set in n8n"
   }
 }
