@@ -126,8 +126,17 @@ def _final_answer_request(req: CompletionRequest) -> CompletionRequest:
     })
 
 
-def _log_summary(stats: ToolLoopStats) -> None:
-    log.info("tool_loop.summary %s", json.dumps(stats.summary(), ensure_ascii=False))
+async def _log_summary(stats: ToolLoopStats) -> None:
+    """Log the loop and publish it to the AI event bus for telemetry."""
+    summary = stats.summary()
+    log.info("tool_loop.summary %s", json.dumps(summary, ensure_ascii=False))
+    from app.core.ai.events.bus import bus
+    from app.core.ai.events.events import ToolLoopFinished
+    await bus.emit(ToolLoopFinished(
+        rounds=summary["rounds"], tool_calls=summary["tool_calls"],
+        failures=summary["failures"], skipped_repeats=summary["skipped_repeats"],
+        stop_reason=summary["stop_reason"], duration_ms=summary["duration_ms"],
+    ))
 
 
 async def run_tool_loop(
@@ -193,7 +202,7 @@ async def run_tool_loop(
         if current_resp.tool_calls:
             current_resp = current_resp.model_copy(update={"tool_calls": []})
 
-    _log_summary(stats)
+    await _log_summary(stats)
     return current_resp
 
 
@@ -289,4 +298,4 @@ async def stream_tool_loop(
             if not (isinstance(out, dict) and out.get("type") == "tool_call"):
                 yield out
 
-    _log_summary(stats)
+    await _log_summary(stats)
