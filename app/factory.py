@@ -342,6 +342,9 @@ async def lifespan(app: FastAPI):
     # pool and schema are initialised (tools need the service layer at call time,
     # not at import time, but we register early so the kernel can discover them).
     import app.ai.tools_device_control  # noqa: F401 — side-effect import
+    # search_web: the external-source tool the builtin research/analysis
+    # agents are configured with (free: Wikipedia, or Brave with a key).
+    import app.ai.tools_research  # noqa: F401 — side-effect import
 
     # ── Event bus (Redis Streams when available) ────────────────────────────
     from app.core.events import get_event_bus

@@ -13,6 +13,7 @@ from app.ai.models import (
     ToolCall, UsageStats, Message,
 )
 from app.ai.providers.base import BaseProvider
+from app.ai.tool_messages import StreamedToolCalls, to_openai_chat
 
 _PRICING: dict[str, tuple[float, float]] = {
     "gpt-4o":         (2.5  / 1e6, 10.0 / 1e6),
@@ -25,29 +26,8 @@ _DEFAULT_MODEL = "gpt-4o-mini"
 
 
 def _to_sdk_messages(messages: list[Message]) -> list[dict[str, Any]]:
-    result = []
-    for m in messages:
-        role = m.role if m.role != "tool" else "tool"
-        if isinstance(m.content, str):
-            result.append({"role": role, "content": m.content})
-        else:
-            parts: list[dict] = []
-            for part in m.content:
-                if part.type == "text":
-                    parts.append({"type": "text", "text": part.text})
-                elif part.type == "image_url":
-                    parts.append({"type": "image_url", "image_url": {"url": part.url}})
-                elif part.type == "tool_result":
-                    content = part.content if isinstance(part.content, str) else part.content[0].text
-                    result.append({
-                        "role":         "tool",
-                        "tool_call_id": part.tool_use_id,
-                        "content":      content,
-                    })
-                    continue
-            if parts:
-                result.append({"role": role, "content": parts})
-    return result
+    # Shared OpenAI-compatible conversion, tool round trip included.
+    return to_openai_chat(messages)
 
 
 def _to_sdk_tools(tools: list) -> list[dict[str, Any]]:
@@ -158,6 +138,7 @@ class OpenAIProvider(BaseProvider):
             kwargs["tools"] = _to_sdk_tools(request.tools)
 
         input_tokens = output_tokens = 0
+        streamed_calls = StreamedToolCalls()
 
         async for chunk in await client.chat.completions.create(**kwargs):
             if chunk.usage:
@@ -171,17 +152,14 @@ class OpenAIProvider(BaseProvider):
                 yield StreamChunk(type="delta", text=delta.content)
             if delta.tool_calls:
                 for tc in delta.tool_calls:
-                    if tc.function and tc.function.name:
-                        try:
-                            args = json.loads(tc.function.arguments or "{}")
-                        except json.JSONDecodeError:
-                            args = {}
-                        yield StreamChunk(
-                            type="tool_call",
-                            tool_call=ToolCall(
-                                id=tc.id or "", name=tc.function.name, arguments=args
-                            ),
-                        )
+                    fn = tc.function
+                    streamed_calls.add(
+                        getattr(tc, "index", 0), tc.id,
+                        fn.name if fn else None, fn.arguments if fn else None,
+                    )
+
+        for call in streamed_calls.finish():
+            yield StreamChunk(type="tool_call", tool_call=call)
 
         cost = self.calculate_cost(model, input_tokens, output_tokens)
         yield StreamChunk(
