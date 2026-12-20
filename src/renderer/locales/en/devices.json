@@ -115,7 +115,7 @@
     "privacy": "Read-only USB scan. Reports stay in this browser session unless you explicitly choose to send a numeric summary using the assistant. No enrollment or remote control.",
     "download": "Download local scanner (.py)",
     "instructions": "Connect one authorized USB Android phone. With ADB and Python installed, run this command in the download folder; then select the new JSON report. Use a new filename for each scan.",
-    "current": "Current report",
+    "current": "Current report or monitoring session",
     "before": "Earlier report (optional)",
     "invalid": "Invalid or oversized diagnostic report. Run the local scanner again.",
     "reading": "Reading report…",
@@ -140,6 +140,41 @@
     "cached": "Android diskstats may be delayed. These are cached estimates, not confirmed current app sizes. Do not delete data based on this list alone.",
     "inconsistent": "Cached app sizes exceed live used storage. The estimate may be stale or inconsistent; use the storage reading above and check app settings."
   },
+  "health": {
+    "title": "Preventive review",
+    "thresholds": "Advisory screening thresholds, not manufacturer limits or a hardware diagnosis. Observations cover the imported samples only. Cached app-size age cannot be verified.",
+    "review": "Review",
+    "priority": "Prioritize review",
+    "noFlags": "No configured threshold was crossed in the available measurements. This is not proof of hardware health.",
+    "change": "Other measurement changes",
+    "changeValues": "Available RAM: {{memory}} · CPU: {{cpu}} · charge: {{battery}} · battery temperature: {{temperature}}",
+    "changeCaveat": "pp = percentage points. Changes are snapshots, not proof of repair or battery lifetime.",
+    "samples": "Show {{count}} captured samples",
+    "monitor": "Collect a short monitoring session",
+    "monitorInstructions": "Run locally with the phone attached. Choose 2–10 samples and 10–60 seconds between completed scans. Import the resulting JSON as the current report; Ctrl+C cancels collection. No background service, scheduling or upload.",
+    "noPackageList": "Monitoring omits package names and sizes. Only the cache consistency flag is retained.",
+    "columns": {
+      "time": "Captured",
+      "storage": "Storage used",
+      "memory": "RAM available",
+      "cpu": "CPU",
+      "battery": "Charge",
+      "temperature": "Battery °C",
+      "thermal": "Thermal status"
+    },
+    "findings": {
+      "storageCritical": "Storage reached 90% or more. Review large downloads and verified backups; no deletion is performed.",
+      "storageHigh": "Storage reached 80% or more. Plan space review before it fills.",
+      "memoryPressure": "Available memory reached 15% or less. Review current workloads and repeat the scan during normal use.",
+      "cpuRepeated": "CPU reached 80% or more in consecutive sampled windows. Repeat under comparable conditions and review active workloads.",
+      "cpuHigh": "CPU reached 80% or more in a sampled window. A brief spike is not a sustained problem.",
+      "thermal": "Android reported a nonzero thermal status. Review current workload and charging conditions; allow the phone to cool before retesting.",
+      "warmBattery": "Battery temperature reached the 40°C review threshold. Check charging and workload conditions, then repeat.",
+      "lowCharge": "Charge reached 15% or less. Recharge as needed; this does not measure battery wear.",
+      "cacheMismatch": "Cached app sizes exceed live used storage in at least one sample. Do not use them for deletion decisions.",
+      "missing": "Some readings are missing. Repeat the scan if needed; unknown values are never treated as zero."
+    }
+  },
   "phoneSkills": {
     "title": "Phone Skills · Flow Agent",
     "agent": "AI phone assistant",
@@ -157,7 +192,7 @@
     "backupFile": "Verify and back up one chosen shared file. Replace the example path with your own file and choose a new local filename.",
     "backupLimit": "Backup supports simple shared-file paths up to 2 GiB on a local filesystem supporting hard links (Windows NTFS). It does not copy private app data, restore files, or delete originals.",
     "analyzeReport": "Prepare AI report analysis",
-    "analysisPrivacy": "Only numeric measurements and capture time are added to the editable draft. Package names, device identifiers and raw logs stay local. Send only if you agree to share these measurements with Flow's AI.",
+    "analysisPrivacy": "Only numeric measurements and capture times are added to the editable draft. Package names, device identifiers and raw logs stay local. Send only if you agree to share these measurements with Flow's AI.",
     "skills": {
       "storage": "Storage cleanup plan",
       "battery": "Battery and performance review",
@@ -174,3 +209,4 @@
     }
   }
 }
+

@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 COMMANDS = {
@@ -140,15 +141,49 @@ def collect():
         raise ValueError("USB device changed during scan")
     return report
 
+def collect_monitor(samples, interval):
+    """Finite local measurement run, with no package inventory exported."""
+    if type(samples) is not int or not 2 <= samples <= 10:
+        raise ValueError("Monitor requires 2–10 samples")
+    if type(interval) is not int or not 10 <= interval <= 60:
+        raise ValueError("Monitor interval must be 10–60 seconds")
+    reports = []
+    for index in range(samples):
+        if index:
+            time.sleep(interval)
+        report = collect()
+        if reports and (
+            report["device_key"] != reports[0]["device_key"]
+            or report["storage"]["total_bytes"] != reports[0]["storage"]["total_bytes"]
+            or dt.datetime.fromisoformat(report["captured_at"]) <= dt.datetime.fromisoformat(reports[-1]["captured_at"])
+        ):
+            raise ValueError("Device, capacity or clock changed during monitoring")
+        # Keep cache consistency evidence, but do not repeat private package IDs.
+        if report["apps"] is not None:
+            report["apps"]["top"] = []
+        reports.append(report)
+        print(f"Sample {index + 1}/{samples} captured", flush=True)
+    return {"schema": "flow.android.monitor.v1", "samples": reports}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="New JSON report path")
+    parser.add_argument("--samples", type=int, default=1, choices=range(1, 11),
+                        help="1 snapshot, or 2–10 finite monitoring samples")
+    parser.add_argument("--interval", type=int, default=15, choices=range(10, 61),
+                        help="Seconds between completed scans (monitor only)")
     args = parser.parse_args()
     try:
-        report = collect()
+        if args.output.exists() or args.output.is_symlink():
+            raise ValueError("Choose a new output filename")
+        report = collect() if args.samples == 1 else collect_monitor(args.samples, args.interval)
         # Never overwrite an existing file or automatically send data.
         with args.output.open("x", encoding="utf-8") as handle:
             json.dump(report, handle, ensure_ascii=False, indent=2)
+    except KeyboardInterrupt:
+        print("Scan cancelled", file=sys.stderr)
+        return 130
     except (ValueError, OSError) as exc:
         print(f"Scan failed: {exc}", file=sys.stderr)
         return 1
@@ -157,3 +192,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
