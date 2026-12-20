@@ -42,8 +42,11 @@ Existing desktop control sessions and their five-device limit are unchanged.
   model/version, numeric readings, package names/sizes and capture timestamp.
   Treat the report as private (package names may reveal installed apps).
 - No report is sent to Flow's API, persisted in browser storage, or associated
-  with a cloud account. Reports are explicitly selected, held in component
-  state, and can be cleared; the scanner's local file remains on the PC.
+  with a cloud account by default. Reports are explicitly selected, held in component
+  state, and can be cleared; the scanner's local file remains on the PC. The optional
+  **Prepare AI report analysis** button creates an editable draft of numeric metrics
+  and capture time only, excluding model, device key and package names. A user must
+  choose Send in My AI Assistant to transmit that draft; normal AI access/quota rules apply.
   A report is user-provided evidence, not cryptographic proof of a live device.
 - No backend schema/permission changes. This pilot doesn't enroll or control
   Android, automate cleanup, provide continuous monitoring or change the
