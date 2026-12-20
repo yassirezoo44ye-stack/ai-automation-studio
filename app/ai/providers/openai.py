@@ -13,6 +13,7 @@ from app.ai.models import (
     ToolCall, UsageStats, Message,
 )
 from app.ai.providers.base import BaseProvider
+from app.ai.tool_messages import to_openai_chat
 
 _PRICING: dict[str, tuple[float, float]] = {
     "gpt-4o":         (2.5  / 1e6, 10.0 / 1e6),
@@ -25,29 +26,8 @@ _DEFAULT_MODEL = "gpt-4o-mini"
 
 
 def _to_sdk_messages(messages: list[Message]) -> list[dict[str, Any]]:
-    result = []
-    for m in messages:
-        role = m.role if m.role != "tool" else "tool"
-        if isinstance(m.content, str):
-            result.append({"role": role, "content": m.content})
-        else:
-            parts: list[dict] = []
-            for part in m.content:
-                if part.type == "text":
-                    parts.append({"type": "text", "text": part.text})
-                elif part.type == "image_url":
-                    parts.append({"type": "image_url", "image_url": {"url": part.url}})
-                elif part.type == "tool_result":
-                    content = part.content if isinstance(part.content, str) else part.content[0].text
-                    result.append({
-                        "role":         "tool",
-                        "tool_call_id": part.tool_use_id,
-                        "content":      content,
-                    })
-                    continue
-            if parts:
-                result.append({"role": role, "content": parts})
-    return result
+    # Shared OpenAI-compatible conversion, tool round trip included.
+    return to_openai_chat(messages)
 
 
 def _to_sdk_tools(tools: list) -> list[dict[str, Any]]:

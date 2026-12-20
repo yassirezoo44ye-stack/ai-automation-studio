@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import logging
 import re
+import uuid
 from typing import Any
 from collections.abc import AsyncGenerator
 
@@ -15,6 +16,7 @@ from app.ai.models import (
     ToolCall, UsageStats, Message,
 )
 from app.ai.providers.base import BaseProvider
+from app.ai.tool_messages import result_text, tool_names_by_id
 
 log = logging.getLogger(__name__)
 
@@ -61,28 +63,88 @@ def _image_part(url: str) -> dict[str, Any]:
     return {}
 
 
+def _function_response(name: str, text: str, is_error: bool) -> dict[str, Any]:
+    """Gemini wants a JSON object as the function response."""
+    import json
+    try:
+        parsed = json.loads(text) if text else {}
+    except (ValueError, TypeError):
+        parsed = None
+    payload: dict[str, Any] = parsed if isinstance(parsed, dict) else {"result": text}
+    if is_error and "error" not in payload:
+        payload = {"error": text}
+    return {"function_response": {"name": name, "response": payload}}
+
+
 def _to_gemini_contents(messages: list[Message]) -> list[dict[str, Any]]:
+    """Convert gateway messages to Gemini ``contents``.
+
+    Tool rounds (app/ai/tool_messages.py) become ``function_call`` parts on
+    the model turn and ``function_response`` parts on the following user turn,
+    so Gemini sees what it asked for and what came back.
+    """
+    names = tool_names_by_id(messages)
     contents = []
     for m in messages:
         if m.role == "system":
             continue
         role = "model" if m.role == "assistant" else "user"
         if isinstance(m.content, str):
-            parts: list[dict[str, Any]] = [{"text": m.content}]
+            if m.role == "tool":
+                label = f"Result of tool {m.name}" if m.name else "Tool result"
+                parts: list[dict[str, Any]] = [{"text": f"{label}:\n{m.content}"}]
+            else:
+                parts = [{"text": m.content}]
         else:
             parts = []
             for p in m.content:
                 if p.type == "text":
-                    parts.append({"text": p.text})
+                    if p.text:
+                        parts.append({"text": p.text})
                 elif p.type == "image_url":
                     img = _image_part(p.url)
                     if img:
                         parts.append(img)
-                # tool_use / tool_result parts are not sent to Gemini in this path
+                elif p.type == "tool_use":
+                    parts.append({"function_call": {"name": p.name, "args": dict(p.input or {})}})
+                elif p.type == "tool_result":
+                    name = names.get(p.tool_use_id, p.tool_use_id)
+                    parts.append(_function_response(name, result_text(p), p.is_error))
             if not parts:
                 parts = [{"text": ""}]
         contents.append({"role": role, "parts": parts})
     return contents
+
+
+def _split_parts(parts) -> tuple[str, list[ToolCall]]:
+    """Text and function calls of a Gemini response or stream chunk.
+
+    ``response.text`` raises ValueError when a candidate holds only a
+    function call, which is exactly the tool-calling case, so read the
+    parts one by one instead.
+    """
+    text = ""
+    calls: list[ToolCall] = []
+    for part in parts or []:
+        fc = getattr(part, "function_call", None)
+        if fc and getattr(fc, "name", ""):
+            calls.append(ToolCall(
+                id=f"{fc.name}_{uuid.uuid4().hex[:8]}",
+                name=fc.name,
+                arguments=dict(fc.args or {}),
+            ))
+            continue
+        piece = getattr(part, "text", "")
+        if isinstance(piece, str):
+            text += piece
+    return text, calls
+
+
+def _response_parts(resp) -> list:
+    try:
+        return list(resp.candidates[0].content.parts) if resp.candidates else []
+    except (AttributeError, IndexError):
+        return list(getattr(resp, "parts", None) or [])
 
 
 def _to_gemini_tools(tools: list) -> list[dict[str, Any]]:
@@ -159,16 +221,7 @@ class GeminiProvider(BaseProvider):
         contents = _to_gemini_contents(request.messages)
         resp = await model.generate_content_async(contents)
 
-        content_text = resp.text or ""
-        tool_calls: list[ToolCall] = []
-        for part in (resp.parts or []):
-            if hasattr(part, "function_call") and part.function_call:
-                fc = part.function_call
-                tool_calls.append(ToolCall(
-                    id=fc.name,
-                    name=fc.name,
-                    arguments=dict(fc.args or {}),
-                ))
+        content_text, tool_calls = _split_parts(_response_parts(resp))
 
         meta = resp.usage_metadata
         input_tokens  = meta.prompt_token_count     if meta else 0
@@ -211,8 +264,11 @@ class GeminiProvider(BaseProvider):
         input_tokens = output_tokens = 0
 
         async for chunk in await model.generate_content_async(contents, stream=True):
-            if chunk.text:
-                yield StreamChunk(type="delta", text=chunk.text)
+            text, calls = _split_parts(_response_parts(chunk))
+            if text:
+                yield StreamChunk(type="delta", text=text)
+            for call in calls:
+                yield StreamChunk(type="tool_call", tool_call=call)
             if chunk.usage_metadata:
                 meta = chunk.usage_metadata
                 input_tokens  = meta.prompt_token_count     or input_tokens

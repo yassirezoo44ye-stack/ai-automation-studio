@@ -21,6 +21,7 @@ from app.ai.models import (
     ToolCall, UsageStats, Message,
 )
 from app.ai.providers.base import BaseProvider
+from app.ai.tool_messages import to_openai_chat
 
 log = logging.getLogger(__name__)
 
@@ -34,19 +35,8 @@ _PRICING: dict[str, tuple[float, float]] = {}
 
 
 def _to_messages(messages: list[Message]) -> list[dict[str, Any]]:
-    result = []
-    for m in messages:
-        if isinstance(m.content, str):
-            result.append({"role": m.role, "content": m.content})
-        else:
-            parts = []
-            for part in m.content:
-                if part.type == "text":
-                    parts.append({"type": "text", "text": part.text})
-                elif part.type == "image_url":
-                    parts.append({"type": "image_url", "image_url": {"url": part.url}})
-            result.append({"role": m.role, "content": parts})
-    return result
+    # Shared OpenAI-compatible conversion, tool round trip included.
+    return to_openai_chat(messages)
 
 
 def _to_tools(tools: list) -> list[dict[str, Any]]:
