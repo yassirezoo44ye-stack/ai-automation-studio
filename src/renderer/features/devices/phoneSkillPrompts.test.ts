@@ -29,8 +29,10 @@ describe("Phone AI prompt privacy", () => {
     expect(draft).toContain("Do not claim live phone access");
     expect(draft).toContain("or execute any action");
   });
-  it("creates an Arabic request and exposes five explicit skills", () => {
+  it("creates an Arabic request and exposes six explicit skills", () => {
     expect(diagnosticPrompt(report, "ar-AE")).toContain("لا تنفّذ أي إجراء");
-    expect(new Set(PHONE_AI_SKILLS).size).toBe(5);
+    expect(new Set(PHONE_AI_SKILLS).size).toBe(6);
+    expect(PHONE_AI_SKILLS).toContain("network");
   });
 });
+

@@ -1,6 +1,6 @@
 import type { DoctorReport } from "./doctorReport";
 
-export const PHONE_AI_SKILLS = ["storage", "battery", "backup", "privacy", "daily"] as const;
+export const PHONE_AI_SKILLS = ["storage", "battery", "backup", "privacy", "daily", "network"] as const;
 
 export function diagnosticPrompt(report: DoctorReport, language: string): string {
   const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(2);
@@ -20,3 +20,4 @@ export function diagnosticPrompt(report: DoctorReport, language: string): string
     : "Analyze these local phone measurements in English. Explain limitations and missing readings; propose safe prioritized diagnostic and maintenance steps. Do not claim live phone access, suggest deleting data or bypassing permissions, or execute any action.";
   return instruction + "\n\n" + metrics;
 }
+

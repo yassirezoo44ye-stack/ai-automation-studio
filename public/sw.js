@@ -18,8 +18,9 @@ self.addEventListener("activate", e => {
 });
 
 self.addEventListener("fetch", e => {
-  // Only cache GET, skip API calls
-  if (e.request.method !== "GET" || e.request.url.includes("/api/")) return;
+  // The connectivity probe must never be served from offline cache.
+  if (e.request.method !== "GET" || e.request.url.includes("/api/") ||
+      new URL(e.request.url).pathname.endsWith("/flow-network-probe.json")) return;
   e.respondWith(
     fetch(e.request)
       .then(r => {
@@ -32,3 +33,4 @@ self.addEventListener("fetch", e => {
       .catch(() => caches.match(e.request))
   );
 });
+

@@ -1,5 +1,6 @@
 """Flow Phone Skills. Run locally with Python and Android platform-tools."""
 import argparse
+import datetime as dt
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ SETTINGS_ACTIONS = {
     "battery": "android.settings.BATTERY_SAVER_SETTINGS",
     "apps": "android.settings.APPLICATION_SETTINGS",
     "wifi": "android.settings.WIFI_SETTINGS",
+    "data": "android.settings.DATA_USAGE_SETTINGS",
 }
 SHARED_ROOTS = frozenset({"Download", "Documents", "Pictures", "DCIM", "Movies", "Music"})
 MAX_BACKUP_BYTES = 2 * 1024**3
@@ -25,8 +27,67 @@ SKILLS = {
     "settings battery": "Open the Android battery settings page",
     "settings apps": "Open the Android application settings page",
     "settings wifi": "Open the Android Wi-Fi settings page",
+    "settings data": "Open Android mobile data usage settings",
+    "network": "Read the system default network transport and validation state locally",
     "backup": "Copy one explicitly selected shared file to a new PC file; verify SHA-256",
 }
+
+NETWORK_TRANSPORTS = frozenset({
+    "CELLULAR", "WIFI", "BLUETOOTH", "ETHERNET", "VPN", "WIFI_AWARE",
+    "LOWPAN", "TEST", "USB", "THREAD", "SATELLITE",
+})
+
+def parse_network(raw):
+    # AOSP's dumpsys format is not a public API and can differ by OEM.
+    # Only interpret the current system-default network row, never historical
+    # logs or another connected network. Never export raw dumpsys, SSID, IP,
+    # UID, MAC, operator, network ID or other identifiers.
+    result = {"default_network": "unknown", "transports": None,
+              "android_validated": None, "internet_capability": None,
+              "captive_portal": None, "metered": None}
+    defaults = re.findall(r"^\s*Active default network:[ \t]*(none|[0-9]+)[ \t]*$", raw, re.M)
+    if len(defaults) != 1:
+        return result
+    if defaults[0] == "none":
+        result["default_network"] = "none"
+        return result
+    result["default_network"] = "present"
+    sections = re.split(r"^\s*Current Networks:[ \t]*$", raw, flags=re.M)
+    if len(sections) != 2:
+        return result
+    blocks = re.split(r"^[ \t]*(?:Network Requests|Network Offers|Network request info|Network Requests by UID):", sections[1],
+                      maxsplit=1, flags=re.M)
+    if len(blocks) != 2:
+        return result
+    current = blocks[0]
+    rows = [line for line in current.splitlines()
+            if re.match(r"^\s*NetworkAgentInfo\{", line)
+            and re.search(r"\bnetwork\{" + re.escape(defaults[0]) + r"\}", line)]
+    if len(rows) != 1:
+        return result
+    # Parse named capability tokens only, not substring matches or free text.
+    matches = re.findall(r"\bnc\{\[\s*Transports:\s*([A-Z0-9_|]+)\s+Capabilities:\s*([A-Z0-9_&]+)(?=\s|\])", rows[0])
+    if len(matches) != 1:
+        return result
+    transports = set(matches[0][0].split("|"))
+    capabilities = set(matches[0][1].split("&"))
+    result.update({
+        "transports": sorted(t if t in NETWORK_TRANSPORTS else "OTHER" for t in transports),
+        "android_validated": "VALIDATED" in capabilities,
+        "internet_capability": "INTERNET" in capabilities,
+        "captive_portal": "CAPTIVE_PORTAL" in capabilities,
+        "metered": "NOT_METERED" not in capabilities,
+    })
+    # Output stays at enum/boolean granularity, with unsupported readings null.
+    result["transports"] = sorted(set(result["transports"]))
+    return result
+
+def network_status(serial):
+    recheck(serial)
+    result = parse_network(adb("-s", serial, "shell", "dumpsys", "connectivity"))
+    recheck(serial)
+    return {"skill": "network", "status": "snapshot",
+            "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(), **result}
 
 def adb(*args, timeout=25):
     """Fixed call sites; never run arbitrary user text as a shell command."""
@@ -156,6 +217,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="skill", required=True)
     sub.add_parser("list", help="List skills (no device access)")
     sub.add_parser("inventory", help="Read user-installed package IDs")
+    sub.add_parser("network", help="Read a redacted Android default-network snapshot")
     settings = sub.add_parser("settings", help="Open a fixed settings page with confirmation")
     settings.add_argument("page", choices=sorted(SETTINGS_ACTIONS))
     backup = sub.add_parser("backup", help="Copy one shared file with verification")
@@ -169,6 +231,8 @@ def main(argv=None):
             serial = usb_serial()
             if args.skill == "inventory":
                 result = inventory(serial)
+            elif args.skill == "network":
+                result = network_status(serial)
             elif args.skill == "settings":
                 result = open_settings(serial, args.page)
             else:
@@ -181,3 +245,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+
