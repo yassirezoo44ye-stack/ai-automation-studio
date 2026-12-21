@@ -109,6 +109,10 @@ const PROVIDER_FIELDS: Record<string, SecretField[]> = {
     { key: "webhook_url",    label: "fields.webhookUrl",    placeholder: "fields.webhookUrlPlaceholder" },
     { key: "webhook_secret", label: "fields.webhookSecret", placeholder: "fields.webhookSecretPlaceholder" },
   ],
+  github: [
+    { key: "token", label: "fields.githubToken", placeholder: "fields.githubTokenPlaceholder" },
+    { key: "repo",  label: "fields.githubRepo",  placeholder: "fields.githubRepoPlaceholder" },
+  ],
 };
 
 function secretFieldsFor(providerType: string, providerId?: string): SecretField[] {
