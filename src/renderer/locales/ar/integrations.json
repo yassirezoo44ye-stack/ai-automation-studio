@@ -75,6 +75,10 @@
     "webhookUrl": "رابط الويب هوك",
     "webhookUrlPlaceholder": "رابط الإنتاج لعقدة Webhook في n8n (https)",
     "webhookSecret": "السر المشترك",
-    "webhookSecretPlaceholder": "16 حرفاً على الأقل، ونفسه في n8n"
+    "webhookSecretPlaceholder": "16 حرفاً على الأقل، ونفسه في n8n",
+    "githubToken": "رمز الوصول",
+    "githubTokenPlaceholder": "رمز محدود لمستودع واحد (Issues: قراءة وكتابة)",
+    "githubRepo": "المستودع",
+    "githubRepoPlaceholder": "owner/name"
   }
 }

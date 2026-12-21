@@ -75,6 +75,10 @@
     "webhookUrl": "Webhook URL",
     "webhookUrlPlaceholder": "Production URL of your n8n Webhook node (https)",
     "webhookSecret": "Shared secret",
-    "webhookSecretPlaceholder": "At least 16 characters, also set in n8n"
+    "webhookSecretPlaceholder": "At least 16 characters, also set in n8n",
+    "githubToken": "Access token",
+    "githubTokenPlaceholder": "Fine-grained token for one repository (Issues: read and write)",
+    "githubRepo": "Repository",
+    "githubRepoPlaceholder": "owner/name"
   }
 }

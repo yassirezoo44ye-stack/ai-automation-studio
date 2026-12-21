@@ -427,11 +427,13 @@ async def lifespan(app: FastAPI):
     from app.integrations.sync_engine import get_sync_engine
     from app.integrations.health import register_integration_health_probe
     get_integration_registry().register(WebhookRelayProvider())
-    # Telegram and n8n: sends are dry runs unless the caller confirms.
+    # Telegram, n8n and GitHub: sends are dry runs unless the caller confirms.
     from app.integrations.n8n_provider import N8nProvider
     from app.integrations.telegram_provider import TelegramProvider
     get_integration_registry().register(TelegramProvider())
     get_integration_registry().register(N8nProvider())
+    from app.integrations.github_provider import GitHubProvider
+    get_integration_registry().register(GitHubProvider())
     get_sync_engine(pool).start()
     register_integration_health_probe()
 
