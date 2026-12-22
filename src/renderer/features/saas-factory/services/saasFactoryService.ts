@@ -19,7 +19,14 @@ export async function listProjects(): Promise<ListProjectsResponse> {
 }
 
 export async function getProject(id: string): Promise<FactoryProject> {
-  return apiJSON<FactoryProject>(`${BASE}/projects/${id}`);
+  const project = await apiJSON<FactoryProject>(`${BASE}/projects/${id}`);
+  // The list endpoint omits checkpoints; only a complete detail response
+  // can render progress or expose security-review actions.
+  if (project?.id !== id || !project.checkpoint ||
+      typeof project.checkpoint !== "object" || Array.isArray(project.checkpoint)) {
+    throw new Error("Project details are incomplete. Please reopen the project.");
+  }
+  return project;
 }
 
 export async function resumeProject(id: string): Promise<{ project_id: string; resumed_from: string }> {
