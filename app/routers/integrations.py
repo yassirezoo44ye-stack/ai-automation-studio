@@ -100,6 +100,30 @@ async def sync_history(
     )}
 
 
+class SendRequest(BaseModel):
+    text: str
+    data: dict | None = None
+    # False (the default) is a dry run: returns the request that would be
+    # made, secrets masked, and sends nothing.
+    confirm: bool = False
+
+
+@router.post("/{provider_id}/send")
+async def send_message(
+    provider_id: str, body: SendRequest,
+    ctx: OrgContext = Depends(require_permission("integrations", "manage")),
+):
+    try:
+        return await get_integration_service().send(
+            provider_id=provider_id, organization_id=ctx.org_id, user_id=ctx.user_id,
+            text=body.text, data=body.data, confirm=body.confirm,
+        )
+    except KeyError:
+        raise HTTPException(404, f"Unknown provider: {provider_id!r}") from None
+    except IntegrationError as e:
+        raise HTTPException(400, str(e)) from None
+
+
 @router.post("/{provider_id}/webhook")
 async def receive_webhook(provider_id: str, org_id: str, request: Request):
     body = await request.body()

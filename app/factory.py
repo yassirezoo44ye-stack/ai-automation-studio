@@ -342,6 +342,9 @@ async def lifespan(app: FastAPI):
     # pool and schema are initialised (tools need the service layer at call time,
     # not at import time, but we register early so the kernel can discover them).
     import app.ai.tools_device_control  # noqa: F401 — side-effect import
+    # search_web: the external-source tool the builtin research/analysis
+    # agents are configured with (free: Wikipedia, or Brave with a key).
+    import app.ai.tools_research  # noqa: F401 — side-effect import
 
     # ── Event bus (Redis Streams when available) ────────────────────────────
     from app.core.events import get_event_bus
@@ -424,6 +427,13 @@ async def lifespan(app: FastAPI):
     from app.integrations.sync_engine import get_sync_engine
     from app.integrations.health import register_integration_health_probe
     get_integration_registry().register(WebhookRelayProvider())
+    # Telegram, n8n and GitHub: sends are dry runs unless the caller confirms.
+    from app.integrations.n8n_provider import N8nProvider
+    from app.integrations.telegram_provider import TelegramProvider
+    get_integration_registry().register(TelegramProvider())
+    get_integration_registry().register(N8nProvider())
+    from app.integrations.github_provider import GitHubProvider
+    get_integration_registry().register(GitHubProvider())
     get_sync_engine(pool).start()
     register_integration_health_probe()
 

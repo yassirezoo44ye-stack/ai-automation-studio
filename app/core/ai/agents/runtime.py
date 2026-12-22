@@ -32,6 +32,7 @@ from collections.abc import AsyncGenerator
 from app.ai.models import (
     CompletionRequest, CompletionResponse, Message, ToolSchema,
 )
+from app.ai.tool_messages import assistant_tool_message, tool_results_message
 from app.core.ai.skills import compose_skill_system, DEFAULT_AGENT_SKILLS
 from app.core.ai.tools.executor import ToolResult, executor as default_executor
 from app.core.ai.memory.types import MemoryType
@@ -184,10 +185,11 @@ class AgentRuntime:
                 if not resp.tool_calls:
                     break
 
-                # Execute tool calls
-                tool_messages: list[Message] = [
-                    Message(role="assistant", content=resp.content or "")
-                ]
+                # Execute tool calls. The assistant turn must carry its
+                # tool_use parts and the results their call ids, or the
+                # provider rejects the next round (app/ai/tool_messages.py).
+                results: list[tuple[str, str, bool]] = []
+                comments: list[Message] = []
 
                 for tc in resp.tool_calls:
                     all_tool_calls.append(tc.model_dump())
@@ -197,15 +199,15 @@ class AgentRuntime:
                         allowed_tools=allowed_tools, org_id=org_id,
                     )
                     comment = await self.on_tool_result(result)
-                    tool_messages.append(Message(
-                        role="tool",
-                        content=result.to_message_content(),
-                        name=tc.name,
-                    ))
+                    results.append((tc.id, result.to_message_content(), not result.success))
                     if comment:
-                        tool_messages.append(Message(role="user", content=comment))
+                        comments.append(Message(role="user", content=comment))
 
-                messages = messages + tool_messages
+                messages = messages + [
+                    assistant_tool_message(resp.content, resp.tool_calls),
+                    tool_results_message(results),
+                    *comments,
+                ]
 
             result = AgentRunResult(
                 success=True,
@@ -279,8 +281,11 @@ class AgentRuntime:
             )
 
             accumulated_tools = []
+            round_text = ""
             async for chunk in platform_registry.stream_with_events(req):
                 yield chunk.model_dump()
+                if chunk.type == "delta" and chunk.text:
+                    round_text += chunk.text
                 if chunk.type == "tool_call" and chunk.tool_call:
                     accumulated_tools.append(chunk.tool_call)
 
@@ -288,13 +293,16 @@ class AgentRuntime:
                 break
 
             # Execute tool calls and continue
-            tool_messages: list[Message] = [Message(role="assistant", content="")]
+            results: list[tuple[str, str, bool]] = []
             for tc in accumulated_tools:
                 result = await self._executor.execute(
                     tc.name, tc.arguments, call_id=tc.id, user_id=user_id,
                     allowed_tools=allowed_tools, org_id=org_id,
                 )
                 yield {"type": "tool_result", "tool_name": tc.name, "result": result.output}
-                tool_messages.append(Message(role="tool", content=result.to_message_content(), name=tc.name))
+                results.append((tc.id, result.to_message_content(), not result.success))
 
-            messages = messages + tool_messages
+            messages = messages + [
+                assistant_tool_message(round_text, accumulated_tools),
+                tool_results_message(results),
+            ]

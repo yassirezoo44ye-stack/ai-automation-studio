@@ -38,6 +38,8 @@ const FRONTEND_CATALOG = [
   { id: "gmail",            name: "Gmail",            description: "Send emails, parse inboxes, and trigger automations from messages", icon: "📧" },
   { id: "slack",            name: "Slack",            description: "Post messages, read channels, and run agents from Slack commands", icon: "💬" },
   { id: "whatsapp",         name: "WhatsApp Business",description: "Automate customer conversations and send notifications via WhatsApp", icon: "📱" },
+  { id: "telegram",         name: "Telegram",         description: "Send messages to a chat or channel from your bot, and receive bot updates", icon: "✈️" },
+  { id: "n8n",              name: "n8n",              description: "Run n8n workflows from Flow with signed webhooks, and get results back", icon: "🔁" },
   { id: "notion",           name: "Notion",           description: "Sync pages, databases, and blocks with your app's data layer", icon: "📝" },
   { id: "google-sheets",    name: "Google Sheets",    description: "Read and write spreadsheet data, trigger automations on cell changes", icon: "📊" },
   { id: "stripe",           name: "Stripe",           description: "Handle payments, subscriptions, invoices and billing workflows", icon: "💳" },
@@ -70,6 +72,8 @@ const CATEGORY_MAP: Record<string, Category> = {
   "gmail":            "communication",
   "slack":            "communication",
   "whatsapp":         "communication",
+  "telegram":         "communication",
+  "n8n":              "developer",
   "notion":           "productivity",
   "google-sheets":    "productivity",
   "stripe":           "payments",
@@ -95,7 +99,24 @@ function categoryFor(id: string, providerType: string): Category {
 // label and placeholder are i18n keys resolved at render time in ConnectModal
 type SecretField = { key: string; label: string; placeholder: string };
 
-function secretFieldsFor(providerType: string): SecretField[] {
+// Providers whose credentials don't fit the generic per-type form.
+const PROVIDER_FIELDS: Record<string, SecretField[]> = {
+  telegram: [
+    { key: "bot_token", label: "fields.botToken", placeholder: "fields.botTokenPlaceholder" },
+    { key: "chat_id",   label: "fields.chatId",   placeholder: "fields.chatIdPlaceholder" },
+  ],
+  n8n: [
+    { key: "webhook_url",    label: "fields.webhookUrl",    placeholder: "fields.webhookUrlPlaceholder" },
+    { key: "webhook_secret", label: "fields.webhookSecret", placeholder: "fields.webhookSecretPlaceholder" },
+  ],
+  github: [
+    { key: "token", label: "fields.githubToken", placeholder: "fields.githubTokenPlaceholder" },
+    { key: "repo",  label: "fields.githubRepo",  placeholder: "fields.githubRepoPlaceholder" },
+  ],
+};
+
+function secretFieldsFor(providerType: string, providerId?: string): SecretField[] {
+  if (providerId && PROVIDER_FIELDS[providerId]) return PROVIDER_FIELDS[providerId];
   switch (providerType) {
     case "basic_auth":
       return [
@@ -214,7 +235,7 @@ function ConnectModal({
   onDone: () => void;
 }) {
   const { t } = useTranslation("integrations");
-  const fields = secretFieldsFor(provider?.provider_type ?? integration.providerType);
+  const fields = secretFieldsFor(provider?.provider_type ?? integration.providerType, integration.id);
   // Secrets live in local state only for the duration of the modal.
   // They are cleared on submit/close and never stored beyond this component.
   const [secrets, setSecrets] = useState<Record<string, string>>(
