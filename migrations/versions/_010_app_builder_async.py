@@ -48,6 +48,9 @@ async def upgrade(conn: asyncpg.Connection) -> None:
 
         "ALTER TABLE app_builder_apps ADD COLUMN IF NOT EXISTS "
         "job_id TEXT",
+
+        "ALTER TABLE app_builder_apps ADD COLUMN IF NOT EXISTS "
+        "deleted_at TIMESTAMPTZ",
     ):
         with contextlib.suppress(Exception):  # column may already exist on a fresh install
             await conn.execute(sql)

@@ -25,6 +25,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.params import Depends
 
 from app.core.db import get_pool
+from app.core.workflow.persistence import decode_jsonb
 from app.library.models import (
     BookCreate,
     ReadingProgressUpdate,
@@ -59,14 +60,14 @@ def _book_out(r) -> dict:
         "isbn_13":        r.get("isbn_13"),
         "title":          r["title"],
         "subtitle":       r.get("subtitle"),
-        "authors":        r["authors"] if r["authors"] is not None else [],
+        "authors":        decode_jsonb(r["authors"], list, []),
         "publisher":      r.get("publisher"),
         "publish_year":   r.get("publish_year"),
         "language":       r["language"],
         "description":    r.get("description"),
         "cover_url":      r.get("cover_url"),
         "page_count":     r.get("page_count"),
-        "categories":     r["categories"] if r["categories"] is not None else [],
+        "categories":     decode_jsonb(r["categories"], list, []),
         "has_full_text":  bool(r["has_full_text"]),
         "full_text_url":  r.get("full_text_url"),
         "has_audio":      bool(r["has_audio"]),

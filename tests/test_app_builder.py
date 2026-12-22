@@ -37,7 +37,7 @@ from app.services.app_builder import (
     _workflow_uuid,
     _CRON_KEYWORDS,
     _WEBHOOK_KEYWORDS,
-    _SUPPORTED_ACTION_TYPES,
+    _ACTION_STEP_KINDS,
     STEP_LABELS,
     _TOTAL_STEPS,
     _try_extract_json,
@@ -305,7 +305,8 @@ class TestValidators:
 
     def test_valid_column_types(self):
         for t in ("text", "integer", "boolean", "timestamptz", "uuid", "jsonb",
-                  "numeric", "bigint", "float", "date", "varchar"):
+                  "numeric", "bigint", "float", "date", "varchar",
+                  "varchar(255)", "numeric(10,2)", "numeric(10, 2)"):
             assert t in _validate_column_type(t)
 
     def test_unknown_type_rejected(self):
@@ -676,7 +677,10 @@ class TestDestructiveOperationProtection:
     def test_spec_parsing_rejects_arbitrary_types(self):
         """AI-generated column types must go through the whitelist."""
         dangerous_types = ["bytea", "oid", "regproc", "pg_node_tree", "SERIAL",
-                           "text; DROP TABLE users--", "text' OR '1'='1"]
+                           "text; DROP TABLE users--", "text' OR '1'='1",
+                           # allowed type name, SQL hidden after the parenthesis
+                           "varchar(9)); DROP TABLE users; --", "text(1) default (select 1)",
+                           "varchar(", "varchar(9)\n; select 1"]
         for bad_type in dangerous_types:
             with pytest.raises(ValueError):
                 _validate_column_type(bad_type)
@@ -927,8 +931,8 @@ class TestWorkflowMapping:
         assert len(_WEBHOOK_KEYWORDS) > 0
 
     def test_supported_action_types_contains_expected(self):
-        for t in ("notify", "create", "update", "agent"):
-            assert t in _SUPPORTED_ACTION_TYPES
+        """Only kinds the automation engine really runs count as supported."""
+        assert _ACTION_STEP_KINDS == {"notify": "email", "agent": "ai"}
 
     def test_cron_trigger_would_be_flagged(self):
         trigger = "every day at midnight"
@@ -948,8 +952,8 @@ class TestWorkflowMapping:
         assert not flagged_wh
 
     def test_unsupported_action_type_not_in_supported_set(self):
-        for bad in ("shell", "exec", "sql", "raw"):
-            assert bad not in _SUPPORTED_ACTION_TYPES
+        for bad in ("shell", "exec", "sql", "raw", "create", "update"):
+            assert bad not in _ACTION_STEP_KINDS
 
     def test_create_workflows_method_exists_in_service(self):
         assert hasattr(AppBuilderService, "_create_workflows"), (

@@ -1,4 +1,3 @@
-import json
 import uuid
 from datetime import date, timedelta
 
@@ -6,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.core.auth import owner_user_id
 from app.core.db import get_pool
+from app.core.workflow.persistence import decode_jsonb
 
 router = APIRouter(tags=["stats"])
 
@@ -67,8 +67,7 @@ async def get_stats(request: Request):
         "recent_activity": [
             {
                 "action":  r["action"],
-                "details": (json.loads(r["details"]) if isinstance(r["details"], str)
-                            else (dict(r["details"]) if r["details"] else {})),
+                "details": decode_jsonb(r["details"], dict, {}),
                 "time":    r["created_at"].isoformat(),
             }
             for r in logs
@@ -146,5 +145,5 @@ async def list_usage_logs(request: Request):
             "WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100", uid,
         )
     return [{"id": str(r["id"]), "action": r["action"],
-             "details": dict(r["details"]) if r["details"] else {},
+             "details": decode_jsonb(r["details"], dict, {}),
              "created_at": r["created_at"].isoformat()} for r in rows]

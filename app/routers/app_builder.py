@@ -32,6 +32,7 @@ from app.services.app_builder import (
     AppSpec, BuildResult, get_app_builder_service,
 )
 from app.core.db import get_pool
+from app.core.workflow.persistence import decode_jsonb
 
 log = logging.getLogger(__name__)
 
@@ -238,7 +239,7 @@ async def list_apps(
                    array_length(workflow_ids, 1) AS workflow_count,
                    array_length(agent_ids, 1) AS agent_count
             FROM app_builder_apps
-            WHERE organization_id = $1
+            WHERE organization_id = $1 AND deleted_at IS NULL
             ORDER BY created_at DESC
             LIMIT 100
             """,
@@ -284,7 +285,7 @@ async def get_app(
                    progress, current_step, total_steps, completed_steps,
                    error, retry_count, started_at, completed_at
             FROM app_builder_apps
-            WHERE id = $1 AND organization_id = $2
+            WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL
             """,
             app_id, ctx.org_id,
         )
@@ -309,10 +310,10 @@ async def get_app(
         "id": str(row["id"]),
         "name": row["name"],
         "description": row["description"],
-        "spec": dict(row["spec"]),
+        "spec": decode_jsonb(row["spec"], dict, {}),
         "build_status": row["build_status"],
-        "build_result": dict(row["build_result"]),
-        "build_warnings": list(row["build_warnings"]),
+        "build_result": decode_jsonb(row["build_result"], dict, {}),
+        "build_warnings": decode_jsonb(row["build_warnings"], list, []),
         "canvas_id": str(row["canvas_id"]) if row["canvas_id"] else None,
         "include_automation": row["include_automation"],
         "created_at": row["created_at"].isoformat(),
@@ -431,7 +432,7 @@ async def delete_app(
     ctx: OrgContext = Depends(require_permission("app_builder", "delete")),
 ) -> dict[str, str]:
     """
-    Soft-delete an app (sets build_status='failed', filters from list).
+    Soft-delete an app (sets deleted_at; every read filters it out).
     Does NOT drop dynamic tables — destructive DDL requires explicit confirmation.
     Requires admin or owner role (enforced by require_permission).
     """
@@ -440,9 +441,8 @@ async def delete_app(
         result = await conn.execute(
             """
             UPDATE app_builder_apps
-            SET build_status = 'failed', updated_at = now()
-            WHERE id = $1 AND organization_id = $2
-              AND build_status != 'failed'
+            SET deleted_at = now(), updated_at = now()
+            WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL
             """,
             app_id, ctx.org_id,
         )

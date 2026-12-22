@@ -32,6 +32,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, field_validator
 
 from app.core.db import get_pool, write_audit
+from app.core.workflow.persistence import decode_jsonb
 from app.core.email import send_password_reset_email, send_verification_email
 from app.core.observability.tracer import get_tracer
 from app.core.rate_limit import (
@@ -679,7 +680,7 @@ async def get_my_audit_log(
         "entries": [
             {
                 "id": str(r["id"]), "action": r["action"], "resource": r["resource"],
-                "resource_id": r["resource_id"], "details": r["details"],
+                "resource_id": r["resource_id"], "details": decode_jsonb(r["details"], dict, {}),
                 "ip_address": r["ip_address"],
                 "created_at": r["created_at"].isoformat() if r["created_at"] else None,
             }

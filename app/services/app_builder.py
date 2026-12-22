@@ -32,6 +32,7 @@ Security posture
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
 import re
@@ -44,6 +45,7 @@ import asyncpg
 from app.ai.gateway import AIGateway
 from app.ai.models import CompletionRequest, Message
 from app.core.db import get_pool, write_audit as _raw_write_audit
+from app.core.workflow.persistence import decode_jsonb
 
 if TYPE_CHECKING:
     from app.core.jobs.queue import Job
@@ -76,6 +78,7 @@ STEP_LABELS: list[str] = [
 # ── Safety ────────────────────────────────────────────────────────────────────
 
 _ENTITY_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+_COLUMN_TYPE_RE = re.compile(r"([a-z]+) ?(?:\([0-9]{1,4}(?:, ?[0-9]{1,4})?\))?")   # varchar(255), numeric(10, 2)
 
 _ALLOWED_COLUMN_TYPES: frozenset[str] = frozenset({
     "text", "varchar", "integer", "bigint", "boolean",
@@ -147,8 +150,9 @@ def _validate_entity_name(name: str, context: str) -> str:
 def _validate_column_type(type_str: str) -> str:
     """Accept only safe, known Postgres column types."""
     cleaned = type_str.strip().lower()
-    base = cleaned.split("(")[0].strip()  # strip VARCHAR(255) → varchar
-    if base not in _ALLOWED_COLUMN_TYPES:
+    # The whole string goes into DDL, so all of it must match, not just the name.
+    match = _COLUMN_TYPE_RE.fullmatch(cleaned)
+    if not match or match[1] not in _ALLOWED_COLUMN_TYPES:
         raise ValueError(
             f"Unsupported column type '{type_str}'. "
             f"Allowed: {sorted(_ALLOWED_COLUMN_TYPES)}"
@@ -491,7 +495,8 @@ Rules:
 # Trigger keywords that map to specific engine capabilities
 _CRON_KEYWORDS = frozenset({"daily", "hourly", "every", "weekly", "monthly", "cron", "schedule", "midnight", "noon"})
 _WEBHOOK_KEYWORDS = frozenset({"webhook", "http", "api call", "external", "rest"})
-_SUPPORTED_ACTION_TYPES = frozenset({"notify", "create", "update", "agent"})
+# App Builder action type → automation step kind that really runs it
+_ACTION_STEP_KINDS = {"agent": "ai", "notify": "email"}
 
 
 # ── Service ───────────────────────────────────────────────────────────────────
@@ -801,7 +806,7 @@ class AppBuilderService:
                 """
                 SELECT name, spec, build_status, include_automation, retry_count
                 FROM app_builder_apps
-                WHERE id = $1 AND organization_id = $2
+                WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL
                 """,
                 app_id, org_id,
             )
@@ -817,7 +822,7 @@ class AppBuilderService:
             )
 
         retry_count = (row["retry_count"] or 0) + 1
-        spec_dict = dict(row["spec"])
+        spec_dict = decode_jsonb(row["spec"], dict, {})
 
         # Reset to building state
         async with self._pool.acquire() as conn:
@@ -1190,18 +1195,16 @@ class AppBuilderService:
         async with self._pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
-                SELECT name, spec, build_result,
-                       array_length(workflow_ids, 1) AS wf_count,
-                       array_length(agent_ids, 1)    AS ag_count
+                SELECT spec, include_automation
                 FROM app_builder_apps
-                WHERE id = $1 AND organization_id = $2
+                WHERE id = $1 AND organization_id = $2 AND deleted_at IS NULL
                 """,
                 app_id, org_id,
             )
         if not row:
             raise ValueError(f"App {app_id} not found in org {org_id}")
 
-        current_spec_dict = dict(row["spec"])
+        current_spec_dict = decode_jsonb(row["spec"], dict, {})
         current_spec_json = json.dumps(current_spec_dict, indent=2)
 
         modify_prompt = (
@@ -1278,6 +1281,15 @@ class AppBuilderService:
 
         version_number = max_ver + 1
 
+        # Create what the new spec adds before recording it, so the app never
+        # claims tables that do not exist. Raises → nothing is saved.
+        tables = await self._provision_schema(app_id, org_id, new_spec)
+        workflows = agents = 0
+        warnings: list[str] = []
+        if row["include_automation"]:
+            workflows, warnings = await self._create_workflows(app_id, org_id, user_id, new_spec)
+            agents = await self._create_agents(app_id, org_id, user_id, new_spec)
+
         # Update app record
         async with self._pool.acquire() as conn:
             await conn.execute(
@@ -1300,12 +1312,13 @@ class AppBuilderService:
         result = BuildResult(
             app_id=app_id,
             app_name=new_spec.name,
-            tables_created=len(new_spec.entities),
+            tables_created=tables,
             pages_created=len(new_spec.pages),
             roles_created=len(new_spec.roles),
-            workflows_created=len(new_spec.workflows),
-            agents_created=len(new_spec.agents),
-            overall_status="ready",
+            workflows_created=workflows,
+            agents_created=agents,
+            warnings=warnings,
+            overall_status="partial" if warnings else "ready",
         )
         result.steps.append(BuildStep(f"Version {version_number} applied", "ok"))
         return result
@@ -1374,6 +1387,12 @@ class AppBuilderService:
                     f"({', '.join(col_defs)})"
                 )
                 await conn.execute(ddl)
+                # Table from an earlier version of the spec: add the new columns.
+                # Nullable on purpose — existing rows have no value for them.
+                for col in entity.columns:
+                    await conn.execute(
+                        f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {col.name} {col.type}"
+                    )
                 await conn.execute(
                     f"CREATE INDEX IF NOT EXISTS {table_name}_org_idx "
                     f"ON {table_name}(organization_id)"
@@ -1444,22 +1463,16 @@ class AppBuilderService:
         spec: AppSpec,
     ) -> tuple[int, list[str]]:
         """
-        Map WorkflowDefs to the existing Workflow Engine representation.
+        Save WorkflowDefs as real automations (automation_definitions), switched
+        off so nothing runs until the user starts it.
 
-        Supported:
-          - Event-based triggers ("when", "on", "after")
-          - Action types: notify, create, update, agent
+        "agent" steps become AI steps and "notify" steps become email steps.
+        Everything the automation engine cannot run (create/update actions,
+        cron or webhook triggers) is reported as a warning, never faked.
 
-        Unsupported (recorded as warnings, not silently ignored):
-          - Cron/scheduled triggers → require external cron scheduler
-          - Webhook triggers → require external configuration
-          - Unknown action types → logged per step
-
+        Deterministic ids make this safe to repeat on retry.
         Returns (count_created, warnings_list).
         """
-        from app.core.workflow.engine import WorkflowBuilder, get_workflow_engine
-
-        engine = get_workflow_engine()
         warnings: list[str] = []
         created = 0
 
@@ -1468,7 +1481,6 @@ class AppBuilderService:
                 wf_id = _workflow_uuid(app_id, wf.name)
                 trigger_lower = wf.trigger.lower()
 
-                # ── Classify trigger ────────────────────────────────────────
                 if any(kw in trigger_lower for kw in _CRON_KEYWORDS):
                     warnings.append(
                         f"Workflow '{wf.name}': cron/scheduled trigger "
@@ -1479,63 +1491,51 @@ class AppBuilderService:
                         f"Workflow '{wf.name}': webhook trigger "
                         "requires external endpoint configuration."
                     )
-                # Event-based triggers are supported via engine
 
-                # ── Map steps to engine ─────────────────────────────────────
-                builder = WorkflowBuilder(f"app_builder:{app_id}:{wf.name}")
-                supported_count = 0
+                steps: list[dict[str, Any]] = []
                 unsupported_types: list[str] = []
-
                 for i, raw_step in enumerate(wf.steps[:10]):
+                    raw_step = raw_step if isinstance(raw_step, dict) else {}
                     action_type = str(raw_step.get("type", "")).lower()
-                    action_desc = str(raw_step.get("action", f"Step {i + 1}"))[:200]
-
-                    if action_type not in _SUPPORTED_ACTION_TYPES:
+                    desc = str(raw_step.get("action", f"Step {i + 1}"))[:200]
+                    kind = _ACTION_STEP_KINDS.get(action_type)
+                    if kind is None:
                         unsupported_types.append(action_type or "unknown")
                         continue
-
-                    # Capture loop variables explicitly to avoid closure issues
-                    captured_desc = action_desc
-                    captured_type = action_type
-
-                    async def _step_fn(
-                        *,
-                        _desc: str = captured_desc,
-                        _type: str = captured_type,
-                        **_kwargs: Any,
-                    ) -> dict[str, Any]:
-                        log.info(
-                            "App Builder workflow step [%s]: %s", _type, _desc
-                        )
-                        return {"action": _type, "description": _desc, "executed": True}
-
-                    builder.step(
-                        f"step_{i}",
-                        action_desc,
-                        _step_fn,
-                    )
-                    supported_count += 1
+                    args = ({"prompt": desc} if kind == "ai"
+                            else {"subject": desc, "body": html.escape(desc)})
+                    steps.append({
+                        "id": f"step_{i}", "name": desc, "kind": kind, "args": args,
+                        "depends_on": [steps[-1]["id"]] if steps else [],
+                    })
 
                 if unsupported_types:
                     warnings.append(
                         f"Workflow '{wf.name}': unsupported action types "
                         f"{unsupported_types} — steps skipped."
                     )
-
-                if supported_count == 0 and wf.steps:
+                if not steps:
                     warnings.append(
                         f"Workflow '{wf.name}': no executable steps found — "
                         "requires manual configuration."
                     )
-                elif supported_count > 0:
-                    # Register with engine (in-memory; persisted via workflow_ids)
-                    wf_run = builder.build(
-                        context={"org_id": org_id, "app_id": app_id}
+                    continue
+                if any(s["kind"] == "email" for s in steps):
+                    warnings.append(
+                        f"Workflow '{wf.name}': set a recipient for its email steps before running it."
                     )
-                    # The engine holds the run definition; external events trigger
-                    # engine.execute(wf_run) later. We don't execute here.
-                    engine._runs = getattr(engine, "_runs", {})
-                    engine._runs[wf_run.run_id] = wf_run
+
+                await conn.execute(
+                    """
+                    INSERT INTO automation_definitions
+                        (id, organization_id, name, description, definition,
+                         is_active, created_by, updated_by)
+                    VALUES ($1, $2, $3, $4, $5::jsonb, false, $6, $6)
+                    ON CONFLICT DO NOTHING
+                    """,
+                    wf_id, org_id, f"{spec.name} · {wf.name} ({app_id[:8]})", wf.trigger,
+                    json.dumps({"name": wf.name, "steps": steps}), user_id,
+                )
 
                 # Store idempotent reference in app record
                 # array_remove first prevents duplicates on retry
