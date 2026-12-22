@@ -47,10 +47,10 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
 
   useEffect(() => {
     if (!orgId) return;
-    void refreshList();
+    call<ProjectSummary[]>("/projects").then(setProjects).catch(fail);
     call<Capabilities>("/capabilities").then(setCaps).catch(() => undefined);
     call<Character[]>("/characters").then(setLibrary).catch(() => undefined);
-  }, [orgId, call, refreshList]);
+  }, [orgId, call, fail]);
 
   const open = useCallback(async (id: string) => {
     setError("");
@@ -299,6 +299,7 @@ function RenderQueue({ project, orgHeaders, busy, onRender, onCancel }: {
       <div className="vs-actions">
         <button type="button" className="vs-primary" disabled={busy} onClick={() => onRender("preview")}>{t("renderPreview")}</button>
         <button type="button" disabled={busy} onClick={() => onRender("final")}>{t("renderFinal")}</button>
+        <button type="button" disabled={busy} onClick={() => onRender("enhanced")}>{t("renderEnhanced")}</button>
         {running && <button type="button" onClick={onCancel}>{t("cancel")}</button>}
       </div>
       {project.queue && <p role="status">{t("queue", { status: t(`status.${project.queue.status}`, { defaultValue: project.queue.status }), position: project.queue.position ?? "-" })}</p>}

@@ -18,7 +18,7 @@ from app.cinema.resources import probe
 
 log = logging.getLogger(__name__)
 
-MIN_FREE_RAM_GB = {"preview": 0.5, "final": 1.0}
+MIN_FREE_RAM_GB = {"preview": 0.5, "final": 1.0, "enhanced": 1.2}
 
 
 def workdir_root() -> Path:

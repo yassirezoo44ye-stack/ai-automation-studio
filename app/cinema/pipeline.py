@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from app.cinema import composer, quality, sound, vision
+from app.cinema import composer, quality, sound, upscale, vision
 from app.cinema.generator import ProceduralGenerator, character_sheet, paint_character, pick_image_generator
 from app.cinema.model_lab import record_benchmark
 from app.cinema.motion import animate, interpolate, track_motion
@@ -155,6 +155,8 @@ def _check(ctx: RenderContext) -> None:
 
 def _out_size(state: dict[str, Any], quality_mode: str) -> tuple[int, int]:
     w, h = state["storyboard"]["resolution"]
+    if quality_mode == "enhanced" and not upscale.available():
+        quality_mode = "final"
     if quality_mode == "preview":
         w, h = int(w * PREVIEW_SCALE) // 2 * 2, int(h * PREVIEW_SCALE) // 2 * 2
     return w, h
@@ -175,20 +177,37 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
         except Exception as exc:  # noqa: BLE001 — provider outage: fall back to Flow's own painter
             notes.append(f"{getattr(generator, 'id', 'generator')} failed ({type(exc).__name__}); used flow-procedural")
             kf = ProceduralGenerator().keyframe(scene, chars, size=size, style=style, overscan=1.3)
+    need = (int(size[0] * 1.3), int(size[1] * 1.3))
+    if (kf.background.width < need[0] * 0.75 or kf.background.height < need[1] * 0.75) and upscale.available():
+        with measure(metrics, "keyframe_upscale"):   # e.g. a 512 px diffusion keyframe for a 720p shot
+            from PIL import Image  # noqa: PLC0415
+            import numpy as np  # noqa: PLC0415
+
+            kf.background = Image.fromarray(upscale.upscale(np.asarray(kf.background.convert("RGB")))).resize(
+                need, Image.LANCZOS)
+        notes.append("keyframe upscaled with Real-ESRGAN")
     kf.flatten().save(work / "keyframe.png")
     with measure(metrics, "voice_mix"):
         audio = sound.mix_scene(scene, lines, work)
-    final = ctx.quality == "final"
+    enhanced = ctx.quality == "enhanced" and upscale.available()
+    final = ctx.quality == "final" or enhanced
     base_fps = 12
+    # "enhanced": animate at a quarter of the size, then Real-ESRGAN brings every
+    # frame back to full size (a learned model in the video path, on CPU).
+    motion_size = (size[0] // upscale.SCALE, size[1] // upscale.SCALE) if enhanced else size
     with measure(metrics, "motion"):
         frames = list(animate(kf, move=scene["camera"], duration=float(scene["duration"]), fps=base_fps,
-                              out_size=size, envelope=audio["envelope"], speakers=audio["speakers"],
+                              out_size=motion_size, envelope=audio["envelope"], speakers=audio["speakers"],
                               particles=PARTICLES.get(scene.get("beat", ""))))
     fps = base_fps
     if final:
         with measure(metrics, "interpolation"):
             frames = interpolate(frames, 2)
         fps = 24
+    if enhanced:
+        with measure(metrics, "ai_upscale"):
+            frames = [upscale.upscale(f) for f in frames]
+        notes.append("Real-ESRGAN x4 upscaling on every frame")
     tracking = track_motion(frames[:: max(1, len(frames) // 24)])
     clip = work / f"clip-v{scene.get('version', 1)}.mp4"
     with measure(metrics, "encode"):

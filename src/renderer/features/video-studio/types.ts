@@ -1,5 +1,5 @@
 export type Mode = "video" | "cinematic" | "anime" | "series" | "product_ad" | "shorts";
-export type Quality = "preview" | "final";
+export type Quality = "preview" | "final" | "enhanced";
 
 export interface Character {
   id: string; name: string; role: string; appearance: string; outfit: string;

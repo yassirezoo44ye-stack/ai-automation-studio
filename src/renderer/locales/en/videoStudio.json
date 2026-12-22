@@ -102,7 +102,8 @@
   "version": "Version {{n}} · {{quality}} · {{seconds}}s",
   "quality": {
     "preview": "preview",
-    "final": "final"
+    "final": "final",
+    "enhanced": "AI upscaled"
   },
   "qaFailed": "quality check failed",
   "metrics": "Made in {{seconds}}s, peak memory {{mb}} MB, engine {{engine}}.",
@@ -123,5 +124,6 @@
   "runnable": "Yes",
   "paidProviders": "Optional paid providers",
   "paidNote": "Extras only. Each one stays off until its key is set, and Flow asks before any spend.",
-  "player": "Video player, captions are part of the picture"
+  "player": "Video player, captions are part of the picture",
+  "renderEnhanced": "Render with AI upscaling"
 }

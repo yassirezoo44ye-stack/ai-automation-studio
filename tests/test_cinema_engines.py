@@ -270,3 +270,38 @@ def test_cancel_keeps_finished_scenes_and_resumes(tmp_path, monkeypatch):
     assert [s["status"] for s in state["scenes"]] == ["done", "planned"]
     asyncio.run(pipeline.render(state, pipeline.RenderContext(workdir=tmp_path / "w")))
     assert state["status"] == "done" and state["scenes"][0]["cached"] and not state["scenes"][1]["cached"]
+
+
+# ── Real-ESRGAN without PyTorch ───────────────────────────────────────────────
+
+def test_checkpoint_loader_refuses_arbitrary_objects(tmp_path):
+    import pickle
+    import zipfile
+    from app.cinema.upscale import load_checkpoint
+
+    class Evil:
+        def __reduce__(self):
+            return (print, ("pwned",))
+
+    bad = tmp_path / "bad.pth"
+    with zipfile.ZipFile(bad, "w") as z:
+        z.writestr("archive/data.pkl", pickle.dumps({"w": Evil()}))
+    with pytest.raises(pickle.UnpicklingError):
+        load_checkpoint(bad)
+
+
+def test_srvgg_graph_upscales_x4(tmp_path, monkeypatch):
+    pytest.importorskip("onnx")
+    ort = pytest.importorskip("onnxruntime")
+    from app.cinema.upscale import build_onnx
+
+    rng = np.random.default_rng(0)
+    state = {
+        "body.0.weight": rng.normal(0, 0.1, (8, 3, 3, 3)).astype(np.float32), "body.0.bias": np.zeros(8, np.float32),
+        "body.1.weight": np.full(8, 0.25, np.float32),
+        "body.2.weight": rng.normal(0, 0.1, (48, 8, 3, 3)).astype(np.float32), "body.2.bias": np.zeros(48, np.float32),
+    }
+    path = build_onnx(state, tmp_path / "m.onnx")
+    sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    out = sess.run(None, {"input": np.ones((1, 3, 10, 12), np.float32)})[0]
+    assert out.shape == (1, 3, 40, 48)

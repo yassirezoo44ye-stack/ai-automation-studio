@@ -33,6 +33,12 @@ u='https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx'; \
 d=urllib.request.urlopen(u, timeout=120).read(); \
 assert hashlib.sha256(d).hexdigest()=='2d8c6cb8f415229daf1eb041024208e2608c9f98e17c81cc7c6ecb449c56fd58', 'MiDaS checksum mismatch'; \
 open('/app/models/midas_small.onnx','wb').write(d)"
+# Flow Video: Real-ESRGAN general x4v3 weights (BSD-3-Clause), checksum-verified.
+RUN python -c "import hashlib,urllib.request; \
+u='https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth'; \
+d=urllib.request.urlopen(u, timeout=120).read(); \
+assert hashlib.sha256(d).hexdigest()=='8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292', 'Real-ESRGAN checksum mismatch'; \
+open('/app/models/realesr-general-x4v3.pth','wb').write(d)"
 
 # Copy application code
 COPY main.py .

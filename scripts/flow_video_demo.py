@@ -40,7 +40,7 @@ def build_state(duration: float) -> dict:
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=Path("/tmp/flow-demo"))
-    ap.add_argument("--quality", choices=["preview", "final"], default="final")
+    ap.add_argument("--quality", choices=["preview", "final", "enhanced"], default="final")
     ap.add_argument("--duration", type=float, default=30.0)
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)

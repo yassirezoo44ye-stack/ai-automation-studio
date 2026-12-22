@@ -105,11 +105,13 @@ MODELS: tuple[ModelSpec, ...] = (
         False, "Learned interpolation for a GPU worker; Flow's OpenCV optical-flow interpolation is the CPU default.",
     ),
     ModelSpec(
-        "real-esrgan-x4plus", "Real-ESRGAN x4plus", "upscale", "0.3",
-        "BSD-3-Clause", "yes", "Permissive.",
-        "github.com/xinntao/Real-ESRGAN/releases", "RealESRGAN_x4plus.pth", "torch",
-        {"min_ram_gb": 4, "disk_gb": 0.1, "tools": ["torch"]},
-        False, "Learned upscaling for a GPU worker; FFmpeg Lanczos + sharpening is the CPU default.",
+        "real-esrgan-general-x4v3", "Real-ESRGAN general x4v3", "upscale", "0.2.5",
+        "BSD-3-Clause", "yes", "Permissive; keep the copyright notice.",
+        "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth",
+        "realesr-general-x4v3.pth", "onnxruntime",
+        {"min_ram_gb": 1, "disk_gb": 0.1, "tools": ["onnxruntime"]},
+        True, "Learned x4 upscaling without PyTorch: Flow converts the official weights to ONNX. "
+              "About a second per small image on CPU, so it enhances keyframes; whole videos need a GPU.",
     ),
     ModelSpec(
         "espeak-ng", "eSpeak NG", "tts", "1.5x",

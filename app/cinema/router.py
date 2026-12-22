@@ -74,7 +74,7 @@ class SceneEdit(BaseModel):
 
 
 class RenderRequest(BaseModel):
-    quality: Literal["preview", "final"] = "preview"
+    quality: Literal["preview", "final", "enhanced"] = "preview"
 
 
 class Approval(BaseModel):
@@ -121,6 +121,7 @@ async def capabilities(ctx: Owner):
             "character": "ready: character bible, fixed seeds, reference sheets, consistency check",
             "generation": "Flow painter on CPU; SD 1.5 / FLUX schnell / Wan2.1 when a GPU worker has the weights",
             "motion": MOTION_CAPS, "sound": "eSpeak NG or Piper voice, clean-up, ambience; lip sync for Flow characters",
+            "upscale": "Real-ESRGAN x4 (ONNX, CPU): keyframes always, every frame in the enhanced render",
             "composer": "FFmpeg: crossfades, Arabic captions, 16:9 / 9:16 / 1:1, MP4",
             "quality": "per-scene and export checks; only failed scenes are produced again",
         },
