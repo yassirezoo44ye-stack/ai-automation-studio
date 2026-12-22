@@ -93,6 +93,7 @@ class WorkflowStep:
     started_at      : float | None         = None
     finished_at     : float | None         = None
     attempt         : int                     = 0
+    rejected        : bool                    = False   # approver said no — dependents must not run
 
     @property
     def duration_ms(self) -> float | None:
@@ -158,6 +159,8 @@ class ApprovalRegistry:
     def register(self, approval_id: str) -> asyncio.Event:
         ev = asyncio.Event()
         self._events[approval_id] = ev
+        if approval_id in self._decisions:   # decided before the run reached this gate
+            ev.set()
         return ev
 
     def approve(self, approval_id: str) -> None:
@@ -172,6 +175,10 @@ class ApprovalRegistry:
 
     def was_approved(self, approval_id: str) -> bool:
         return self._decisions.get(approval_id, False)
+
+    def discard(self, approval_id: str) -> None:
+        self._events.pop(approval_id, None)
+        self._decisions.pop(approval_id, None)
 
     def pending(self) -> list[str]:
         return [aid for aid, ev in self._events.items() if not ev.is_set()]
@@ -303,8 +310,11 @@ async def _execute_step(step: WorkflowStep, run: WorkflowRun) -> None:
                 ))
             except Exception:
                 log.debug("wf[%s] approval pending notification skipped", run.run_id[:8])
+            from app.core.jobs.queue import worker_slot_released
             try:
-                await asyncio.wait_for(ev.wait(), timeout=step.timeout_s or 3600)
+                # A person may take an hour to answer — don't hold a job worker meanwhile.
+                async with worker_slot_released():
+                    await asyncio.wait_for(ev.wait(), timeout=step.timeout_s or 3600)
             except asyncio.TimeoutError:
                 step.status = StepStatus.FAILED
                 step.error  = "Approval timeout"
@@ -313,6 +323,7 @@ async def _execute_step(step: WorkflowStep, run: WorkflowRun) -> None:
             if not _approval_registry.was_approved(approval_id):
                 step.status = StepStatus.SKIPPED
                 step.error  = "Rejected by approver"
+                step.rejected = True
                 return
 
         # 3. Execute with retry
@@ -460,16 +471,27 @@ class WorkflowEngine:
             except ValueError as exc:
                 run.status = WorkflowStatus.FAILED
                 run.error  = str(exc)
+                run.finished_at = time.time()
+                self._active.pop(run.run_id, None)
                 span.set_tag("error", str(exc))
                 await _publish_workflow_event(run, "workflow.failed")
                 return run
 
             try:
                 for group in groups:
+                    # A rejection stops everything downstream of the gate. (A step
+                    # skipped by its own condition does not: its dependents still run.)
+                    for sid in group:
+                        step = run.steps[sid]
+                        gate = next((d for d in step.depends_on if run.steps[d].rejected), None)
+                        if gate is not None:
+                            step.status, step.rejected = StepStatus.SKIPPED, True
+                            step.error = f"Not run: '{gate}' was rejected"
+
                     # Check if any required predecessor failed
                     runnable = [
                         sid for sid in group
-                        if all(
+                        if not run.steps[sid].rejected and all(
                             run.steps[dep].status in (StepStatus.COMPLETED, StepStatus.SKIPPED)
                             for dep in run.steps[sid].depends_on
                         )
@@ -517,7 +539,17 @@ class WorkflowEngine:
             finally:
                 run.finished_at = time.time()
                 self._active.pop(run.run_id, None)
+                for sid in run.steps:
+                    _approval_registry.discard(f"{run.run_id}:{sid}")
                 await _record_workflow_usage(run)
+
+            rejected = [s.id for s in run.steps.values() if s.error == "Rejected by approver"]
+            if rejected:
+                run.status = WorkflowStatus.CANCELLED
+                run.error  = f"Stopped: {', '.join(rejected)} rejected by approver"
+                log.info("wf[%s] stopped by rejection of %s", run.run_id[:8], rejected)
+                await _publish_workflow_event(run, "workflow.cancelled")
+                return run
 
             run.status = WorkflowStatus.COMPLETED
             log.info("wf[%s] completed in %.0fms", run.run_id[:8],

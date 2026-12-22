@@ -18,10 +18,12 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import time
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass, field, asdict
 from enum import Enum
 from typing import Any
@@ -41,6 +43,37 @@ _MAX_LOG  = 100          # max log lines stored per job
 _PRIORITY_ORDER = {"high": 0, "normal": 1, "low": 2}
 _RETRY_BASE_S   = 0.5     # exponential backoff base for retries
 _RETRY_CAP_S    = 60.0    # backoff ceiling
+
+
+class _WorkerSlot:
+    """The worker-pool slot the current job occupies."""
+    def __init__(self, sem: asyncio.Semaphore) -> None:
+        self.sem = sem
+        self.waiters = 0
+
+
+_worker_slot: ContextVar[_WorkerSlot | None] = ContextVar("job_worker_slot", default=None)
+
+
+@contextlib.asynccontextmanager
+async def worker_slot_released():
+    """Give the current job's worker slot back while it only waits for a
+    person, so a handful of unanswered approvals can't stall every tenant's
+    jobs. Counts waiters: parallel gates of one job share a single slot.
+    No-op outside the worker pool."""
+    slot = _worker_slot.get()
+    if slot is None:
+        yield
+        return
+    slot.waiters += 1
+    if slot.waiters == 1:
+        slot.sem.release()
+    try:
+        yield
+    finally:
+        slot.waiters -= 1
+        if slot.waiters == 0:
+            await slot.sem.acquire()
 
 
 class JobStatus(str, Enum):
@@ -98,6 +131,13 @@ class _MemStore:
         return self._jobs.get(job_id)
 
     async def list_all(self) -> list[Job]:
+        # Redis expires finished jobs by TTL; do the same here or the process
+        # keeps every payload it ever ran.
+        now = time.time()
+        self._jobs = {
+            k: j for k, j in self._jobs.items()
+            if j.finished_at is None or j.finished_at + j.ttl > now
+        }
         return list(self._jobs.values())
 
     async def delete(self, job_id: str) -> None:
@@ -338,6 +378,7 @@ class JobQueue:
     async def _run_pooled(self, job_id: str, fn) -> None:
         try:
             async with self._worker_sem:
+                _worker_slot.set(_WorkerSlot(self._worker_sem))
                 job = await self._store.load(job_id)
                 if job is None or job.status != JobStatus.PENDING:
                     return

@@ -52,7 +52,9 @@
       "running": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "pending": "Pending"
+      "pending": "Pending",
+      "cancelled": "Cancelled",
+      "interrupted": "Interrupted"
     },
     "templatesLabel": "WORKFLOW TEMPLATES",
     "run": "▶ Run",

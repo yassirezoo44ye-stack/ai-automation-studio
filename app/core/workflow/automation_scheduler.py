@@ -21,6 +21,7 @@ Design rules:
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import logging
 import os
@@ -72,14 +73,19 @@ async def _handle_automation_run(job: Any) -> None:
 
     log.info("automation run starting: run_id=%s org=%s", run_id, org_id[:8])
 
-    # Mark run as 'running' in DB
+    # Claim the run: only a pending run may start. A run cancelled while it was
+    # queued (or a duplicate delivery) must not execute.
     try:
         pool = get_pool()
         async with pool.acquire() as conn:
-            await conn.execute(
-                "UPDATE automation_runs SET status='running', started_at=now() WHERE run_id=$1",
+            claimed = await conn.execute(
+                "UPDATE automation_runs SET status='running', started_at=now() "
+                "WHERE run_id=$1 AND status='pending'",
                 run_id,
             )
+        if claimed == "UPDATE 0":
+            log.info("automation run not started, no longer pending: run_id=%s", run_id)
+            return
     except Exception:
         log.warning("automation: could not mark run as running run_id=%s", run_id, exc_info=True)
 
@@ -423,7 +429,7 @@ def _make_email_step_fn(spec: dict):
         if not body_html:
             lead_name = context.get("lead", {}).get("name", "")
             body_html = (
-                f"<p>Hi{' ' + lead_name if lead_name else ' there'},</p>"
+                f"<p>Hi{' ' + html.escape(str(lead_name)) if lead_name else ' there'},</p>"
                 f"<p>Thank you for your interest. A member of our team will be in touch shortly.</p>"
             )
 
@@ -469,6 +475,7 @@ async def _tick_schedule_triggers() -> None:
     Idempotency key: "auto-sched:{definition_id}:{cron_tick_epoch}"
     """
     from app.core.db import get_pool
+    from app.core.workflow.persistence import decode_jsonb
 
     now = time.time()
     tick_epoch = _floor_minute(now)
@@ -494,11 +501,9 @@ async def _tick_schedule_triggers() -> None:
     for row in rows:
         def_id  = str(row["id"])
         org_id  = str(row["organization_id"])
-        triggers = row["triggers"]
-        if not isinstance(triggers, list):
-            continue
+        triggers = decode_jsonb(row["triggers"], list, [])
 
-        for trigger in triggers:
+        for trigger in list(triggers):
             if not isinstance(trigger, dict):
                 continue
             if trigger.get("kind") != "schedule":
@@ -510,7 +515,11 @@ async def _tick_schedule_triggers() -> None:
 
             try:
                 next_run_ts = float(next_run)
+                # Floor at the documented 1-minute granularity: a zero, negative
+                # or unreadable interval must not re-fire on every tick.
+                interval_s = max(60, int(trigger.get("schedule_interval_s", 3600)))
             except (TypeError, ValueError):
+                log.warning("automation scheduler: bad schedule def=%s trigger=%s", def_id[:8], trigger_id)
                 continue
 
             if next_run_ts > now:
@@ -557,17 +566,17 @@ async def _tick_schedule_triggers() -> None:
 
                 # Advance next_run_at so this trigger does not re-fire every tick (F2).
                 # Uses schedule_interval_s from the trigger spec; defaults to 1 hour.
-                interval_s = int(trigger.get("schedule_interval_s", 3600))
-                updated_triggers = [
+                # Rebinds `triggers` so a definition's next due trigger keeps this advance.
+                triggers = [
                     {**t, "next_run_at": now + interval_s}
-                    if t.get("id") == trigger_id else t
+                    if isinstance(t, dict) and t.get("id") == trigger_id else t
                     for t in triggers
                 ]
                 try:
                     async with pool.acquire() as conn:
                         await conn.execute(
                             "UPDATE automation_definitions SET triggers = $1::jsonb WHERE id = $2",
-                            json.dumps(updated_triggers),
+                            json.dumps(triggers),
                             uuid.UUID(def_id),
                         )
                 except Exception:

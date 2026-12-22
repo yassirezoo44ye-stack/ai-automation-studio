@@ -98,6 +98,7 @@ class TestWorkflowEnginePendingApprovalsIsOrgScoped(unittest.TestCase):
         engine._active["run-a"] = _make_run("run-a", "org-a")
         engine._active["run-b"] = _make_run("run-b", "org-b")
         from app.core.workflow.engine import _approval_registry
+        _approval_registry.discard("run-a:step1")   # decided by the tests above
         _approval_registry.register("run-a:step1")
         _approval_registry.register("run-b:step1")
 

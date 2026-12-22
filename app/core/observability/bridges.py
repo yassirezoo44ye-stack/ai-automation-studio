@@ -78,6 +78,8 @@ def wire_workflow_metrics() -> None:
         elif event.type == "workflow.failed":
             m.counter("workflow_runs_failed", "Total workflow runs that failed").inc()
             m.gauge("workflow_active_runs",   "Currently executing workflow runs").dec()
+        elif event.type == "workflow.cancelled":
+            m.gauge("workflow_active_runs",   "Currently executing workflow runs").dec()
 
     get_event_bus().subscribe("workflow.*", _on_workflow_event)
 

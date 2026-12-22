@@ -52,7 +52,9 @@
       "running": "قيد التشغيل",
       "completed": "مكتمل",
       "failed": "فشل",
-      "pending": "قيد الانتظار"
+      "pending": "قيد الانتظار",
+      "cancelled": "ملغى",
+      "interrupted": "متوقف"
     },
     "templatesLabel": "قوالب سير العمل",
     "run": "▶ تشغيل",

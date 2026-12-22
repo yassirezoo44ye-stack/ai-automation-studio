@@ -147,6 +147,7 @@ async def _get_current_time() -> str:
 )
 async def _calculate(expression: str) -> str:
     import ast
+    import math
     import operator as op
 
     _OPERATORS = {
@@ -156,23 +157,37 @@ async def _calculate(expression: str) -> str:
     }
 
     def _eval(node: ast.AST) -> float:
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-            return node.value
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            result = node.value
         elif isinstance(node, ast.BinOp):
             op_fn = _OPERATORS.get(type(node.op))
             if not op_fn:
                 raise ValueError(f"Unsupported operator: {type(node.op).__name__}")
-            return op_fn(_eval(node.left), _eval(node.right))
+            left, right = _eval(node.left), _eval(node.right)
+            if isinstance(node.op, ast.Pow) and (
+                abs(right) > 100 or (isinstance(left, int) and right > 0 and left.bit_length() * right > 256)
+            ):
+                raise ValueError("Exponent exceeds calculation limits")
+            result = op_fn(left, right)
         elif isinstance(node, ast.UnaryOp):
             op_fn = _OPERATORS.get(type(node.op))
             if not op_fn:
                 raise ValueError(f"Unsupported unary op: {type(node.op).__name__}")
-            return op_fn(_eval(node.operand))
+            result = op_fn(_eval(node.operand))
         else:
             raise ValueError(f"Unsupported expression node: {type(node).__name__}")
+        if (isinstance(result, int) and result.bit_length() > 256) or (
+            isinstance(result, float) and not math.isfinite(result)
+        ) or isinstance(result, complex):
+            raise ValueError("Result exceeds calculation limits")
+        return result
 
     try:
+        if not isinstance(expression, str) or len(expression) > 256:
+            raise ValueError("Expression exceeds calculation limits")
         tree = ast.parse(expression, mode="eval")
+        if sum(1 for _ in ast.walk(tree)) > 64:
+            raise ValueError("Expression exceeds calculation limits")
         result = _eval(tree.body)
         return str(result)
     except Exception as exc:

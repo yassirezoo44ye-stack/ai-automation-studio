@@ -106,6 +106,22 @@ def _merge_trigger_secrets(new_triggers: list, old_triggers: list) -> list:
     return out
 
 
+def _check_schedules(triggers: list) -> None:
+    """Refuse a schedule trigger the scheduler could never fire, instead of
+    storing it and staying silent."""
+    for t in triggers:
+        if not isinstance(t, dict) or t.get("kind") != "schedule":
+            continue
+        try:
+            float(t["next_run_at"])
+            ok = bool(t.get("id")) and int(t.get("schedule_interval_s", 3600)) >= 60
+        except (KeyError, TypeError, ValueError):
+            ok = False
+        if not ok:
+            raise HTTPException(422, "invalid_schedule: a schedule trigger needs an id, next_run_at "
+                                     "(unix seconds) and schedule_interval_s of at least 60")
+
+
 def _row_to_definition(row: dict) -> dict:
     """Convert a DB row to the API shape."""
     return {
@@ -221,6 +237,7 @@ async def create_definition(
     body: DefinitionCreate,
     ctx: OrgContext = Depends(require_permission("automation", "write")),
 ):
+    _check_schedules(body.triggers)
     pool = get_pool()
     async with pool.acquire() as conn:
         # Enforce unique name within org (defense-in-depth beyond DB constraint)
@@ -266,6 +283,7 @@ async def update_definition(
     body: DefinitionUpdate,
     ctx: OrgContext = Depends(require_permission("automation", "write")),
 ):
+    _check_schedules(body.triggers or [])
     pool = get_pool()
     async with pool.acquire() as conn:
         # raises 404 if not found or wrong org
@@ -587,6 +605,9 @@ async def list_pending_approvals(
             SELECT aa.run_id, aa.step_id,
                    COALESCE(ars.name, aa.step_id) AS step_name
             FROM automation_approvals aa
+            JOIN automation_runs r
+                ON  r.run_id = aa.run_id
+                AND r.status = 'running'   -- a finished or interrupted run can't be decided
             LEFT JOIN automation_run_steps ars
                 ON  ars.run_id         = aa.run_id
                 AND ars.step_id        = aa.step_id
@@ -655,9 +676,8 @@ async def approve_step(
     """Approve a waiting approval-gate step.
 
     DB-first: persists the decision, then signals the engine's in-memory
-    ApprovalRegistry to unblock the waiting step.  If the run has already
-    finished or restarted (engine no longer holds it), the DB decision is
-    still recorded for audit purposes.
+    ApprovalRegistry to unblock the waiting step.  A run that already finished
+    or was interrupted answers 409: nothing is left to approve.
     """
     pool = get_pool()
     async with pool.acquire() as conn:
@@ -667,6 +687,8 @@ async def approve_step(
         )
     if row is None:
         raise _not_found()
+    if row["status"] != "running":
+        raise HTTPException(409, "Run is no longer waiting for approval")
 
     approval_id = f"{run_id}:{step_id}"
 
@@ -707,6 +729,8 @@ async def reject_step(
         )
     if row is None:
         raise _not_found()
+    if row["status"] != "running":
+        raise HTTPException(409, "Run is no longer waiting for approval")
 
     approval_id = f"{run_id}:{step_id}"
 

@@ -26,7 +26,7 @@ import contextlib
 log = logging.getLogger(__name__)
 
 EVENT_TYPES = frozenset({
-    "workflow.started", "workflow.completed", "workflow.failed",
+    "workflow.started", "workflow.completed", "workflow.failed", "workflow.cancelled",
     "agent.started", "agent.finished",
     "billing.updated", "billing.payment_failed", "billing.invoice_paid",
     "marketplace.installed", "marketplace.published",
