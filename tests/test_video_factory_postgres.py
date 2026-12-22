@@ -1,0 +1,208 @@
+"""Video Factory on a real PostgreSQL (isolated schema). Rendering is replaced by a
+fake that writes a placeholder file — these tests cover ownership, approvals,
+fallback, budgets and job locking, not video quality (see scripts/video_factory_demo)."""
+import json
+import os
+import uuid
+
+import asyncpg
+import pytest
+import pytest_asyncio
+from fastapi import HTTPException
+
+from app.video_factory import pipeline as PL
+from app.video_factory import providers as P
+from app.video_factory.pipeline import AwaitingApproval, Owner, VideoFactory
+from app.video_factory.schema import init_schema
+from app.video_factory.storyboard import ASPECT_SIZES, Storyboard
+
+URL = os.getenv("VIDEO_TEST_DATABASE_URL") or os.getenv("STUDY_TEST_DATABASE_URL")
+pytestmark = [pytest.mark.asyncio,
+              pytest.mark.skipif(not URL, reason="Isolated VIDEO_TEST_DATABASE_URL not configured")]
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+
+
+@pytest_asyncio.fixture
+async def pool():
+    schema = "vf_test_" + uuid.uuid4().hex
+    setup = await asyncpg.connect(URL)
+    await setup.execute(f'CREATE SCHEMA "{schema}"')
+    p = await asyncpg.create_pool(URL, min_size=1, max_size=4, server_settings={"search_path": schema})
+    async with p.acquire() as conn:
+        await init_schema(conn)
+    try:
+        yield p
+    finally:
+        await p.close()
+        await setup.execute(f'DROP SCHEMA "{schema}" CASCADE')
+        await setup.close()
+
+
+def _board(**scene):
+    s = {"id": "s1", "title": "A", "seconds": 4, "plate": "bg", "needs": ["image_to_video"]}
+    s.update(scene)
+    return Storyboard.model_validate({"title": "T", "scenes": [s]})
+
+
+async def _project(vf, owner, budget=0.0, **scene):
+    await vf.add_asset(owner, kind="plate", name="bg", data=PNG)
+    p = await vf.create_project(owner, title="T", budget_usd=budget)
+    pid = uuid.UUID(p["id"])
+    await vf.set_storyboard(owner, pid, _board(**scene))
+    return pid
+
+
+def _owner():
+    return Owner(uuid.uuid4(), uuid.uuid4())
+
+
+@pytest.fixture
+def fake_render(monkeypatch):
+    calls = []
+
+    async def render(self, provider_id, scene, plates, chars, out, size):
+        calls.append(provider_id)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"clip")
+    monkeypatch.setattr(VideoFactory, "_render_with", render)
+    monkeypatch.setattr(PL.qa, "check_clip", lambda *a, **k: {"ok": True, "problems": []})
+    return calls
+
+
+async def _scene(vf, owner, pid, jid, tmp_path):
+    async with vf.pool.acquire() as conn:
+        prow = await conn.fetchrow("SELECT storyboard FROM video_projects WHERE id=$1", pid)
+        plates = await vf._asset_map(conn, owner, "plate")
+    board = Storyboard.model_validate_json(prow["storyboard"])
+    return await vf._ensure_scene(owner, pid, jid, board.scenes[0], board, ASPECT_SIZES["preview"]["9:16"],
+                                  "preview", {}, plates, tmp_path)
+
+
+async def test_projects_and_assets_are_private_to_their_owner(pool, tmp_path):
+    vf = VideoFactory(pool, root=tmp_path)
+    alice, bob = _owner(), Owner(uuid.uuid4(), uuid.uuid4())
+    pid = await _project(vf, alice)
+    same_org_other_user = Owner(alice.org_id, uuid.uuid4())
+    for who in (bob, same_org_other_user):
+        with pytest.raises(HTTPException) as exc:
+            await vf.get_project(who, pid)
+        assert exc.value.status_code == 404
+        assert await vf.list_projects(who) == []
+        assert await vf.list_assets(who) == []
+        with pytest.raises(HTTPException):
+            await vf.start_render(who, pid)
+
+
+async def test_asset_validation(pool, tmp_path):
+    vf = VideoFactory(pool, root=tmp_path)
+    o = _owner()
+    for kind, data, code in [("plate", b"GIF89a", 415), ("character", b"\xff\xd8\xff" + b"0" * 10, 415),
+                             ("plate", b"", 413), ("video", PNG, 400)]:
+        with pytest.raises(HTTPException) as exc:
+            await vf.add_asset(o, kind=kind, name="x", data=data)
+        assert exc.value.status_code == code
+
+
+async def test_paid_scene_waits_for_approval_then_renders(pool, tmp_path, monkeypatch, fake_render):
+    real = P._catalogue
+    monkeypatch.setattr(P, "_catalogue", lambda: [r for r in real() if r.id != "flow_local"] + [
+        P.ProviderRecord(id="paid", name="Paid", kind="hosted_api", capabilities=["image_to_video"],
+                         cost_per_second_usd=0.25, max_seconds_per_clip=10, credential_env="PAID_KEY",
+                         adapter=True)])
+    monkeypatch.setenv("PAID_KEY", "k")
+    vf = VideoFactory(pool, root=tmp_path, gateway=P.ProviderGateway())
+    o = _owner()
+    pid = await _project(vf, o, budget=5)
+    jid = await vf.start_render(o, pid, quality="preview")
+    with pytest.raises(AwaitingApproval) as exc:
+        await _scene(vf, o, pid, jid, tmp_path)
+    assert exc.value.amount == pytest.approx(1.0) and fake_render == []      # nothing spent yet
+    with pytest.raises(AwaitingApproval):                                    # no duplicate requests
+        await _scene(vf, o, pid, jid, tmp_path)
+    async with pool.acquire() as conn:
+        assert await conn.fetchval("SELECT COUNT(*) FROM video_approvals WHERE project_id=$1", pid) == 1
+    await vf.decide_approval(o, pid, uuid.UUID(exc.value.approval_id), True)
+    clip, cost = await _scene(vf, o, pid, jid, tmp_path)
+    assert fake_render == ["paid"] and float(cost) == pytest.approx(1.0)
+    costs = await vf.costs(o, pid)
+    assert costs["spent_usd"] == pytest.approx(1.0)
+
+
+async def test_outage_falls_back_to_next_provider(pool, tmp_path, monkeypatch, fake_render):
+    real = P._catalogue
+    monkeypatch.setattr(P, "_catalogue", lambda: real() + [
+        P.ProviderRecord(id="fast", name="Fast", kind="hosted_api", capabilities=["image_to_video"],
+                         cost_per_second_usd=0.0, max_seconds_per_clip=10, credential_env="FAST_KEY",
+                         adapter=True)])
+    monkeypatch.setenv("FAST_KEY", "k")
+    gw = P.ProviderGateway()
+    vf = VideoFactory(pool, root=tmp_path, gateway=gw)
+    o = _owner()
+    pid = await _project(vf, o)
+
+    def hook(stage, scene_id, attempt):
+        if fake_render == [] and attempt == 1:
+            fake_render.append("fast(down)")
+            raise P.ProviderUnavailable("503 from provider")
+    vf.fault_hook = hook
+    # Prefer "fast" by making local look slower-ranked: both cost 0, so pin order via exclusion of nothing.
+    monkeypatch.setattr(gw, "select", _prefer(gw.select, "fast"))
+    jid = await vf.start_render(o, pid, quality="preview")
+    await _scene(vf, o, pid, jid, tmp_path)
+    assert fake_render == ["fast(down)", "flow_local"]
+    assert gw.get("fast").status == P.UNAVAILABLE
+
+
+def _prefer(select, pid):
+    def wrapped(**kw):
+        return select(preferred=pid, **kw)
+    return wrapped
+
+
+async def test_retry_limit_is_per_job(pool, tmp_path, fake_render):
+    vf = VideoFactory(pool, root=tmp_path)
+    o = _owner()
+    pid = await _project(vf, o)
+    from app.video_factory.renderer import RenderError
+
+    def always(stage, scene_id, attempt):
+        raise RenderError("bad frame")
+    vf.fault_hook = always
+    jid = await vf.start_render(o, pid, quality="preview")
+    with pytest.raises(RuntimeError, match="failed 3 times"):
+        await _scene(vf, o, pid, jid, tmp_path)
+    vf.fault_hook = None   # next job gets fresh tries even though lifetime attempts are 3
+    await _scene(vf, o, pid, jid, tmp_path)
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT status, attempts FROM video_scenes WHERE project_id=$1", pid)
+    assert row["status"] == "done" and row["attempts"] == 4
+
+
+async def test_one_active_job_and_locked_edits(pool, tmp_path):
+    vf = VideoFactory(pool, root=tmp_path)
+    o = _owner()
+    pid = await _project(vf, o)
+    await vf.start_render(o, pid, quality="preview")
+    for call in (vf.start_render(o, pid), vf.set_storyboard(o, pid, _board()),
+                 vf.invalidate_scene(o, pid, "s1")):
+        with pytest.raises(HTTPException) as exc:
+            await call
+        assert exc.value.status_code == 409
+    assert await vf.cancel(o, pid) is True
+
+
+async def test_storyboard_edit_resets_only_changed_scenes(pool, tmp_path):
+    vf = VideoFactory(pool, root=tmp_path)
+    o = _owner()
+    pid = await _project(vf, o)
+    async with pool.acquire() as conn:
+        await conn.execute("UPDATE video_scenes SET status='done', attempts=2 WHERE project_id=$1", pid)
+    await vf.set_storyboard(o, pid, Storyboard.model_validate(
+        {"title": "T", "transition_seconds": 0.5, "scenes": [
+            {"id": "s1", "title": "A", "seconds": 4, "plate": "bg", "needs": ["image_to_video"]},
+            {"id": "s2", "title": "B", "seconds": 4, "plate": "bg"}]}))
+    p = await vf.get_project(o, pid)
+    st = {s["scene_id"]: (s["status"], s["attempts"]) for s in p["scenes"]}
+    assert st == {"s1": ("done", 2), "s2": ("pending", 0)}
+    assert json.loads(json.dumps(p))["storyboard_rev"] == 2
