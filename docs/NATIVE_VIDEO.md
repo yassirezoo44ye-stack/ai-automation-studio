@@ -26,7 +26,7 @@ HF_HUB_OFFLINE=1 python -m app.video_factory.worker_loop   # renders need no net
 
 | Capability | How | Evidence |
 |---|---|---|
-| Text → video | AnimateDiff-Lightning 4-step on DreamShaper 8, bf16; merged checkpoint versioned by source commits + sha256 | acceptance run below |
+| Text → video | AnimateDiff-Lightning 4-step on DreamShaper 8, bf16; merged checkpoint versioned by source commits + sha256 | acceptance run above |
 | Image → video | Depth-Anything-V2-Small depth + depth-weighted camera warp (dolly, orbit/pan parallax, tilt) | `i2v_depth` scene mode; 19 s, 1.6 GB for 6.5 s at 1080×1920 |
 | Super-resolution | Real-ESRGAN ×2 (RRDBNet written in `rrdbnet.py`, no basicsr/torchvision), tiled, bf16 | ~3.7 s per 288×512 frame |
 | Frame interpolation / optical flow | OpenCV DIS flow, bidirectional warp with forward-backward confidence | ×6, 16 → 91 frames in ~3 s |
@@ -35,6 +35,42 @@ HF_HUB_OFFLINE=1 python -m app.video_factory.worker_loop   # renders need no net
 | Visual intelligence | sharpness, exposure/clipping, warmth, colourfulness, composition (thirds), depth layers, motion magnitude/direction, flicker, flow-warp error, CLIP prompt alignment | stored per scene in `video_scenes.qa` |
 | Camera / lighting / sound / editing | Video Factory engines (FFmpeg, espeak-ng) applied on top | unchanged |
 | Re-do failed parts only | scene cache + retries with the next seed; prompt alignment below `VIDEO_MIN_PROMPT_ALIGNMENT` (0.22) fails the scene | pipeline tests |
+
+## Acceptance run (22 Dec 2026, real, not mocked)
+
+`scripts/video_factory_demo/run_native.py` against PostgreSQL 16, `HF_HUB_OFFLINE=1`
+(no network during rendering), every scene `mode: t2v` on `flow_native`:
+"الفانوس الأخير": 30.0 s, 5 scenes, 1080×1920, H.264 + AAC, cost $0.00.
+
+| Per scene (CPU, 2 cores) | Measured |
+|---|---|
+| Generate 16 frames, 288×512, 4 steps | 117–136 s |
+| Real-ESRGAN ×2 (16 frames) | 54–68 s |
+| Flow interpolation ×6 (16 → 91 frames) | 3.1–3.7 s |
+| Edge repair, encode, evaluate | ~8 s |
+| Peak RAM, worker process | 4.63–4.73 GB |
+| Peak RAM, orchestrator (web-side) | 0.06 GB |
+| Whole film, first run | 1216 s (20.3 min) |
+
+| Quality (second run) | s3 | s4 | s5 | Reading |
+|---|---|---|---|---|
+| Prompt alignment (CLIP) | 0.340 | 0.351 | 0.350 | ≥0.30 is on-topic |
+| Mean motion (px/frame, native) | 3.6 | 5.5 | 9.0 | real motion, not a still |
+| Flow-warp error | 2.9 | 3.0 | 2.2 | low = temporally steady |
+| Tracking survival | 1.00 | 0.95 | 0.97 | features persist across frames |
+| Soundtrack | −16.8 LUFS integrated | | | target −16 |
+
+What the runs exposed and fixed:
+- A prompt asking for "film still / 35mm" made the model paint a frame border:
+  edge repair now detects painted bands, and prompts avoid those words.
+- Cropping could leave odd frame sizes and broke Real-ESRGAN: sizes are kept even.
+- That engine error was retried with new seeds three times (~6 min wasted):
+  engine crashes, worker deaths and timeouts are now **not retried**; only quality
+  failures get the next seed.
+- Resume after the fix reused scenes 1–2 from cache and rendered only 3–5 (606 s).
+
+Visible limits in the output: the hero's look still drifts between shots (prompt
+anchor only), one shot shows two moons, "many lanterns" came out as a few.
 
 ## Model Lab
 

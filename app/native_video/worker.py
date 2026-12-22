@@ -128,7 +128,9 @@ def main(argv: list[str]) -> int:
             print(json.dumps(run_scene(job)))
             return 0
         except Exception as exc:  # the parent turns this into a scene failure
-            print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"[:800],
+            from app.native_video.resources import InsufficientResources
+            kind = "resources" if isinstance(exc, InsufficientResources) else "crash"
+            print(json.dumps({"ok": False, "kind": kind, "error": f"{type(exc).__name__}: {exc}"[:800],
                               "peak_rss_gb": _rss_gb()}))
             return 1
     print(f"unknown command {cmd}", file=sys.stderr)

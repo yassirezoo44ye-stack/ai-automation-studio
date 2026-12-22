@@ -67,6 +67,10 @@ class JobCancelled(Exception):
     pass
 
 
+class NativeCrash(RuntimeError):
+    """An engine error that retrying with another seed would only repeat."""
+
+
 class AwaitingApproval(Exception):
     def __init__(self, approval_id: str, amount: float):
         self.approval_id, self.amount = approval_id, amount
@@ -528,6 +532,9 @@ class VideoFactory:
             # Reuse: this project's clip, or any identical render in the user's cache.
             if cached.is_file():
                 check = await asyncio.to_thread(qa.check_clip, cached, seconds=scene.seconds, size=size)
+                prev = json.loads(srow["qa"]) if srow and srow["qa"] and srow["cache_key"] == key else {}
+                if isinstance(prev, dict) and prev.get("native"):
+                    check["native"] = prev["native"]     # keep the measurements of the render being reused
                 if check["ok"]:
                     await self._record_scene(pid, owner, jid, scene, provider.id, key, cached, check,
                                              Decimal("0"), item="cache_hit", attempts=attempts)
@@ -610,17 +617,19 @@ class VideoFactory:
                 stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=NATIVE_TIMEOUT_S)
             except asyncio.TimeoutError:
                 proc.kill()
-                raise renderer.RenderError(f"native worker timed out after {NATIVE_TIMEOUT_S}s") from None
+                raise NativeCrash(f"native worker timed out after {NATIVE_TIMEOUT_S}s (not retried)") from None
         lines = [ln for ln in stdout.decode(errors="replace").splitlines() if ln.startswith("{")]
         try:
             report = json.loads(lines[-1])
         except (IndexError, ValueError):
-            raise renderer.RenderError(f"native worker crashed (exit {proc.returncode})") from None
+            raise NativeCrash(f"native worker died (exit {proc.returncode}; -9 usually means out of memory)") from None
         if not report.get("ok"):
             err = report.get("error", "native worker failed")
-            if "InsufficientResources" in err or "not built" in err:
+            if report.get("kind") == "resources" or "not built" in err:
                 raise ProviderUnavailable(err)
-            raise renderer.RenderError(err)
+            # A crash is deterministic for the same inputs: another seed would repeat it and
+            # burn minutes of compute. Stop the job; resume after the cause is fixed.
+            raise NativeCrash(f"native engine error (not retried): {err}")
         await asyncio.to_thread(shutil.rmtree, work, True)
         return report
 

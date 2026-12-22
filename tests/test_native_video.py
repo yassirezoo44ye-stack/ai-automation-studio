@@ -48,8 +48,8 @@ def test_edge_repair_finds_decoder_seams_and_crops_all_frames_equally():
         f[:, -(1 + i % 2):] = 250       # bright seam on the right, 1–2 columns
         fr.append(f)
     out, d = vision.repair_edges(fr)
-    assert d == {"top": 0, "bottom": 3, "left": 0, "right": 2}
-    assert {o.shape for o in out} == {(61, 46, 3)}
+    assert d == {"top": 0, "bottom": 4, "left": 0, "right": 2}   # 3 rows of seam + 1 to keep height even
+    assert {o.shape for o in out} == {(60, 46, 3)}
     assert vision.edge_defects(out) == {"top": 0, "bottom": 0, "left": 0, "right": 0}
 
 
@@ -148,7 +148,8 @@ def test_edge_repair_removes_painted_border_bands():
         f[:4] = 20                       # 4-px band on top
         fr.append(f)
     out, d = vision.repair_edges(fr)
-    assert d["left"] >= 5 and d["top"] >= 4 and d["right"] == 0 and d["bottom"] == 0
+    assert d["left"] >= 5 and d["top"] >= 4 and d["right"] <= 1 and d["bottom"] <= 1   # <=1: even-size padding
+    assert out[0].shape[0] % 2 == 0 and out[0].shape[1] % 2 == 0
     assert out[0][:, :3].mean() > 100 and out[0][:3].mean() > 100
 
 
@@ -157,3 +158,9 @@ def test_bands_wider_than_the_limit_are_left_alone():
     f[:, :60] = 20                       # wide dark area: content, not a border
     _, d = vision.repair_edges([f])
     assert d["left"] == 0
+
+
+def test_repair_always_returns_even_sizes():
+    for h, w in ((511, 287), (64, 47), (33, 33)):
+        out, _ = vision.repair_edges([np.full((h, w, 3), 90, np.uint8)])
+        assert out[0].shape[0] % 2 == 0 and out[0].shape[1] % 2 == 0

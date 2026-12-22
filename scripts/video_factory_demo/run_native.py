@@ -57,7 +57,7 @@ def native_board() -> Storyboard:
                                       "title": "الفانوس الأخير (توليد أصلي)", "scenes": scenes})
 
 
-async def main(out: Path) -> dict:
+async def main(out: Path, resume: bool = False) -> dict:
     pool = await asyncpg.create_pool(os.environ["DATABASE_URL"], min_size=1, max_size=4)
     async with pool.acquire() as conn:
         await init_schema(conn)
@@ -66,11 +66,17 @@ async def main(out: Path) -> dict:
     if native.status != "ready":
         raise SystemExit(f"flow_native not ready: {native.status_detail}")
     vf = VideoFactory(pool, root=out / "storage", gateway=gateway)
-    owner = Owner(uuid.uuid4(), uuid.uuid4())
     board = native_board()
-    p = await vf.create_project(owner, title=board.title, budget_usd=0)
-    pid = uuid.UUID(p["id"])
-    await vf.set_storyboard(owner, pid, board)
+    if resume:   # continue the newest project of this demo after a failure
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("SELECT id, organization_id, user_id FROM video_projects "
+                                      "WHERE title=$1 ORDER BY created_at DESC LIMIT 1", board.title)
+        owner, pid = Owner(row["organization_id"], row["user_id"]), row["id"]
+    else:
+        owner = Owner(uuid.uuid4(), uuid.uuid4())
+        p = await vf.create_project(owner, title=board.title, budget_usd=0)
+        pid = uuid.UUID(p["id"])
+        await vf.set_storyboard(owner, pid, board)
     jid = await vf.start_render(owner, pid, quality="final")
     t0 = time.time()
     result = await vf.run_job(owner, jid)
@@ -90,7 +96,10 @@ async def main(out: Path) -> dict:
                                   for k in ("mean_motion_px", "flicker", "warp_error", "tracking")},
                        "first_frame": (nat.get("native_motion") or {}).get("first_frame"),
                        "clip_qa": {k: qa.get(k) for k in ("ok", "duration", "black_seconds")}})
-    report = {"status": result["status"], "error": result.get("error"), "wall_s": wall,
+    log = proj["jobs"][0]["log"]
+    via = {e["scene"]: e["via"] for e in log if e.get("msg") == "scene ready"}
+    report = {"status": result["status"], "error": result.get("error"), "wall_s": wall, "resumed": resume,
+              "scene_source": via,
               "offline": os.getenv("HF_HUB_OFFLINE") == "1",
               "providers_used": sorted({s["provider"] for s in scenes}),
               "orchestrator_peak_rss_gb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, 2),
@@ -105,8 +114,10 @@ async def main(out: Path) -> dict:
 
 
 if __name__ == "__main__":
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "native_demo_out").resolve()
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    out = Path(args[0] if args else "native_demo_out").resolve()
     out.mkdir(parents=True, exist_ok=True)
-    rep = asyncio.run(main(out))
-    print(json.dumps({k: rep[k] for k in ("status", "error", "wall_s", "providers_used", "offline")}, ensure_ascii=False))
+    rep = asyncio.run(main(out, resume="--resume" in sys.argv))
+    print(json.dumps({k: rep[k] for k in ("status", "error", "wall_s", "providers_used", "offline", "scene_source")},
+                     ensure_ascii=False))
     print(rep.get("video_path"))

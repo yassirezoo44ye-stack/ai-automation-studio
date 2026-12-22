@@ -68,9 +68,14 @@ def edge_defects(frames: list[np.ndarray], max_px: int = 8, tol: float = 12.0,
 
 def repair_edges(frames: list[np.ndarray], max_px: int = 8) -> tuple[list[np.ndarray], dict[str, int]]:
     d = edge_defects(frames, max_px)
+    h, w = frames[0].shape[:2]
+    # Keep both sides even: super-resolution and H.264 need even dimensions.
+    if (h - d["top"] - d["bottom"]) % 2:
+        d["bottom"] += 1
+    if (w - d["left"] - d["right"]) % 2:
+        d["right"] += 1
     if not any(d.values()):
         return frames, d
-    h, w = frames[0].shape[:2]
     out = [f[d["top"]:h - d["bottom"], d["left"]:w - d["right"]] for f in frames]
     return out, d
 
@@ -206,6 +211,9 @@ class Upscaler:
                 y0, x0 = max(y - pad, 0), max(x - pad, 0)
                 y1, x1 = min(y + tile + pad, h), min(x + tile + pad, w)
                 t = torch.from_numpy(rgb[y0:y1, x0:x1]).permute(2, 0, 1).to(torch.bfloat16).div(255)[None]
+                ph, pw = (y1 - y0) % 2, (x1 - x0) % 2          # pixel_unshuffle needs even sizes
+                if ph or pw:
+                    t = torch.nn.functional.pad(t, (0, pw, 0, ph), mode="replicate")
                 with torch.no_grad():
                     r = self.model(t)[0].float().clamp(0, 1).permute(1, 2, 0).mul(255).round().byte().numpy()
                 yy, xx = (y - y0) * s, (x - x0) * s

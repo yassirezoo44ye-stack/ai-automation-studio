@@ -234,3 +234,26 @@ async def test_queue_claim_is_atomic_and_stale_jobs_recover(pool, tmp_path, monk
     p = await vf.get_project(o, pid)
     assert p["status"] == "failed" and "render again" in p["last_error"]
     await vf.start_render(o, pid, quality="preview")   # project can be rendered again
+
+
+async def test_cache_hit_keeps_the_reused_render_measurements(pool, tmp_path, fake_render):
+    vf = VideoFactory(pool, root=tmp_path)
+    o = _owner()
+    pid = await _project(vf, o)
+    jid = await vf.start_render(o, pid, quality="preview")
+
+    async def native_like(self, provider_id, scene, plates, chars, out, size, tries=1):
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"clip")
+        return {"prompt_alignment": 0.33}
+    VideoFactory._render_with, original = native_like, VideoFactory._render_with
+    try:
+        await _scene(vf, o, pid, jid, tmp_path)
+        await _scene(vf, o, pid, jid, tmp_path)      # second time: cache hit
+    finally:
+        VideoFactory._render_with = original
+    async with pool.acquire() as conn:
+        qa_row = json.loads(await conn.fetchval("SELECT qa FROM video_scenes WHERE project_id=$1", pid))
+        items = [r["item"] for r in await conn.fetch("SELECT item FROM video_cost_ledger WHERE project_id=$1 ORDER BY id", pid)]
+    assert items == ["scene_render", "cache_hit"]
+    assert qa_row["native"]["prompt_alignment"] == 0.33
