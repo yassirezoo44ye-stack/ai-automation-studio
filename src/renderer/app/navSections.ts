@@ -26,6 +26,7 @@ export const NAV_SECTIONS: NavSection[] = [
     { id: "saas-factory", navKey: "saasFactory" },
     { id: "business-lab", navKey: "businessLab" },
     { id: "design", navKey: "design" },
+    { id: "video-studio", navKey: "videoStudio" },
     { id: "dev", navKey: "dev" },
   ] },
   { id: "automation", labelKey: "nav.automation", icon: "automation", pages: [

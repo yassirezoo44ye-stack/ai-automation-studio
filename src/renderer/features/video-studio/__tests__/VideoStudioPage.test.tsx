@@ -1,0 +1,148 @@
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { ToastCtx } from "../../../contexts/toast";
+import type * as Service from "../videoStudioService";
+
+let orgId: string | null = "org-1";
+vi.mock("../../../contexts/OrgContext", () => ({
+  useOrg: () => ({ currentOrgId: orgId }),
+}));
+
+vi.mock("../videoStudioService", async () => {
+  const actual = await vi.importActual<typeof Service>("../videoStudioService");
+  return {
+    ...actual,
+    videoStudio: {
+      providers: vi.fn(), projects: vi.fn(), project: vi.fn(), create: vi.fn(), saveStoryboard: vi.fn(),
+      writeScript: vi.fn(), render: vi.fn(), cancel: vi.fn(), regenerate: vi.fn(), decide: vi.fn(),
+      costs: vi.fn(), assets: vi.fn(), uploadAsset: vi.fn(), blobUrl: vi.fn(),
+    },
+  };
+});
+
+import { VideoStudioPage } from "../VideoStudioPage";
+import { videoStudio, type Project } from "../videoStudioService";
+
+const vs = vi.mocked(videoStudio);
+const toast = vi.fn();
+
+const STAGES = ["idea", "script", "storyboard", "characters", "scenes", "motion", "voice", "editing",
+  "quality_review", "export"];
+
+function project(over: Partial<Project> = {}): Project {
+  return {
+    id: "p1", title: "The Last Lantern", idea: "", format: "cinematic", aspect: "9:16", language: "en",
+    stage: "export", status: "ready", budget_usd: 0, spent_usd: 0, updated_at: "2026-12-22T10:00:00Z",
+    storyboard: {
+      title: "The Last Lantern", language: "en", format: "cinematic", aspect: "9:16", transition_seconds: 0.6,
+      scenes: [
+        { id: "s1", title: "Dusk", seconds: 6, plate: "dunes", camera: "wide_shot" },
+        { id: "s2", title: "Ruins", seconds: 6, plate: "ruins", camera: "tracking" },
+      ],
+    },
+    storyboard_rev: 1, last_error: null,
+    scenes: [
+      { scene_id: "s1", position: 0, status: "done", provider_id: "flow_local", attempts: 1, cost_usd: 0, last_error: null, has_clip: true },
+      { scene_id: "s2", position: 1, status: "failed", provider_id: "flow_local", attempts: 3, cost_usd: 0, last_error: "bad frame", has_clip: false },
+    ],
+    jobs: [], versions: [], approvals: [], stages: STAGES,
+    ...over,
+  };
+}
+
+function setup() {
+  return render(<ToastCtx.Provider value={toast}><VideoStudioPage /></ToastCtx.Provider>);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  orgId = "org-1";
+  vs.projects.mockResolvedValue([{ id: "p1", title: "The Last Lantern", format: "cinematic", aspect: "9:16",
+    stage: "export", status: "ready", budget_usd: 0, spent_usd: 0, updated_at: "", versions: 1 }]);
+  vs.project.mockResolvedValue(project());
+  vs.assets.mockResolvedValue([]);
+  vs.providers.mockResolvedValue([]);
+});
+
+describe("VideoStudioPage", () => {
+  it("asks for an organization before loading anything", () => {
+    orgId = null;
+    setup();
+    expect(screen.getByText("Choose an organization")).toBeInTheDocument();
+    expect(vs.projects).not.toHaveBeenCalled();
+  });
+
+  it("shows the pipeline and a timeline with per-scene status and errors", async () => {
+    setup();
+    expect(await screen.findByRole("heading", { name: "The Last Lantern" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Production pipeline" })).toBeInTheDocument();
+    expect(screen.getByText("Export").closest("li")).toHaveAttribute("aria-current", "step");
+    const timeline = screen.getByRole("list", { name: "Timeline" });
+    const items = within(timeline).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[1]).getByText("bad frame")).toBeInTheDocument();
+  });
+
+  it("re-renders a single scene", async () => {
+    vs.regenerate.mockResolvedValue({ status: "pending" });
+    setup();
+    await screen.findByRole("list", { name: "Timeline" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Re-render this scene only" })[1]);
+    await waitFor(() => expect(vs.regenerate).toHaveBeenCalledWith("p1", "s2"));
+  });
+
+  it("starts preview and final renders", async () => {
+    vs.render.mockResolvedValue({ job_id: "j1" });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Preview \(720p\)/ }));
+    await waitFor(() => expect(vs.render).toHaveBeenCalledWith("p1", "preview"));
+  });
+
+  it("never spends without an explicit approval", async () => {
+    vs.project.mockResolvedValue(project({
+      status: "awaiting_approval",
+      approvals: [{ id: "a1", kind: "spend", amount_usd: 1.25, status: "pending",
+        detail: { scene_id: "s2", provider_id: "kling", seconds: 5 } }],
+    }));
+    vs.decide.mockResolvedValue({ status: "approved" });
+    setup();
+    expect(await screen.findByText("Approve $1.25 for a paid scene?")).toBeInTheDocument();
+    expect(vs.decide).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Approve and continue/ }));
+    await waitFor(() => expect(vs.decide).toHaveBeenCalledWith("p1", "a1", true));
+  });
+
+  it("keeps a bad storyboard edit local and explains why", async () => {
+    setup();
+    await screen.findByRole("list", { name: "Timeline" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Storyboard (JSON)"), { target: { value: "{ nope" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save storyboard/ }));
+    expect(await screen.findByText(/Storyboard is not valid JSON/)).toBeInTheDocument();
+    expect(vs.saveStoryboard).not.toHaveBeenCalled();
+  });
+
+  it("validates the new-project form", async () => {
+    vs.create.mockResolvedValue(project({ id: "p2" }));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /New video/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Create$/ }));
+    expect(await screen.findByText("Give the video a title.")).toBeInTheDocument();
+    expect(vs.create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Ad" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Create$/ }));
+    await waitFor(() => expect(vs.create).toHaveBeenCalledWith(expect.objectContaining({ title: "Ad", budget_usd: 0 })));
+  });
+
+  it("plays a version with a captions track", async () => {
+    vs.project.mockResolvedValue(project({
+      versions: [{ id: "v1", version: 1, seconds: 30, bytes: 11_000_000, quality: "final", cost_usd: 0, sha256: "x", created_at: "" }],
+    }));
+    vs.blobUrl.mockImplementation(async (path: string) => (path.endsWith(".vtt") ? "blob:vtt" : "blob:video"));
+    setup();
+    fireEvent.click(await screen.findByRole("tab", { name: "Versions" }));
+    const video = await screen.findByLabelText("Video version 1");
+    await waitFor(() => expect(video.querySelector("track")).toHaveAttribute("src", "blob:vtt"));
+    expect(video).toHaveAttribute("src", "blob:video");
+  });
+});

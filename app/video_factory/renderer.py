@@ -235,6 +235,25 @@ def write_captions(board: Storyboard, size: tuple[int, int], out: Path) -> Path 
     return out
 
 
+def _vtt_time(t: float) -> str:
+    ms = int(round(t * 1000))
+    h, ms = divmod(ms, 3_600_000)
+    m, ms = divmod(ms, 60_000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
+
+
+def write_vtt(board: Storyboard, out: Path) -> Path:
+    """WebVTT captions (same timing as the burned-in ones) for players and screen readers."""
+    cues = ["WEBVTT", ""]
+    for n, (scene, start) in enumerate(zip(board.scenes, scene_offsets(board)), start=1):
+        text = (scene.caption or scene.narration).strip().replace("-->", "→")
+        if text:
+            cues += [str(n), f"{_vtt_time(start + 0.3)} --> {_vtt_time(start + scene.seconds - 0.2)}", text, ""]
+    out.write_text("\n".join(cues), encoding="utf-8")
+    return out
+
+
 # ── Composer ─────────────────────────────────────────────────────────────────
 
 def compose(board: Storyboard, clips: list[Path], soundtrack: Path, out: Path, *,

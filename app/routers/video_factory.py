@@ -131,6 +131,12 @@ async def video(project_id: uuid.UUID, version: int, ctx: OrgContext = Depends(_
                         headers={"Cache-Control": "private, no-store"})
 
 
+@router.get("/projects/{project_id}/versions/{version}/captions.vtt")
+async def captions(project_id: uuid.UUID, version: int, ctx: OrgContext = Depends(_read)):
+    path = await _factory().captions_file(_owner(ctx), project_id, version)
+    return FileResponse(path, media_type="text/vtt", headers={"Cache-Control": "private, no-store"})
+
+
 @router.get("/assets")
 async def list_assets(kind: str | None = Query(None, pattern="^(character|plate)$"),
                       ctx: OrgContext = Depends(_read)):

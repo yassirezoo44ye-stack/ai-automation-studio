@@ -436,6 +436,7 @@ class VideoFactory:
                 ver = await conn.fetchval("SELECT COALESCE(MAX(version),0)+1 FROM video_versions WHERE project_id=$1", pid)
                 final_name = f"v{ver}-{quality}.mp4"
                 await asyncio.to_thread(shutil.move, str(out), str(work.parent / final_name))
+                await asyncio.to_thread(renderer.write_vtt, board, work.parent / final_name.replace(".mp4", ".vtt"))
                 vid = uuid.uuid4()
                 await conn.execute(
                     """INSERT INTO video_versions (id, project_id, organization_id, version, file_name, sha256,
@@ -587,6 +588,13 @@ class VideoFactory:
         if not path.is_file():
             raise HTTPException(410, "Video file is no longer on this server; render again")
         return path
+
+    async def captions_file(self, owner: Owner, pid: uuid.UUID, version: int) -> Path:
+        video = await self.version_file(owner, pid, version)
+        vtt = video.with_suffix(".vtt")
+        if not vtt.is_file():
+            raise HTTPException(404, "No captions for this version")
+        return vtt
 
     async def costs(self, owner: Owner, pid: uuid.UUID) -> dict:
         async with self.pool.acquire() as conn:

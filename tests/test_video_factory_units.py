@@ -206,3 +206,14 @@ def test_every_route_requires_an_org_member():
                          ("get", "/api/video-factory/assets")]:
         r = client.request(method.upper(), path, json={} if method == "post" else None)
         assert r.status_code in (401, 403), (method, path, r.status_code)
+
+
+def test_webvtt_matches_scene_timing(tmp_path: Path):
+    from app.video_factory.renderer import write_vtt
+    b = board()
+    b.scenes[1].caption = "a --> b"
+    text = write_vtt(b, tmp_path / "c.vtt").read_text(encoding="utf-8")
+    assert text.startswith("WEBVTT")
+    assert "00:00:00.300 --> 00:00:06.280" in text
+    assert "00:00:06.180 --> 00:00:12.160" in text
+    assert "a → b" in text      # cue separator can't be injected
