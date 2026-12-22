@@ -25,6 +25,7 @@ import logging
 import os
 import re
 import secrets
+from urllib.parse import urlencode
 from typing import Annotated
 
 import httpx
@@ -91,7 +92,11 @@ def _back_to_app(result: str, provider_id: str) -> RedirectResponse:
         base = _frontend()
     except HTTPException:
         base = ""
-    resp = RedirectResponse(f"{base}/integrations?oauth={result}&provider={provider_id}", status_code=303,
+    # Only Flow's own page, and only a registered provider id goes back into
+    # the query; anything else from the URL path is dropped.
+    known = provider_id if get_integration_registry().get(provider_id) is not None else ""
+    query = urlencode({"oauth": result, "provider": known})
+    resp = RedirectResponse(f"{base}/integrations?{query}", status_code=303,
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     resp.delete_cookie(BIND_COOKIE, path=COOKIE_PATH)
     return resp

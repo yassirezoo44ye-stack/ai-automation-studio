@@ -347,3 +347,14 @@ def test_start_is_refused_when_google_is_not_configured(app_client, monkeypatch)
     monkeypatch.delenv("GOOGLE_INTEGRATION_CLIENT_ID")
     monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
     assert client.post(f"/api/orgs/{org_id}/integrations/google/oauth/start").status_code == 503
+
+
+def test_callback_does_not_echo_unknown_provider_text(app_client):
+    client, store, service, org_id, user_id = app_client
+    cb = client.get("/api/integrations/oauth/google%26oauth%3Dconnected/callback",
+                    params={"code": "x", "state": "y"}, follow_redirects=False)
+    assert cb.status_code == 303
+    target = urlsplit(cb.headers["location"])
+    assert target.netloc == "flow.example" and target.path == "/integrations"
+    assert parse_qs(target.query) == {"oauth": ["failed"]}
+    assert service.calls == []
