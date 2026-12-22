@@ -1,0 +1,263 @@
+"""Native motion engine: depth, 2.5D camera, character motion, physics,
+optical flow, frame interpolation and motion tracking.
+
+Depth comes from MiDaS small (MIT, ONNX, CPU) when its weights are in the
+model folder; otherwise a vertical-gradient estimate keeps the camera moving.
+Optical flow, interpolation and tracking use OpenCV when installed.
+Not implemented yet (honestly listed in ``CAPABILITIES``): learned pose
+estimation and learned (RIFE) interpolation, which need a GPU worker.
+"""
+from __future__ import annotations
+
+import math
+import random
+from importlib.util import find_spec
+from typing import Any, Iterator
+
+import numpy as np
+from PIL import Image
+
+from app.cinema.generator import Keyframe
+from app.cinema.model_lab import get_model, weights_path
+
+CAPABILITIES = {
+    "camera_motion": "ready: pan, tilt, zoom, dolly, tracking, orbit, close-up, wide",
+    "depth_estimation": "ready: MiDaS small (ONNX, CPU) with gradient fallback",
+    "parallax": "ready: depth-based 2.5D camera",
+    "character_motion": "ready for Flow characters: walk, bob, sway; generic frames need a video model",
+    "lip_sync": "ready for Flow characters: mouth driven by the voice envelope; photoreal lip sync not yet",
+    "physics": "ready: particles with gravity and drag (sparks, dust, rain)",
+    "optical_flow": "ready: OpenCV Farneback",
+    "frame_interpolation": "ready: optical-flow warping (OpenCV); RIFE needs a GPU worker",
+    "motion_tracking": "ready: Lucas-Kanade feature tracking",
+    "pose_estimation": "not yet: needs a pose model (e.g. an ONNX keypoint model) to be adopted",
+}
+
+_DEPTH_SESSION = None
+
+
+def _cv2():
+    if find_spec("cv2") is None:
+        return None
+    import cv2  # noqa: PLC0415
+
+    return cv2
+
+
+def estimate_depth(image: Image.Image) -> tuple[np.ndarray, str]:
+    """Return depth in [0, 1] (1 = near) and the method used."""
+    global _DEPTH_SESSION
+    w, h = image.size
+    spec = get_model("midas-small")
+    path = weights_path(spec) if spec else None
+    cv2 = _cv2()
+    if path and cv2 is not None and find_spec("onnxruntime") is not None:
+        import onnxruntime as ort  # noqa: PLC0415
+
+        if _DEPTH_SESSION is None:
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = 2
+            _DEPTH_SESSION = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+        arr = np.asarray(image.convert("RGB").resize((256, 256), Image.BICUBIC), dtype=np.float32) / 255.0
+        arr = (arr - np.array([0.485, 0.456, 0.406])) / np.array([0.229, 0.224, 0.225])
+        inp = arr.transpose(2, 0, 1)[None].astype(np.float32)
+        out = _DEPTH_SESSION.run(None, {_DEPTH_SESSION.get_inputs()[0].name: inp})[0][0]
+        out = cv2.resize(out, (w, h), interpolation=cv2.INTER_CUBIC)
+        lo, hi = np.percentile(out, 2), np.percentile(out, 98)
+        depth = np.clip((out - lo) / max(hi - lo, 1e-6), 0, 1)
+        return depth.astype(np.float32), "midas-small"
+    y = np.linspace(0, 1, h, dtype=np.float32)[:, None]
+    return np.repeat(y ** 1.5, w, axis=1), "gradient"
+
+
+def _ease(t: float) -> float:
+    return t * t * (3 - 2 * t)
+
+
+def camera_path(move: str, t: float) -> dict[str, float]:
+    """Camera parameters at time t in [0, 1]: zoom, pan (x, y), parallax strength."""
+    e = _ease(t)
+    if move == "pan":
+        return {"zoom": 1.0, "x": -0.08 + 0.16 * e, "y": 0.0, "par": 0.05}
+    if move == "tilt":
+        return {"zoom": 1.0, "x": 0.0, "y": 0.07 - 0.14 * e, "par": 0.04}
+    if move in ("zoom", "close_up"):
+        return {"zoom": 1.0 + 0.35 * e, "x": 0.0, "y": -0.02 * e, "par": 0.0}
+    if move == "dolly":
+        return {"zoom": 1.0 + 0.18 * e, "x": 0.0, "y": 0.0, "par": 0.06 * e}
+    if move == "tracking":
+        return {"zoom": 1.05, "x": -0.1 + 0.2 * e, "y": 0.0, "par": 0.09}
+    if move == "orbit":
+        a = e * math.pi * 0.5
+        return {"zoom": 1.05, "x": 0.08 * math.sin(a), "y": 0.0, "par": 0.1 * math.sin(a)}
+    if move == "wide":
+        return {"zoom": 1.2 - 0.2 * e, "x": 0.0, "y": 0.0, "par": 0.02}
+    return {"zoom": 1.0, "x": 0.0, "y": 0.0, "par": 0.0}
+
+
+class Particles:
+    """Tiny physics: particles with gravity and air drag, integrated per frame."""
+
+    def __init__(self, kind: str, w: int, h: int, seed: int):
+        self.kind, self.w, self.h = kind, w, h
+        rnd = random.Random(seed)
+        n = {"sparks": 120, "dust": 80, "rain": 220}.get(kind, 0)
+        self.p = np.array([[rnd.random() * w, rnd.random() * h * (0.6 if kind == "sparks" else 1.0),
+                            rnd.uniform(-30, 30), rnd.uniform(-120, 20)] for _ in range(n)], dtype=np.float32)
+        self.g = {"sparks": 220.0, "dust": 8.0, "rain": 900.0}.get(kind, 0.0)
+        self.drag = {"sparks": 0.6, "dust": 0.2, "rain": 0.05}.get(kind, 0.0)
+
+    def step(self, dt: float) -> None:
+        if not len(self.p):
+            return
+        self.p[:, 3] += self.g * dt
+        self.p[:, 2:4] *= (1 - self.drag * dt)
+        self.p[:, 0:2] += self.p[:, 2:4] * dt
+        out = (self.p[:, 1] > self.h) | (self.p[:, 0] < 0) | (self.p[:, 0] > self.w)
+        self.p[out, 1] = 0
+        self.p[out, 3] = 0
+
+    def draw(self, frame: np.ndarray) -> None:
+        colour = {"sparks": (255, 190, 90), "dust": (230, 210, 170), "rain": (170, 190, 230)}.get(self.kind)
+        if colour is None:
+            return
+        xs = self.p[:, 0].astype(int).clip(0, frame.shape[1] - 2)
+        ys = self.p[:, 1].astype(int).clip(0, frame.shape[0] - 2)
+        for dx, dy in ((0, 0), (1, 0), (0, 1)):
+            frame[ys + dy, xs + dx] = colour
+
+
+def _warp(bg: np.ndarray, depth: np.ndarray | None, cam: dict[str, float],
+          out_size: tuple[int, int]) -> np.ndarray:
+    """Crop a moving camera window from the overscanned keyframe, with parallax."""
+    cv2 = _cv2()
+    H, W = bg.shape[:2]
+    ow, oh = out_size
+    base = 1.25   # at zoom 1 the window covers 80% of the keyframe, leaving room to pan
+    cw, ch = W / (base * cam["zoom"]), H / (base * cam["zoom"])
+    cx = W / 2 + cam["x"] * W
+    cy = H / 2 + cam["y"] * H
+    xs = np.linspace(cx - cw / 2, cx + cw / 2, ow, dtype=np.float32)
+    ys = np.linspace(cy - ch / 2, cy + ch / 2, oh, dtype=np.float32)
+    mx, my = np.meshgrid(xs, ys)
+    if cam["par"] and depth is not None and depth.shape == (H, W):
+        sample = depth[np.clip(my.astype(int), 0, H - 1), np.clip(mx.astype(int), 0, W - 1)]
+        mx = mx - (sample - 0.5) * cam["par"] * W * 0.5
+    mx = np.clip(mx, 0, W - 1).astype(np.float32)
+    my = np.clip(my, 0, H - 1).astype(np.float32)
+    if cv2 is not None:
+        return cv2.remap(bg, mx, my, interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    return bg[my.astype(int), mx.astype(int)]
+
+
+def animate(kf: Keyframe, *, move: str, duration: float, fps: int, out_size: tuple[int, int],
+            envelope: list[float] | None = None, speakers: list[str] | None = None,
+            particles: str | None = None) -> Iterator[np.ndarray]:
+    """Yield RGB frames (H, W, 3) for one scene."""
+    bg = np.asarray(kf.background.convert("RGB"))
+    depth, method = estimate_depth(kf.background)
+    if kf.generator == "flow-procedural" and method != "gradient":
+        # Painted scenes have flat skies that confuse monocular depth; blend in the
+        # painter's own layering (far at the top, near at the bottom).
+        h_, w_ = depth.shape
+        grad = np.repeat((np.linspace(0, 1, h_, dtype=np.float32) ** 1.5)[:, None], w_, axis=1)
+        depth = 0.35 * depth + 0.65 * grad
+    n = max(2, int(round(duration * fps)))
+    H, W = bg.shape[:2]
+    sim = Particles(particles or "", out_size[0], out_size[1], kf.seed) if particles else None
+    speakers = speakers or []
+    ow, oh = out_size
+    for i in range(n):
+        t = i / (n - 1)
+        cam = camera_path(move, t)
+        frame = _warp(bg, depth, cam, out_size).copy()
+        img = Image.fromarray(frame).convert("RGBA")
+        sec = i / fps
+        for k, sp in enumerate(kf.sprites):
+            talking = False
+            if envelope and sp.character_id in speakers:
+                idx = min(len(envelope) - 1, int(sec * 25))
+                talking = envelope[idx] > 0.25 and (i // 3) % 2 == 0
+            src = sp.image_open if talking else sp.image
+            scale = cam["zoom"] * sp.scale
+            sw, sh = max(1, int(src.width * scale)), max(1, int(src.height * scale))
+            sprite = src.resize((sw, sh), Image.BILINEAR)
+            bob = math.sin(sec * 2 * math.pi * 0.9 + k) * oh * 0.006
+            walk = (t - 0.5) * ow * 0.04 * (1 if k % 2 == 0 else -1) if move in ("tracking", "pan") else 0
+            # characters sit on the near plane: they move with the camera pan (parallax = near)
+            px = sp.x * ow - cam["x"] * ow * 1.6 + walk
+            py = sp.y * oh + bob
+            img.alpha_composite(sprite, (int(px - sw / 2), int(py - sh)))
+        out = np.asarray(img.convert("RGB")).copy()
+        if sim is not None:
+            sim.step(1 / fps)
+            sim.draw(out)
+        yield out
+
+
+# ── Optical flow, interpolation and tracking ─────────────────────────────────
+
+def optical_flow(a: np.ndarray, b: np.ndarray) -> np.ndarray | None:
+    cv2 = _cv2()
+    if cv2 is None:
+        return None
+    ga = cv2.cvtColor(a, cv2.COLOR_RGB2GRAY)
+    gb = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY)
+    return cv2.calcOpticalFlowFarneback(ga, gb, None, 0.5, 3, 15, 3, 5, 1.2, 0)
+
+
+def interpolate_pair(a: np.ndarray, b: np.ndarray, t: float = 0.5) -> np.ndarray:
+    """Synthesise an in-between frame by warping both neighbours along the flow."""
+    cv2 = _cv2()
+    flow = optical_flow(a, b)
+    if cv2 is None or flow is None:
+        return ((1 - t) * a.astype(np.float32) + t * b.astype(np.float32)).astype(np.uint8)
+    h, w = a.shape[:2]
+    gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    wa = cv2.remap(a, gx - flow[..., 0] * t, gy - flow[..., 1] * t, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    wb = cv2.remap(b, gx + flow[..., 0] * (1 - t), gy + flow[..., 1] * (1 - t), cv2.INTER_LINEAR,
+                   borderMode=cv2.BORDER_REPLICATE)
+    return ((1 - t) * wa.astype(np.float32) + t * wb.astype(np.float32)).astype(np.uint8)
+
+
+def interpolate(frames: list[np.ndarray], factor: int = 2) -> list[np.ndarray]:
+    """Multiply the frame rate by ``factor`` using optical-flow warping."""
+    if factor <= 1 or len(frames) < 2:
+        return list(frames)
+    out: list[np.ndarray] = []
+    for a, b in zip(frames, frames[1:]):
+        out.append(a)
+        for k in range(1, factor):
+            out.append(interpolate_pair(a, b, k / factor))
+    out.append(frames[-1])
+    return out
+
+
+def track_motion(frames: list[np.ndarray], step: int = 3) -> dict[str, Any]:
+    """Lucas-Kanade tracking: dominant direction and speed (pixels/frame)."""
+    cv2 = _cv2()
+    if cv2 is None or len(frames) < 2:
+        return {"available": False}
+    vectors = []
+    for a, b in zip(frames[::step], frames[step::step]):
+        ga = cv2.cvtColor(a, cv2.COLOR_RGB2GRAY)
+        gb = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY)
+        pts = cv2.goodFeaturesToTrack(ga, maxCorners=150, qualityLevel=0.01, minDistance=8)
+        if pts is None:
+            continue
+        nxt, st, _ = cv2.calcOpticalFlowPyrLK(ga, gb, pts, None)
+        good = st.reshape(-1) == 1
+        if good.any():
+            vectors.append(((nxt[good] - pts[good]).reshape(-1, 2)).mean(axis=0) / step)
+    if not vectors:
+        return {"available": True, "tracked": 0, "speed": 0.0, "direction": "static"}
+    v = np.mean(vectors, axis=0)
+    speed = float(np.hypot(*v))
+    if speed < 0.15:
+        direction = "static"
+    elif abs(v[0]) >= abs(v[1]):
+        direction = "right" if v[0] > 0 else "left"
+    else:
+        direction = "down" if v[1] > 0 else "up"
+    return {"available": True, "tracked": len(vectors), "speed": round(speed, 3),
+            "dx": round(float(v[0]), 3), "dy": round(float(v[1]), 3), "direction": direction}

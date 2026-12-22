@@ -1,0 +1,360 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { APIError, apiFetch, apiJSON } from "../../shared/utils/api";
+import { useOrg } from "../../contexts/OrgContext";
+import type { Capabilities, Character, Mode, Project, ProjectSummary, Quality, Scene } from "./types";
+import "./video-studio.css";
+
+const BASE = "/api/cinema";
+const MODES: Mode[] = ["video", "cinematic", "anime", "series", "product_ad", "shorts"];
+const CAMERAS = ["static", "pan", "tilt", "zoom", "dolly", "tracking", "orbit", "close_up", "wide"];
+const LIGHTS = ["dawn", "day", "golden", "dusk", "night", "studio"];
+const BUSY = new Set(["queued", "running"]);
+type Tab = "story" | "characters" | "timeline" | "render" | "lab";
+
+export function VideoStudioPage() {
+  const orgId = useOrg({ optional: true })?.currentOrg?.id ?? null;
+  return <VideoStudio key={orgId ?? "no-org"} orgId={orgId} />;
+}
+
+export function VideoStudio({ orgId }: { orgId: string | null }) {
+  const { t } = useTranslation("videoStudio");
+  const headers = useMemo(() => (orgId ? { "X-Organization-Id": orgId } : {}), [orgId]) as Record<string, string>;
+  const [mode, setMode] = useState<Mode>("cinematic");
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [project, setProject] = useState<Project | null>(null);
+  const [caps, setCaps] = useState<Capabilities | null>(null);
+  const [library, setLibrary] = useState<Character[]>([]);
+  const [tab, setTab] = useState<Tab>("story");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const call = useCallback(async <T,>(path: string, init?: RequestInit): Promise<T> => {
+    return apiJSON<T>(`${BASE}${path}`, {
+      ...init, headers: { ...headers, ...(init?.body ? { "Content-Type": "application/json" } : {}) },
+    });
+  }, [headers]);
+
+  const fail = useCallback((cause: unknown) => {
+    const code = cause instanceof APIError ? cause.details.status : null;
+    setError(t(code === 409 ? "errors.conflict" : code === 402 ? "errors.approval" : code === 404 ? "errors.missing" : "errors.failed"));
+  }, [t]);
+
+  const refreshList = useCallback(async () => {
+    if (!orgId) return;
+    try { setProjects(await call<ProjectSummary[]>("/projects")); } catch (e) { fail(e); }
+  }, [orgId, call, fail]);
+
+  useEffect(() => {
+    if (!orgId) return;
+    void refreshList();
+    call<Capabilities>("/capabilities").then(setCaps).catch(() => undefined);
+    call<Character[]>("/characters").then(setLibrary).catch(() => undefined);
+  }, [orgId, call, refreshList]);
+
+  const open = useCallback(async (id: string) => {
+    setError("");
+    try { setProject(await call<Project>(`/projects/${id}`)); } catch (e) { fail(e); }
+  }, [call, fail]);
+
+  // Poll while the render queue works on this project.
+  const polling = project && (BUSY.has(project.status) || (project.queue && BUSY.has(project.queue.status)));
+  useEffect(() => {
+    if (!polling || !project) return;
+    const id = window.setInterval(() => { void open(project.id); }, 3000);
+    return () => window.clearInterval(id);
+  }, [polling, project, open]);
+
+  async function act(fn: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true); setError("");
+    try { await fn(); } catch (e) { fail(e); } finally { setBusy(false); }
+  }
+
+  if (!orgId) return <div className="vs-empty">{t("noOrg")}</div>;
+
+  return (
+    <div className="vs" dir="auto">
+      <header className="vs-head">
+        <div>
+          <h1>{t("title")}</h1>
+          <p>{t("subtitle")}</p>
+        </div>
+        <nav className="vs-modes" aria-label={t("studios")}>
+          {MODES.map(m => (
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{t(`modes.${m}`)}</button>
+          ))}
+        </nav>
+      </header>
+      {error && <p role="alert" className="vs-error">{error}</p>}
+      <div className="vs-body">
+        <aside className="vs-side">
+          <NewProject mode={mode} projects={projects} library={library} busy={busy} onCreate={body => act(async () => {
+            const p = await call<Project>("/projects", { method: "POST", body: JSON.stringify(body) });
+            setProject(p); setTab("story"); await refreshList();
+          })} />
+          <h2>{t("projects")}</h2>
+          {projects.length === 0 ? <p className="vs-muted">{t("noProjects")}</p> : (
+            <ul className="vs-list">
+              {projects.map(p => (
+                <li key={p.id}>
+                  <button type="button" aria-current={project?.id === p.id} onClick={() => void open(p.id)}>
+                    <strong>{p.title || t("untitled")}</strong>
+                    <span>{t(`modes.${p.mode}`)} · {p.duration}s · {t(`status.${p.status}`, { defaultValue: p.status })}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+        <main className="vs-main">
+          {!project ? <p className="vs-muted">{t("pick")}</p> : (
+            <>
+              <div className="vs-project-head">
+                <h2>{project.title}</h2>
+                <span className={`vs-badge vs-badge--${project.status}`}>{t(`status.${project.status}`, { defaultValue: project.status })}</span>
+                {project.series && project.series.episode > 1 && <span className="vs-badge">{t("episode", { n: project.series.episode })}</span>}
+              </div>
+              <nav className="vs-tabs" role="tablist">
+                {(["story", "characters", "timeline", "render", "lab"] as Tab[]).map(k => (
+                  <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}>{t(`tabs.${k}`)}</button>
+                ))}
+              </nav>
+              {tab === "story" && <SceneLibrary project={project} busy={busy || !!polling} onSave={(id, patch) => act(async () => {
+                await call(`/projects/${project.id}/scenes/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+                await open(project.id);
+              })} onRegenerate={id => act(async () => {
+                await call(`/projects/${project.id}/scenes/${id}/regenerate`, { method: "POST", body: JSON.stringify({ quality: "preview" }) });
+                await open(project.id); setTab("render");
+              })} />}
+              {tab === "characters" && <CharacterLibrary characters={project.characters} onSave={c => act(async () => {
+                const saved = await call<Character>("/characters", { method: "POST", body: JSON.stringify(c) });
+                setLibrary(prev => [saved, ...prev]);
+              })} />}
+              {tab === "timeline" && <Timeline scenes={project.scenes} />}
+              {tab === "render" && <RenderQueue project={project} orgHeaders={headers} busy={busy || !!polling}
+                onRender={(q: Quality) => act(async () => {
+                  await call(`/projects/${project.id}/render`, { method: "POST", body: JSON.stringify({ quality: q }) });
+                  await open(project.id);
+                })}
+                onCancel={() => act(async () => { await call(`/projects/${project.id}/cancel`, { method: "POST" }); await open(project.id); })} />}
+              {tab === "lab" && <ModelLab caps={caps} />}
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function NewProject({ mode, projects, library, busy, onCreate }: {
+  mode: Mode; projects: ProjectSummary[]; library: Character[]; busy: boolean;
+  onCreate: (body: Record<string, unknown>) => void;
+}) {
+  const { t } = useTranslation("videoStudio");
+  const [idea, setIdea] = useState("");
+  const [duration, setDuration] = useState(30);
+  const [scenes, setScenes] = useState(5);
+  const [aiWriter, setAiWriter] = useState(true);
+  const [continueFrom, setContinueFrom] = useState("");
+  const [cast, setCast] = useState<string[]>([]);
+  return (
+    <form className="vs-new" onSubmit={e => {
+      e.preventDefault();
+      if (idea.trim().length < 3) return;
+      onCreate({
+        idea: idea.trim(), mode, duration, scenes, use_ai_writer: aiWriter,
+        ...(mode === "series" && continueFrom ? { continue_from: continueFrom } : {}),
+        ...(cast.length ? { library_characters: cast } : {}),
+      });
+    }}>
+      <label>{t("idea")}
+        <textarea value={idea} maxLength={600} rows={3} onChange={e => setIdea(e.target.value)} placeholder={t("ideaHint")} />
+      </label>
+      <div className="vs-row">
+        <label>{t("duration")}<input type="number" min={6} max={120} value={duration} onChange={e => setDuration(Number(e.target.value))} /></label>
+        <label>{t("sceneCount")}<input type="number" min={1} max={12} value={scenes} onChange={e => setScenes(Number(e.target.value))} /></label>
+      </div>
+      {mode === "series" && (
+        <label>{t("continueFrom")}
+          <select value={continueFrom} onChange={e => setContinueFrom(e.target.value)}>
+            <option value="">{t("newSeries")}</option>
+            {projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+          </select>
+        </label>
+      )}
+      {library.length > 0 && (
+        <fieldset className="vs-cast"><legend>{t("castFromLibrary")}</legend>
+          {library.map(c => (
+            <label key={c.library_id}><input type="checkbox" checked={cast.includes(c.library_id!)} onChange={e =>
+              setCast(prev => e.target.checked ? [...prev, c.library_id!].slice(0, 6) : prev.filter(x => x !== c.library_id))} /> {c.name}</label>
+          ))}
+        </fieldset>
+      )}
+      <label className="vs-check"><input type="checkbox" checked={aiWriter} onChange={e => setAiWriter(e.target.checked)} /> {t("aiWriter")}</label>
+      <button type="submit" className="vs-primary" disabled={busy || idea.trim().length < 3}>{t("create")}</button>
+    </form>
+  );
+}
+
+function SceneLibrary({ project, busy, onSave, onRegenerate }: {
+  project: Project; busy: boolean; onSave: (id: string, patch: Partial<Scene>) => void; onRegenerate: (id: string) => void;
+}) {
+  const names = Object.fromEntries(project.characters.map(c => [c.id, c.name]));
+  return (
+    <ol className="vs-scenes">
+      {project.scenes.map(s => <SceneCard key={`${s.id}-${s.version}`} scene={s} names={names} busy={busy}
+        onSave={patch => onSave(s.id, patch)} onRegenerate={() => onRegenerate(s.id)} />)}
+    </ol>
+  );
+}
+
+function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
+  scene: Scene; names: Record<string, string>; busy: boolean; onSave: (p: Partial<Scene>) => void;
+  onRegenerate: () => void;
+}) {
+  const { t } = useTranslation("videoStudio");
+  const [narration, setNarration] = useState(scene.narration);
+  const [camera, setCamera] = useState(scene.camera);
+  const [lighting, setLighting] = useState(scene.lighting);
+  const dirty = narration !== scene.narration || camera !== scene.camera || lighting !== scene.lighting;
+  return (
+    <li className="vs-scene">
+      <div className="vs-scene-head">
+        <strong>{scene.index + 1}. {scene.title}</strong>
+        <span className="vs-muted">{t(`beats.${scene.beat}`, { defaultValue: scene.beat })} · {scene.duration.toFixed(1)}s · v{scene.version}</span>
+        <span className={`vs-badge vs-badge--${scene.status}`}>{t(`status.${scene.status}`, { defaultValue: scene.status })}</span>
+      </div>
+      <p className="vs-muted">{scene.characters.map(id => names[id]).filter(Boolean).join("، ")}</p>
+      <label>{t("narration")}<textarea rows={2} maxLength={220} value={narration} onChange={e => setNarration(e.target.value)} /></label>
+      {scene.dialogue.map((d, i) => <p key={i} className="vs-line"><b>{d.character}:</b> {d.line}</p>)}
+      <div className="vs-row">
+        <label>{t("camera")}<select value={camera} onChange={e => setCamera(e.target.value)}>
+          {CAMERAS.map(c => <option key={c} value={c}>{t(`cameras.${c}`)}</option>)}</select></label>
+        <label>{t("lighting")}<select value={lighting} onChange={e => setLighting(e.target.value)}>
+          {LIGHTS.map(l => <option key={l} value={l}>{t(`lights.${l}`)}</option>)}</select></label>
+      </div>
+      {scene.qa && !scene.qa.passed && <p role="status" className="vs-error">{scene.qa.issues.join(" · ")}</p>}
+      <div className="vs-actions">
+        <button type="button" disabled={busy || !dirty} onClick={() => onSave({ narration, camera, lighting })}>{t("saveScene")}</button>
+        <button type="button" disabled={busy} onClick={onRegenerate}>{t("regenerate")}</button>
+      </div>
+    </li>
+  );
+}
+
+function CharacterLibrary({ characters, onSave }: { characters: Character[]; onSave: (c: Character) => void }) {
+  const { t } = useTranslation("videoStudio");
+  return (
+    <ul className="vs-chars">
+      {characters.map(c => (
+        <li key={c.id} className="vs-char">
+          <div className="vs-swatches" aria-hidden="true">{c.palette.map(p => <span key={p} style={{ background: p }} />)}</div>
+          <strong>{c.name}</strong> <span className="vs-muted">{c.role}</span>
+          <p>{c.appearance}</p>
+          <p className="vs-muted">{c.outfit}</p>
+          <button type="button" onClick={() => onSave(c)}>{t("saveToLibrary")}</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Timeline({ scenes }: { scenes: Scene[] }) {
+  const { t } = useTranslation("videoStudio");
+  const total = scenes.reduce((a, s) => a + s.duration, 0) || 1;
+  return (
+    <div className="vs-timeline" role="list" aria-label={t("tabs.timeline")}>
+      {scenes.map(s => (
+        <div key={s.id} role="listitem" className={`vs-clip vs-clip--${s.status}`} style={{ flexGrow: s.duration / total }}
+             title={`${s.title} · ${s.duration.toFixed(1)}s`}>
+          <span>{s.index + 1}. {s.title}</span>
+          <small>{t(`cameras.${s.camera}`)} · {t(`lights.${s.lighting}`)} → {s.transition}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RenderQueue({ project, orgHeaders, busy, onRender, onCancel }: {
+  project: Project; orgHeaders: Record<string, string>; busy: boolean;
+  onRender: (q: Quality) => void; onCancel: () => void;
+}) {
+  const { t } = useTranslation("videoStudio");
+  const [url, setUrl] = useState<string | null>(null);
+  const urlRef = useRef<string | null>(null);
+  useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
+  const running = BUSY.has(project.status);
+  const last = project.versions[project.versions.length - 1];
+  async function play(n: number) {
+    const res = await apiFetch(`${BASE}/projects/${project.id}/versions/${n}/video`, { headers: orgHeaders });
+    if (!res.ok) return;
+    const next = URL.createObjectURL(await res.blob());
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = next; setUrl(next);
+  }
+  return (
+    <section className="vs-render">
+      <p className="vs-cost">{t("cost", { usd: (project.cost.estimated_usd ?? 0).toFixed(2) })}</p>
+      <div className="vs-actions">
+        <button type="button" className="vs-primary" disabled={busy} onClick={() => onRender("preview")}>{t("renderPreview")}</button>
+        <button type="button" disabled={busy} onClick={() => onRender("final")}>{t("renderFinal")}</button>
+        {running && <button type="button" onClick={onCancel}>{t("cancel")}</button>}
+      </div>
+      {project.queue && <p role="status">{t("queue", { status: t(`status.${project.queue.status}`, { defaultValue: project.queue.status }), position: project.queue.position ?? "-" })}</p>}
+      <ol className="vs-stages">
+        {Object.entries(project.stages).map(([k, v]) => (
+          <li key={k} className={`vs-stage vs-stage--${v.status}`}>{t(`stages.${k}`)}</li>
+        ))}
+      </ol>
+      {last && (
+        <div className="vs-versions">
+          <h3>{t("versions")}</h3>
+          <ul>{project.versions.map(v => (
+            <li key={v.n}>
+              <button type="button" disabled={v.stored === false} onClick={() => void play(v.n)}>
+                {t("version", { n: v.n, quality: t(`quality.${v.quality}`), seconds: v.duration.toFixed(1) })}
+              </button>
+              {!v.passed && <span className="vs-error"> {t("qaFailed")}</span>}
+            </li>
+          ))}</ul>
+          {project.metrics?.total_seconds !== undefined && (
+            <p className="vs-muted">{t("metrics", { seconds: project.metrics.total_seconds, mb: project.metrics.peak_rss_mb, engine: project.metrics.generator })}</p>
+          )}
+          {url && <video src={url} controls playsInline className="vs-video" />}
+        </div>
+      )}
+      <details><summary>{t("log")}</summary>
+        <ul className="vs-log">{project.events.slice().reverse().map((e, i) => <li key={i}><time>{e.at.slice(11, 19)}</time> {e.msg}</li>)}</ul>
+      </details>
+    </section>
+  );
+}
+
+function ModelLab({ caps }: { caps: Capabilities | null }) {
+  const { t } = useTranslation("videoStudio");
+  if (!caps) return <p className="vs-muted">{t("loading")}</p>;
+  const host = caps.model_lab.host;
+  return (
+    <section className="vs-lab">
+      <p>{t("host", { cpu: host.cpu_count, ram: host.ram_available_gb, gpu: host.gpus.length ? `${host.gpus[0].name} (${host.gpu_vram_gb} GB)` : t("noGpu") })}</p>
+      <div className="vs-table-wrap">
+        <table>
+          <thead><tr><th>{t("model")}</th><th>{t("task")}</th><th>{t("licence")}</th><th>{t("state")}</th></tr></thead>
+          <tbody>{caps.model_lab.models.map(m => (
+            <tr key={m.id}>
+              <td>{m.name}{m.adopted && <span className="vs-badge">{t("adopted")}</span>}</td>
+              <td>{m.task}</td>
+              <td>{m.license} ({t(`commercial.${m.commercial_use}`)})</td>
+              <td>{m.runnable ? t("runnable") : <span className="vs-muted">{m.reasons.join(" · ")}</span>}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <details><summary>{t("paidProviders")}</summary>
+        <p className="vs-muted">{t("paidNote")}</p>
+        <ul>{caps.commercial_providers.map(p => <li key={p.id}>{p.name}: {p.status}</li>)}</ul>
+      </details>
+    </section>
+  );
+}
