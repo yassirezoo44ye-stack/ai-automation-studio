@@ -97,3 +97,20 @@ it("keeps the same idempotency key when retrying a failed save", async () => {
   await screen.findByText("0 of 2 tasks completed");
   expect(ids).toHaveLength(2); expect(ids[0]).toBe(ids[1]);
 });
+
+it("reports a malformed saved-plan list rather than crashing", async () => {
+  fetchMock.mockResolvedValueOnce(json({}));
+  render(<PlansTab onProjectsChanged={vi.fn()} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load plans");
+  expect(screen.getByRole("button", { name: "Generate draft" })).toBeInTheDocument();
+});
+
+it("rejects summary-only plan detail and leaves the record selectable", async () => {
+  const previous = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (path, init) =>
+    path.endsWith("/plan-one") ? json({ id: plan.id, title: plan.title }) : previous(path, init));
+  render(<PlansTab onProjectsChanged={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "CRM project — 0/2" }));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.getByRole("button", { name: "CRM project — 0/2" })).toBeEnabled();
+});

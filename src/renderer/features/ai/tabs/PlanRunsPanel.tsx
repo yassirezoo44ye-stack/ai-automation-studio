@@ -6,6 +6,20 @@ import { useFlowSkill } from "../../../shared/hooks/useFlowSkill";
 type Task = { key: string; title: string; status: string; depends_on: string[] };
 type Run = { id: string; node_id: string; runner: string; skill_id: string | null; status: string; created_at: string; started_at: string | null; finished_at: string | null };
 type Detail = Run & { output: string | null; error: string | null; log: string[]; acceptance_verified: false };
+function validRun(value: unknown): value is Run {
+  if (!value || typeof value !== "object") return false;
+  const run = value as Partial<Run>;
+  return typeof run.id === "string" && typeof run.node_id === "string"
+    && typeof run.runner === "string" && typeof run.status === "string"
+    && typeof run.created_at === "string";
+}
+function validDetail(value: unknown): value is Detail {
+  if (!validRun(value)) return false;
+  const detail = value as Partial<Detail>;
+  return Array.isArray(detail.log) && detail.log.every(line => typeof line === "string")
+    && (detail.output === null || typeof detail.output === "string")
+    && (detail.error === null || typeof detail.error === "string");
+}
 const active = (run: Run) => run.status === "queued" || run.status === "running";
 
 export function PlanRunsPanel({ planId, tasks, onStarted }: { planId: string; tasks: Task[]; onStarted: () => void }) {
@@ -15,6 +29,7 @@ export function PlanRunsPanel({ planId, tasks, onStarted }: { planId: string; ta
   const [runner, setRunner] = useState("skill");
   const [approvedFor, setApprovedFor] = useState("");
   const [runs, setRuns] = useState<Run[]>([]);
+  const [historyReady, setHistoryReady] = useState(false);
   const [selected, setSelected] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,10 +60,17 @@ export function PlanRunsPanel({ planId, tasks, onStarted }: { planId: string; ta
         const data = await parseJSON<{ runs: Run[] }>(responses[0], base + "/runs");
         const selectedRun = selected ? await parseJSON<Detail>(responses[1], base + "/runs/" + selected) : null;
         if (controller.signal.aborted) return;
-        setRuns(data.runs); setDetail(selectedRun);
+        if (!Array.isArray(data?.runs) || !data.runs.every(validRun)
+          || (selected && (!validDetail(selectedRun) || selectedRun.id !== selected))) {
+          throw new Error("Invalid run response");
+        }
+        setRuns(data.runs); setDetail(selectedRun); setHistoryReady(true);
         if (data.runs.some(active)) timer = setTimeout(() => { void poll(); }, 2000);
       } catch {
-        if (!controller.signal.aborted) setError(t("runs.loadFailed"));
+        if (!controller.signal.aborted) {
+          setHistoryReady(false);
+          setError(t("runs.loadFailed"));
+        }
       }
     }
     void poll();
@@ -56,7 +78,7 @@ export function PlanRunsPanel({ planId, tasks, onStarted }: { planId: string; ta
   }, [base, revision, selected, t]);
 
   async function start() {
-    if (!node || busy || !approved) return;
+    if (!node || busy || !approved || !historyReady) return;
     setBusy(true); setError("");
     const key = JSON.stringify([taskKey, runner, runner === "skill" ? skill.skillId : null]);
     if (nonce.current?.key !== key) nonce.current = { key, id: crypto.randomUUID() };
@@ -124,7 +146,7 @@ export function PlanRunsPanel({ planId, tasks, onStarted }: { planId: string; ta
     <label style={{ display: "block" }}>
       <input type="checkbox" checked={approved} disabled={busy} onChange={event => setApprovedFor(event.target.checked ? configKey : "")} /> {t("runs.approve")}
     </label>
-    <button disabled={busy || !approved || !node || node.status === "done" || node.status === "deleted" || blocked || hasRun || (runner === "skill" && !skill.skillId)} onClick={() => void start()}>{t("runs.start")}</button>
+    <button disabled={busy || !historyReady || !approved || !node || node.status === "done" || node.status === "deleted" || blocked || hasRun || (runner === "skill" && !skill.skillId)} onClick={() => void start()}>{t("runs.start")}</button>
     {(blocked || hasRun) && <p>{t(blocked ? "plans.blocked" : "runs.activeTask")}</p>}
     {error && <p role="alert">{error}</p>}
     <h4>{t("runs.history")}</h4>

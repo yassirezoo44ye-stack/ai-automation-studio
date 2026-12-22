@@ -79,3 +79,10 @@ describe("ChatTab — streaming into a new conversation", () => {
     expect(screen.getByText("Plan the week")).toBeInTheDocument();
   });
 });
+
+it("keeps chat available when conversation history is not an array", async () => {
+  apiJSON.mockResolvedValueOnce({ conversations: [] });
+  render(<ToastCtx.Provider value={vi.fn()}><ChatTab agents={[]} projects={[]} /></ToastCtx.Provider>);
+  expect(await screen.findByText(/Failed to load conversations/)).toBeVisible();
+  expect(screen.getByLabelText(/^Message…/)).toBeVisible();
+});
