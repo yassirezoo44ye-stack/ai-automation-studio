@@ -30,6 +30,7 @@ export function SaasFactoryPage() {
           <button
             key={p.id}
             className={`sf-history-item sf-history-item--${p.phase.toLowerCase()}`}
+            disabled={loading || !orgReady}
             onClick={() => openProject(p)}
           >
             <span className="sf-history-item__idea">{p.idea_text.slice(0, 80)}</span>

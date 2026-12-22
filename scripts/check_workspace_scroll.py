@@ -35,7 +35,7 @@ def main():
         if path == '/api/auth/refresh': result={'access_token':'fixture-token','refresh_token':'fixture-refresh','sub_token':'fixture-sub'}
         elif path == '/api/auth/me': result=user
         elif path == '/api/orgs': result={'organizations':[org]}
-        elif path == '/api/saas-factory/projects': result={'projects':[project]}
+        elif path == '/api/saas-factory/projects': result={'projects':[{k:v for k,v in project.items() if k != 'checkpoint'}]}
         elif path == '/api/saas-factory/projects/fixture-project': result=project
         elif path == '/api/projects': result=[{'id':f'project-{i}','name':f'مشروع تجريبي {i}','created_at':now} for i in range(5)]
         elif path == '/api/build/plan': result={'plan':{'name':'خطة تجريبية طويلة','description':'خطة للاختبار فقط','tech_stack':{'frontend':'React','backend':'FastAPI','database':'PostgreSQL'},'pages':[f'Page {i}' for i in range(8)],'database_tables':[f'table_{i}' for i in range(8)],'api_routes':[f'/api/demo/{i}' for i in range(8)],'agents':['A','B','C'],'workflows':['One','Two','Three'],'integrations':['X','Y','Z'],'estimated_files':30,'complexity':'complex'}}
