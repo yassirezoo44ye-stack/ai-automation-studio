@@ -30,6 +30,7 @@ from app.integrations.oauth import OAuthToken
 from app.integrations.registry import IntegrationRegistry
 from app.integrations.types import IntegrationCredential, ProviderType
 from app.routers import integrations_oauth as flow
+from app.tenancy import context as tenancy_context
 from app.tenancy.context import OrgContext
 
 ALL_SCOPES = list(GOOGLE_SCOPES.values())
@@ -263,10 +264,16 @@ def app_client(monkeypatch):
     app = FastAPI()
     app.include_router(flow.start_router)
     app.include_router(flow.router)
-    start_route = next(r for r in app.routes if getattr(r, "path", "").endswith("/oauth/start"))
-    perm_dep = start_route.dependant.dependencies[0].call
     org_id, user_id = str(uuid.uuid4()), str(uuid.uuid4())
-    app.dependency_overrides[perm_dep] = lambda: OrgContext(org_id, user_id, "owner@example.com", "owner")
+    # The caller is a signed-in owner who holds integrations:manage.
+    app.dependency_overrides[tenancy_context.org_context] = lambda: OrgContext(
+        org_id, user_id, "owner@example.com", "owner")
+
+    class _Tenancy:
+        async def has_permission(self, org, user, *, resource, action):
+            return (resource, action) == ("integrations", "manage")
+
+    monkeypatch.setattr(tenancy_context, "get_tenancy_service", lambda: _Tenancy())
     return TestClient(app), store, service, org_id, user_id
 
 
