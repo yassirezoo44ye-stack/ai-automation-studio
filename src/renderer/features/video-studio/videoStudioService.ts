@@ -40,6 +40,7 @@ export interface SceneState {
   cost_usd: number;
   last_error: string | null;
   has_clip: boolean;
+  qa?: { ok?: boolean; native?: { prompt_alignment?: number; peak_rss_gb?: number } } | null;
 }
 
 export interface JobLogEntry { msg: string; [key: string]: unknown }
@@ -80,6 +81,8 @@ export interface StoryboardScene {
   seconds: number;
   plate: string;
   camera?: string;
+  mode?: "plate" | "t2v" | "i2v_depth";
+  prompt?: string;
   lighting?: string;
   narration?: string;
   caption?: string;

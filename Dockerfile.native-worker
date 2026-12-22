@@ -1,0 +1,27 @@
+# Flow native video worker: open models for text-to-video, depth, super-resolution.
+# Runs Video Factory renders with FLOW_NATIVE_VIDEO=1. Needs >= 8 GB RAM on CPU
+# (bf16-capable CPU strongly recommended) or a GPU host. Not the web image.
+FROM python:3.13-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libpq-dev ffmpeg fonts-dejavu-core \
+        espeak-ng fonts-hosny-amiri \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV VIDEO_FACTORY_ARABIC_FONT=Amiri \
+    FLOW_NATIVE_VIDEO=1 \
+    FLOW_MODELS_DIR=/models \
+    HF_HUB_DISABLE_TELEMETRY=1
+
+WORKDIR /app
+COPY requirements.txt requirements-native.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-native.txt \
+    && apt-get purge -y --auto-remove gcc libpq-dev
+
+COPY app ./app
+COPY main.py app_main.py ./
+
+# Models live on a volume: build once, then renders run offline (HF_HUB_OFFLINE=1).
+VOLUME ["/models"]
+# Pulls queued renders from Postgres (set VIDEO_FACTORY_EXECUTION=worker on the API).
+CMD ["sh", "-c", "python -m app.native_video.worker profile && exec python -m app.video_factory.worker_loop"]

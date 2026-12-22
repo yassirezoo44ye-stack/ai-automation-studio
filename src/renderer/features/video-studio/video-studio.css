@@ -84,3 +84,5 @@
 .vs-library{display:flex;flex-direction:column;gap:10px}
 .vs-assets{margin:0;padding-inline-start:18px;font-size:13px;color:var(--t2)}
 .vs-page :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.vs-pill--mode-t2v{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
+.vs-pill--mode-i2v_depth{color:var(--teal)}

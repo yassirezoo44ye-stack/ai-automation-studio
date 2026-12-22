@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -96,6 +97,8 @@ async def write_script(project_id: uuid.UUID, body: ScriptIn, ctx: OrgContext = 
 async def render(project_id: uuid.UUID, body: RenderIn, ctx: OrgContext = Depends(_write)):
     factory, owner = _factory(), _owner(ctx)
     job_id = await factory.start_render(owner, project_id, quality=body.quality)
+    if os.getenv("VIDEO_FACTORY_EXECUTION", "inline") == "worker":
+        return {"job_id": str(job_id), "status": "queued"}      # a worker_loop host picks it up
     task = asyncio.create_task(factory.run_job(owner, job_id))
     _background.add(task)
     task.add_done_callback(_background.discard)

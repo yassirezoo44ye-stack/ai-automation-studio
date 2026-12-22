@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import shutil
+import sys
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal
@@ -28,11 +29,12 @@ from typing import Any, Callable
 
 from fastapi import HTTPException
 
+from app.native_video import PIPELINE_VERSION as NATIVE_PIPELINE_VERSION
 from app.video_factory import quality as qa
 from app.video_factory import renderer
 from app.video_factory.engines import ENGINE_VERSION
 from app.video_factory.providers import (NoEligibleProvider, ProviderGateway, ProviderUnavailable,
-                                         get_gateway)
+                                         get_gateway, native_model_version)
 from app.video_factory.storyboard import ASPECT_SIZES, Scene, Storyboard, scene_cache_key
 
 log = logging.getLogger(__name__)
@@ -40,6 +42,17 @@ log = logging.getLogger(__name__)
 STAGES = ("idea", "script", "storyboard", "characters", "scenes", "motion", "voice",
           "editing", "quality_review", "export")
 MAX_SCENE_ATTEMPTS = 3
+MIN_PROMPT_ALIGNMENT = float(os.getenv("VIDEO_MIN_PROMPT_ALIGNMENT", "0.22"))
+NATIVE_TIMEOUT_S = int(os.getenv("NATIVE_SCENE_TIMEOUT_S", "1800"))
+_native_lock: asyncio.Semaphore | None = None
+
+
+def _native_slot() -> asyncio.Semaphore:
+    """One native render per process: two would not fit in a 7 GB host."""
+    global _native_lock
+    if _native_lock is None:
+        _native_lock = asyncio.Semaphore(int(os.getenv("NATIVE_CONCURRENCY", "1")))
+    return _native_lock
 MAX_ASSET_BYTES = 8 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 JPEG_MAGIC = b"\xff\xd8\xff"
@@ -203,7 +216,7 @@ class VideoFactory:
             board = Storyboard.model_validate_json(raw)
         except Exception as exc:
             raise HTTPException(502, f"AI returned an invalid storyboard: {str(exc)[:300]}") from None
-        bad = [s.plate for s in board.scenes if s.plate not in plates]
+        bad = [s.plate for s in board.scenes if s.plate and s.plate not in plates]
         bad += [c for c in board.character_ids() if c not in chars]
         if bad:
             raise HTTPException(502, f"AI referenced unknown assets: {sorted(set(bad))}")
@@ -336,12 +349,13 @@ class VideoFactory:
     async def run_job(self, owner: Owner, jid: uuid.UUID) -> dict:
         """Execute a queued job to completion, approval wait, cancel or failure."""
         async with self.pool.acquire() as conn:
+            # Atomic claim: with several workers polling, exactly one wins each job.
             job = await conn.fetchrow(
-                "SELECT * FROM video_jobs WHERE id=$1 AND organization_id=$2 AND user_id=$3",
+                """UPDATE video_jobs SET status='running', started_at=NOW()
+                   WHERE id=$1 AND organization_id=$2 AND user_id=$3 AND status='queued' RETURNING *""",
                 jid, owner.org_id, owner.user_id)
-            if not job or job["status"] != "queued":
+            if not job:
                 raise HTTPException(409, "Job is not queued")
-            await conn.execute("UPDATE video_jobs SET status='running', started_at=NOW() WHERE id=$1", jid)
             await conn.execute("UPDATE video_projects SET status='rendering' WHERE id=$1", job["project_id"])
         pid = job["project_id"]
         try:
@@ -362,6 +376,26 @@ class VideoFactory:
                                pid, pstatus, err)
         return {"job_id": str(jid), "status": final_status, "error": err, **result}
 
+    # ── queue workers ────────────────────────────────────────────────────────
+    async def next_queued(self) -> tuple[Owner, uuid.UUID] | None:
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow("SELECT id, organization_id, user_id FROM video_jobs "
+                                      "WHERE status='queued' ORDER BY created_at LIMIT 1")
+        return (Owner(row["organization_id"], row["user_id"]), row["id"]) if row else None
+
+    async def recover_stale(self, older_than_s: int) -> int:
+        """Jobs left 'running' by a worker that died: fail them so the project can resume."""
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(
+                """UPDATE video_jobs SET status='failed', finished_at=NOW(),
+                          error='worker stopped during this render; render again to resume'
+                   WHERE status='running' AND started_at < NOW() - make_interval(secs => $1)
+                   RETURNING project_id""", older_than_s)
+            for r in rows:
+                await conn.execute("UPDATE video_projects SET status='failed', last_error=$2 WHERE id=$1",
+                                   r["project_id"], "worker stopped during this render; render again to resume")
+        return len(rows)
+
     # ── production ───────────────────────────────────────────────────────────
     async def _produce(self, owner: Owner, pid: uuid.UUID, jid: uuid.UUID, quality: str) -> dict:
         async with self.pool.acquire() as conn:
@@ -379,7 +413,7 @@ class VideoFactory:
         # Characters: every referenced character/plate must be in the library.
         await self._stage(jid, pid, "characters")
         missing = sorted({c for c in board.character_ids() if c not in chars} |
-                         {s.plate for s in board.scenes if s.plate not in plates})
+                         {s.plate for s in board.scenes if s.plate and s.plate not in plates})
         if missing:
             raise RuntimeError(f"Missing library assets: {missing}")
 
@@ -467,7 +501,8 @@ class VideoFactory:
                                        pid, scene.id)
             prow = await conn.fetchrow("SELECT budget_usd, spent_usd FROM video_projects WHERE id=$1", pid)
         asset_hashes = {f"char:{c.character_id}": chars[c.character_id][1] for c in scene.characters}
-        asset_hashes["plate"] = plates[scene.plate][1]
+        if scene.plate:
+            asset_hashes["plate"] = plates[scene.plate][1]
         exclude: set[str] = set()
         attempts = srow["attempts"] if srow else 0   # lifetime total, for the record
         tries = 0                                    # this job's tries (the retry limit)
@@ -485,8 +520,10 @@ class VideoFactory:
                                                          exclude=exclude)
             except NoEligibleProvider as exc:
                 raise RuntimeError(str(exc)) from None
+            engine = ENGINE_VERSION + (f"+native:{native_model_version()}:{NATIVE_PIPELINE_VERSION}"
+                                      if provider.id == "flow_native" else "")
             key = scene_cache_key(scene, provider_id=provider.id, quality=quality, aspect=board.aspect,
-                                  asset_hashes=asset_hashes, engine_version=ENGINE_VERSION)
+                                  asset_hashes=asset_hashes, engine_version=engine)
             cached = self._cache_dir(owner) / f"scene-{key[:40]}.mp4"
             # Reuse: this project's clip, or any identical render in the user's cache.
             if cached.is_file():
@@ -510,8 +547,14 @@ class VideoFactory:
             try:
                 if self.fault_hook:
                     self.fault_hook("scene", scene.id, tries)
-                await self._render_with(provider.id, scene, plates, chars, tmp, size)
+                native = await self._render_with(provider.id, scene, plates, chars, tmp, size, tries=tries)
                 check = await asyncio.to_thread(qa.check_clip, tmp, seconds=scene.seconds, size=size)
+                if native:
+                    check["native"] = native
+                    align = native.get("prompt_alignment")
+                    if align is not None and align < MIN_PROMPT_ALIGNMENT:
+                        check["ok"] = False
+                        check["problems"].append(f"prompt alignment {align:.3f} < {MIN_PROMPT_ALIGNMENT}")
                 if not check["ok"]:
                     raise renderer.RenderError("QA: " + "; ".join(check["problems"]))
             except ProviderUnavailable as exc:
@@ -528,13 +571,58 @@ class VideoFactory:
                                      item="scene_render", attempts=attempts)
             return cached, cost
 
-    async def _render_with(self, provider_id: str, scene: Scene, plates, chars, out: Path, size) -> None:
+    async def _render_with(self, provider_id: str, scene: Scene, plates, chars, out: Path, size,
+                           *, tries: int = 1) -> dict | None:
         if provider_id == "flow_local":
             await asyncio.to_thread(renderer.render_scene, scene, plate=plates[scene.plate][0],
                                     characters={k: v[0] for k, v in chars.items()}, out=out, size=size)
-            return
+            return None
+        if provider_id == "flow_native":
+            return await self._render_native(scene, plates, out, size, tries)
         # Remote adapters register here once implemented and verified.
         raise ProviderUnavailable(f"no adapter for {provider_id}")
+
+    async def _render_native(self, scene: Scene, plates, out: Path, size, tries: int) -> dict:
+        """Run the scene in the native worker process (torch never loads in the web process).
+
+        A retry uses the next seed, so a failed generation is not repeated identically.
+        """
+        work = out.parent / f"{out.stem}-native"
+        work.mkdir(parents=True, exist_ok=True)
+        portrait = size[1] >= size[0]
+        job = {
+            "mode": "t2v" if scene.mode == "t2v" else "i2v",
+            "prompt": scene.prompt or scene.title, "negative": scene.negative_prompt,
+            "seed": scene.seed + tries - 1, "frames": 16 if scene.mode == "t2v" else 60,
+            "gen_size": [288, 512] if portrait else [512, 288],
+            "image": str(plates[scene.plate][0]) if scene.plate else None,
+            "upscale": scene.mode == "t2v", "interpolate": 6 if scene.mode == "t2v" else 1,
+            "seconds": scene.seconds, "size": list(size), "camera": scene.camera,
+            "camera_strength": min(scene.camera_strength, 0.6), "parallax_strength": scene.camera_strength,
+            "lighting": scene.lighting, "flicker": scene.flicker, "out": str(out), "work": str(work),
+        }
+        (work / "job.json").write_text(json.dumps(job))
+        async with _native_slot():
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "app.native_video.worker", "scene", str(work / "job.json"),
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            try:
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=NATIVE_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                proc.kill()
+                raise renderer.RenderError(f"native worker timed out after {NATIVE_TIMEOUT_S}s") from None
+        lines = [ln for ln in stdout.decode(errors="replace").splitlines() if ln.startswith("{")]
+        try:
+            report = json.loads(lines[-1])
+        except (IndexError, ValueError):
+            raise renderer.RenderError(f"native worker crashed (exit {proc.returncode})") from None
+        if not report.get("ok"):
+            err = report.get("error", "native worker failed")
+            if "InsufficientResources" in err or "not built" in err:
+                raise ProviderUnavailable(err)
+            raise renderer.RenderError(err)
+        await asyncio.to_thread(shutil.rmtree, work, True)
+        return report
 
     async def _require_spend_approval(self, owner, pid, jid, scene, provider_id, cost: Decimal) -> None:
         async with self.pool.acquire() as conn:

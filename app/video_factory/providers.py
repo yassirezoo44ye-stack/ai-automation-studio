@@ -56,8 +56,34 @@ class ProviderRecord:
         return asdict(self)
 
 
+def native_status() -> tuple[str, str]:
+    """flow_native is usable when this host opted in and the T2V model is built.
+
+    Checked without importing torch so the web process stays light.
+    """
+    if os.getenv("FLOW_NATIVE_VIDEO", "").lower() not in ("1", "true", "yes"):
+        return NOT_CONFIGURED, ("Set FLOW_NATIVE_VIDEO=1 on a worker host with the native requirements "
+                                "(requirements-native.txt) and >= 6 GB RAM or a GPU.")
+    models = os.getenv("FLOW_MODELS_DIR", os.path.expanduser("~/.cache/flow-models"))
+    if not os.path.isfile(os.path.join(models, "flow-t2v-merged", "flow_version.json")):
+        return NOT_CONFIGURED, "Run: python -m app.native_video.worker build-t2v"
+    if shutil.which("ffmpeg") is None:
+        return UNAVAILABLE, "ffmpeg not found on PATH"
+    return READY, ""
+
+
+def native_model_version() -> str:
+    models = os.getenv("FLOW_MODELS_DIR", os.path.expanduser("~/.cache/flow-models"))
+    try:
+        with open(os.path.join(models, "flow-t2v-merged", "flow_version.json")) as f:
+            return json.load(f)["weights_sha256"][:16]
+    except (OSError, ValueError, KeyError):
+        return "none"
+
+
 def _catalogue() -> list[ProviderRecord]:
     local_ok = shutil.which("ffmpeg") is not None
+    native_status_, native_detail = native_status()
     return [
         ProviderRecord(
             id="flow_local", name="Flow local renderer (FFmpeg)", kind="local",
@@ -70,6 +96,17 @@ def _catalogue() -> list[ProviderRecord]:
             status_detail="" if local_ok else "ffmpeg not found on PATH",
             notes="Procedural camera/parallax motion from still plates. "
                   "Not a generative model: it cannot invent new character animation.",
+        ),
+        ProviderRecord(
+            id="flow_native", name="Flow native (open models)", kind="local",
+            capabilities=["text_to_video", "image_to_video", "depth_parallax", "camera_control",
+                          "super_resolution", "frame_interpolation"],
+            cost_per_second_usd=0.0, max_seconds_per_clip=20.0,
+            resolutions=["generates 288x512 / 512x288, upscaled x2, exported up to 1080x1920"],
+            typical_latency_s=220.0, hardware="CPU with bf16 (AMX/AVX512-BF16) and >= 6 GB RAM, or a GPU",
+            adapter=True, status=native_status_, status_detail=native_detail,
+            notes="AnimateDiff-Lightning on DreamShaper 8 (OpenRAIL-M), Depth-Anything-V2 (Apache-2.0), "
+                  "Real-ESRGAN x2 (BSD-3), optical-flow interpolation. No commercial API.",
         ),
         ProviderRecord(id="sora", name="Sora (OpenAI)", kind="hosted_api",
                        capabilities=["text_to_video", "image_to_video"],
@@ -124,7 +161,7 @@ def _apply_overrides(records: list[ProviderRecord]) -> None:
 
 
 def _resolve_status(rec: ProviderRecord) -> None:
-    if rec.kind == "local":
+    if rec.kind == "local" or rec.id == "flow_native":
         return
     has_cred = bool(rec.credential_env and os.getenv(rec.credential_env))
     if not rec.adapter:

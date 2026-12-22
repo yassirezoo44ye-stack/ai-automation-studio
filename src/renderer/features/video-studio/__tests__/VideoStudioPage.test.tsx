@@ -36,13 +36,14 @@ function project(over: Partial<Project> = {}): Project {
     storyboard: {
       title: "The Last Lantern", language: "en", format: "cinematic", aspect: "9:16", transition_seconds: 0.6,
       scenes: [
-        { id: "s1", title: "Dusk", seconds: 6, plate: "dunes", camera: "wide_shot" },
+        { id: "s1", title: "Dusk", seconds: 6, mode: "t2v", prompt: "a traveller on a dune", camera: "wide_shot", plate: "" },
         { id: "s2", title: "Ruins", seconds: 6, plate: "ruins", camera: "tracking" },
       ],
     },
     storyboard_rev: 1, last_error: null,
     scenes: [
-      { scene_id: "s1", position: 0, status: "done", provider_id: "flow_local", attempts: 1, cost_usd: 0, last_error: null, has_clip: true },
+      { scene_id: "s1", position: 0, status: "done", provider_id: "flow_native", attempts: 1, cost_usd: 0, last_error: null, has_clip: true,
+        qa: { ok: true, native: { prompt_alignment: 0.3357 } } },
       { scene_id: "s2", position: 1, status: "failed", provider_id: "flow_local", attempts: 3, cost_usd: 0, last_error: "bad frame", has_clip: false },
     ],
     jobs: [], versions: [], approvals: [], stages: STAGES,
@@ -81,6 +82,9 @@ describe("VideoStudioPage", () => {
     const items = within(timeline).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(within(items[1]).getByText("bad frame")).toBeInTheDocument();
+    expect(within(items[0]).getByText("Generated (open model)")).toBeInTheDocument();
+    expect(within(items[0]).getByText(/match 0\.34/)).toBeInTheDocument();
+    expect(within(items[1]).getByText("Still + camera")).toBeInTheDocument();
   });
 
   it("re-renders a single scene", async () => {

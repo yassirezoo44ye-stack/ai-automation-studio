@@ -175,5 +175,11 @@
       "adapter_not_implemented": "Not connected",
       "unavailable": "Unavailable"
     }
-  }
+  },
+  "mode": {
+    "plate": "Still + camera",
+    "t2v": "Generated (open model)",
+    "i2v_depth": "Depth motion"
+  },
+  "alignment": "match {{score}}"
 }

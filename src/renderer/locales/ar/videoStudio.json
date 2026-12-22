@@ -175,5 +175,11 @@
       "adapter_not_implemented": "غير مربوط",
       "unavailable": "غير متاح"
     }
-  }
+  },
+  "mode": {
+    "plate": "صورة + كاميرا",
+    "t2v": "مولّد (نموذج مفتوح)",
+    "i2v_depth": "حركة بالعمق"
+  },
+  "alignment": "مطابقة {{score}}"
 }

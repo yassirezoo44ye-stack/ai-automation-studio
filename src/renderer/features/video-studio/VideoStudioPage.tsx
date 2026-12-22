@@ -363,6 +363,11 @@ function Timeline({ project, locked, onRegenerate, onSave }: {
                 <div className="vs-scene__meta">
                   {s.seconds}s · {t(`camera.${s.camera ?? "static"}`, { defaultValue: s.camera ?? "static" })}
                 </div>
+                <div className="vs-scene__meta">
+                  <span className={`vs-pill vs-pill--mode-${s.mode ?? "plate"}`}>{t(`mode.${s.mode ?? "plate"}`)}</span>
+                  {typeof st?.qa?.native?.prompt_alignment === "number" &&
+                    ` · ${t("alignment", { score: st.qa.native.prompt_alignment.toFixed(2) })}`}
+                </div>
                 <div className="vs-scene__status">
                   {t(`sceneStatus.${st?.status ?? "pending"}`, { defaultValue: st?.status ?? "pending" })}
                   {st?.provider_id ? ` · ${st.provider_id}` : ""}

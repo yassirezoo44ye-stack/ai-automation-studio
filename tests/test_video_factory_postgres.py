@@ -61,7 +61,7 @@ def _owner():
 def fake_render(monkeypatch):
     calls = []
 
-    async def render(self, provider_id, scene, plates, chars, out, size):
+    async def render(self, provider_id, scene, plates, chars, out, size, tries=1):
         calls.append(provider_id)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(b"clip")
@@ -206,3 +206,31 @@ async def test_storyboard_edit_resets_only_changed_scenes(pool, tmp_path):
     st = {s["scene_id"]: (s["status"], s["attempts"]) for s in p["scenes"]}
     assert st == {"s1": ("done", 2), "s2": ("pending", 0)}
     assert json.loads(json.dumps(p))["storyboard_rev"] == 2
+
+
+async def test_queue_claim_is_atomic_and_stale_jobs_recover(pool, tmp_path, monkeypatch):
+    import asyncio
+    vf = VideoFactory(pool, root=tmp_path)
+    o = _owner()
+    pid = await _project(vf, o)
+    jid = await vf.start_render(o, pid, quality="preview")
+    assert await vf.next_queued() == (o, jid)
+
+    async def produce(self, owner, pid_, jid_, quality):
+        await asyncio.sleep(0.05)
+        return {}
+    monkeypatch.setattr(VideoFactory, "_produce", produce)
+    results = await asyncio.gather(vf.run_job(o, jid), vf.run_job(o, jid), return_exceptions=True)
+    ok = [r for r in results if isinstance(r, dict)]
+    lost = [r for r in results if isinstance(r, HTTPException)]
+    assert len(ok) == 1 and ok[0]["status"] == "succeeded" and len(lost) == 1 and lost[0].status_code == 409
+    assert await vf.next_queued() is None
+
+    jid2 = await vf.start_render(o, pid, quality="preview")
+    async with pool.acquire() as conn:
+        await conn.execute("UPDATE video_jobs SET status='running', started_at=NOW() - interval '2 hours' "
+                           "WHERE id=$1", jid2)
+    assert await vf.recover_stale(older_than_s=3600) == 1
+    p = await vf.get_project(o, pid)
+    assert p["status"] == "failed" and "render again" in p["last_error"]
+    await vf.start_render(o, pid, quality="preview")   # project can be rendered again

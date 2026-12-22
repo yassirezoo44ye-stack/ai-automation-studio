@@ -1,0 +1,13 @@
+# Flow native video worker (NOT installed in the web image).
+# Versions are the ones the acceptance run used (CPU, bf16). For a GPU worker,
+# install the CUDA build of torch from https://download.pytorch.org/whl/<cuda tag>.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0
+diffusers==0.43.0
+transformers==5.27.1
+accelerate==1.16.0
+safetensors==0.8.0
+huggingface_hub==2.8.0
+opencv-python-headless==5.0.0.93
+numpy==2.5.3
+psutil>=5.9.0
