@@ -26,7 +26,7 @@ class IntegrationService:
     async def connect(
         self, *, provider_id: str, organization_id: str, user_id: str,
         secrets: dict[str, str], metadata: dict[str, Any] | None = None,
-        granted_scopes: list[str] | None = None,
+        granted_scopes: list[str] | None = None, expires_at: float | None = None,
     ) -> dict[str, Any]:
         from app.integrations.registry import get_integration_registry
         from app.integrations.credential_store import get_credential_store
@@ -43,6 +43,7 @@ class IntegrationService:
         credential = IntegrationCredential(
             provider_id=provider_id, organization_id=organization_id,
             provider_type=provider.provider_type, secrets=secrets, metadata=metadata or {},
+            expires_at=expires_at,
         )
         healthy = await provider.test_connection(credential)
         if not healthy:
@@ -198,6 +199,9 @@ class IntegrationService:
         except SendError as exc:
             raise IntegrationError(str(exc)) from None
 
+        if result.refreshed:
+            # New OAuth tokens from a refresh during the send: keep them.
+            await get_credential_store(self._pool).save(credential)
         if result.delivered:
             async with self._pool.acquire() as conn:
                 await conn.execute(
