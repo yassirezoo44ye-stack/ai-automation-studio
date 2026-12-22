@@ -21,6 +21,7 @@ import {
   fetchProviders,
   fetchConnections,
   connectIntegration,
+  startIntegrationOAuth,
   disconnectIntegration,
   mergeToIntegrations,
   type Integration,
@@ -34,8 +35,7 @@ import {
    won't pretend to be connected until a backend implementation exists.
 ─────────────────────────────────────────────────────────────────── */
 const FRONTEND_CATALOG = [
-  { id: "google-workspace", name: "Google Workspace", description: "Connect Docs, Sheets, Drive and Calendar to automate workflows", icon: "🔵" },
-  { id: "gmail",            name: "Gmail",            description: "Send emails, parse inboxes, and trigger automations from messages", icon: "📧" },
+  { id: "google",           name: "Google",           description: "Send Gmail, add Calendar events and create Drive files from your workflows", icon: "🔵" },
   { id: "slack",            name: "Slack",            description: "Post messages, read channels, and run agents from Slack commands", icon: "💬" },
   { id: "whatsapp",         name: "WhatsApp Business",description: "Automate customer conversations and send notifications via WhatsApp", icon: "📱" },
   { id: "telegram",         name: "Telegram",         description: "Send messages to a chat or channel from your bot, and receive bot updates", icon: "✈️" },
@@ -68,8 +68,7 @@ const CATEGORIES: { id: Category; labelKey: string }[] = [
 ];
 
 const CATEGORY_MAP: Record<string, Category> = {
-  "google-workspace": "productivity",
-  "gmail":            "communication",
+  "google":           "productivity",
   "slack":            "communication",
   "whatsapp":         "communication",
   "telegram":         "communication",
@@ -135,8 +134,7 @@ function secretFieldsFor(providerType: string, providerId?: string): SecretField
 
 /* ── SVG icon map — replaces emoji icons for premium rendering ───── */
 const ICON_COLOR: Record<string, string> = {
-  "google-workspace": "#4285F4",
-  "gmail":            "#EA4335",
+  "google":           "#4285F4",
   "slack":            "#E01E5A",
   "whatsapp":         "#25D366",
   "notion":           "#000000",
@@ -157,7 +155,7 @@ const ICON_COLOR: Record<string, string> = {
 function IntegrationSvgIcon({ id, size = 22 }: { id: string; size?: number }) {
   const fill = ICON_COLOR[id] ?? "var(--accent)";
   const paths: Record<string, React.ReactNode> = {
-    "google-workspace": <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.31-8.86c-2.01-.37-2.57-.75-2.57-1.35 0-.68.63-1.15 1.67-1.15 1.1 0 1.51.53 1.54 1.3h1.36c-.03-1.06-.69-2.04-1.98-2.34V6h-1.83v1.58c-1.21.26-2.18 1.03-2.18 2.22 0 1.42 1.17 2.13 2.88 2.54 2.22.53 2.67.99 2.67 1.61 0 .46-.34 1.19-1.69 1.19-1.29 0-1.8-.58-1.86-1.3H9.48c.07 1.35 1.08 2.11 2.29 2.35V18h1.83v-1.57c1.22-.23 2.19-.9 2.19-2.13 0-1.7-1.46-2.28-3.48-2.16z"/>,
+    "google": <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.31-8.86c-2.01-.37-2.57-.75-2.57-1.35 0-.68.63-1.15 1.67-1.15 1.1 0 1.51.53 1.54 1.3h1.36c-.03-1.06-.69-2.04-1.98-2.34V6h-1.83v1.58c-1.21.26-2.18 1.03-2.18 2.22 0 1.42 1.17 2.13 2.88 2.54 2.22.53 2.67.99 2.67 1.61 0 .46-.34 1.19-1.69 1.19-1.29 0-1.8-.58-1.86-1.3H9.48c.07 1.35 1.08 2.11 2.29 2.35V18h1.83v-1.57c1.22-.23 2.19-.9 2.19-2.13 0-1.7-1.46-2.28-3.48-2.16z"/>,
     "gmail": <><path d="M20 4H4C2.9 4 2 4.9 2 6v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></>,
     "slack": <><path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313zM8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312zM18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312zM15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z"/></>,
     "whatsapp": <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/>,
@@ -245,6 +243,23 @@ function ConnectModal({
   const [error, setError]           = useState<string | null>(null);
 
   const isOAuth = (provider?.provider_type ?? integration.providerType) === "oauth2";
+  // OAuth is only connectable when the server registered the provider.
+  const canOAuth = isOAuth && provider !== undefined;
+  const [handoff, setHandoff] = useState<{ url: string; ticket: string } | null>(null);
+
+  async function handleOAuthStart() {
+    if (!canOAuth || connecting) return;
+    setConnecting(true);
+    setError(null);
+    try {
+      const { auth_url, ticket } = await startIntegrationOAuth(orgId, integration.id);
+      setHandoff({ url: auth_url, ticket });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Connection failed");
+    } finally {
+      setConnecting(false);
+    }
+  }
   const allFilled = fields.every(f => (secrets[f.key] ?? "").trim().length > 0);
 
   async function handleConnect() {
@@ -291,7 +306,13 @@ function ConnectModal({
 
         {isOAuth ? (
           <div style={{ padding: "16px", borderRadius: 10, background: "var(--bg-card)", border: "1px solid var(--b1)", marginBottom: 20, fontSize: 13, color: "var(--t4)", textAlign: "center" }}>
-            {t("modal.oauthNote")}
+            {canOAuth ? t("modal.oauthIntro", { name: integration.name }) : t("modal.oauthNote")}
+            {canOAuth && (provider?.scopes ?? []).length > 0 && (
+              <div style={{ marginTop: 10, fontSize: 12 }}>
+                <span style={{ fontWeight: 600 }}>{t("modal.scopesLabel")} </span>
+                {(provider?.scopes ?? []).map(s => s.label).join(", ")}
+              </div>
+            )}
           </div>
         ) : (
           fields.map(field => (
@@ -331,6 +352,23 @@ function ConnectModal({
           <button onClick={onClose} style={{ padding: "9px 18px", borderRadius: 8, border: "1px solid var(--b1)", background: "transparent", color: "var(--t2)", fontSize: 14, cursor: "pointer" }}>
             {t("modal.cancel")}
           </button>
+          {canOAuth && !handoff && (
+            <button
+              onClick={() => void handleOAuthStart()}
+              disabled={connecting}
+              style={{ padding: "9px 20px", borderRadius: 8, border: "none", background: "var(--accent)", color: "var(--on-accent)", fontSize: 14, fontWeight: 600, cursor: connecting ? "not-allowed" : "pointer", opacity: connecting ? 0.5 : 1 }}
+            >
+              {connecting ? t("modal.connecting") : t("modal.connect")}
+            </button>
+          )}
+          {canOAuth && handoff && (
+            <form action={handoff.url} method="post" style={{ margin: 0 }}>
+              <input type="hidden" name="ticket" value={handoff.ticket} />
+              <button type="submit" style={{ padding: "9px 20px", borderRadius: 8, border: "none", background: "var(--accent)", color: "var(--on-accent)", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+                {t("modal.oauthContinue", { name: integration.name })}
+              </button>
+            </form>
+          )}
           {!isOAuth && (
             <button
               onClick={() => void handleConnect()}
@@ -499,6 +537,19 @@ export function IntegrationsPage() {
   const [activeCategory, setActiveCategory] = useState<Category>("all");
   const [search, setSearch]                 = useState("");
   const [configuring, setConfiguring]       = useState<Integration | null>(null);
+  // Result of an OAuth connection, read once from ?oauth= on the return trip.
+  const [oauthResult] = useState<"connected" | "cancelled" | "failed" | null>(() => {
+    if (typeof window === "undefined") return null;
+    const value = new URLSearchParams(window.location.search).get("oauth");
+    return value === "connected" || value === "cancelled" || value === "failed" ? value : null;
+  });
+  useEffect(() => {
+    if (!oauthResult || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("oauth");
+    url.searchParams.delete("provider");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [oauthResult]);
 
   /** Fetch providers + connections for the current org, merge into UI list. */
   const loadIntegrations = useCallback(async (orgId: string) => {
@@ -646,6 +697,13 @@ export function IntegrationsPage() {
           );
         })}
       </div>
+
+      {/* ── OAuth return banner ── */}
+      {oauthResult && (
+        <div role="status" style={{ padding: "12px 28px", background: oauthResult === "connected" ? "var(--green-dim, var(--bg-card))" : "var(--bg-card)", borderBottom: "1px solid var(--b1)", flexShrink: 0 }}>
+          <span style={{ fontSize: 13, color: "var(--t2)" }}>{t(`oauthResult.${oauthResult}`)}</span>
+        </div>
+      )}
 
       {/* ── Error banner ── */}
       {error && (

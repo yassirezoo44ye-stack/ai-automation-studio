@@ -31,6 +31,9 @@ class SendResult:
     delivered: bool
     request: dict[str, Any]              # what was (or would be) sent, secrets masked
     response: dict[str, Any] = field(default_factory=dict)
+    # True when the provider refreshed the credential's tokens during the
+    # send; the service then saves the credential so the new tokens persist.
+    refreshed: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
