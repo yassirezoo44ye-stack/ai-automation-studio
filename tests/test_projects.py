@@ -278,3 +278,45 @@ class TestCreateProjectResponseSchema:
             "Old code returned {id, message} only — project.name was undefined "
             "in AppBuilderPage.tsx after createProject()."
         )
+
+
+def test_project_creation_replay_does_not_insert_or_log_twice():
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc)
+    key, pid = uuid.uuid4(), uuid.uuid4()
+    mock_pool_ctx, conn = _mock_pool_with_user(OWNER_A_UID)
+    receipt = {}
+
+    async def fetchval(sql, *args):
+        if "FROM users" in sql:
+            return OWNER_A_UID
+        assert args[:2] == (OWNER_A_UID, key)
+        if receipt:
+            return None
+        receipt["request_fingerprint"] = args[2]
+        return True
+
+    conn.fetchval.side_effect = fetchval
+    conn.fetchrow.side_effect = lambda sql, *args: {
+        "id": pid, "name": "Inventory", "description": "Count stock",
+        "status": "active", "created_at": now, "updated_at": now, **receipt,
+    }
+    txn = MagicMock()
+    txn.return_value.__aenter__ = AsyncMock()
+    txn.return_value.__aexit__ = AsyncMock(return_value=False)
+    conn.transaction = txn
+
+    with mock_pool_ctx, patch("app.core.auth.owner_email", return_value=OWNER_A_EMAIL), TestClient(_make_app()) as client:
+        body = {"name": "Inventory", "description": "Count stock", "client_request_id": str(key)}
+        first = client.post("/api/projects", json=body)
+        retry = client.post("/api/projects", json=body)
+        changed = client.post("/api/projects", json={**body, "description": "A different idea"})
+        malformed = client.post("/api/projects", json={**body, "client_request_id": "invalid"})
+
+    assert first.status_code == retry.status_code == 201
+    assert first.json() == retry.json()
+    assert changed.status_code == 409
+    assert malformed.status_code == 422
+    assert sum("INSERT INTO projects" in call.args[0] for call in conn.fetchrow.call_args_list) == 1
+    assert sum("INSERT INTO usage_logs" in call.args[0] for call in conn.execute.call_args_list) == 1
