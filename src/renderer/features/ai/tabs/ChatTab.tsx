@@ -88,7 +88,14 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 
   const {
     data: convs = [], status: convsStatus, error: convsError, suggestedFix: convsFix, refetch: loadConvs,
-  } = useAsyncData(() => apiJSON<Conv[]>(`/api/conversations?project_id=${projectId}`), [projectId]);
+  } = useAsyncData(async () => {
+    const result = await apiJSON<Conv[]>(`/api/conversations?project_id=${projectId}`);
+    if (!Array.isArray(result) || !result.every(c => c && typeof c.id === "string"
+      && typeof c.title === "string" && typeof c.updated_at === "string")) {
+      throw new Error(t("chatTab.sidebar.loadError"));
+    }
+    return result;
+  }, [projectId]);
 
   const [activeConv, setActiveConv]         = useState<string | null>(null);
   // Local, mutable copy of the active conversation's messages. Backed by

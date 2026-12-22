@@ -1224,3 +1224,19 @@ describe("entry from New Project", () => {
     expect(streamBuildSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("Incomplete plan response protection", () => {
+  beforeEach(resetPlanMocks);
+  it.each([
+    { name: "Incomplete", description: "Missing arrays", tech_stack: {} },
+    { ...VALID_PLAN, tech_stack: { frontend: { framework: "React" } } },
+  ])("does not render or execute an invalid plan from the legacy entry", async (plan) => {
+    (apiFetch as Mock).mockResolvedValueOnce({ ok: true });
+    (parseJSON as Mock).mockResolvedValueOnce({ plan });
+    render(<AppBuilderPage />);
+    submitPrompt("Build a CRM");
+    expect(await screen.findByRole("alert")).toHaveTextContent("entry.planUnavailable");
+    expect(streamBuildSpy).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Approve Plan/i })).not.toBeInTheDocument();
+  });
+});

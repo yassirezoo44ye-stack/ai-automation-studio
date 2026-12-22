@@ -52,7 +52,10 @@ type PlanState = "idle" | "planning" | "review";
 
 function isReviewableBuildPlan(plan: BuildPlan | undefined): plan is BuildPlan {
   return !!plan && typeof plan.name === "string" && typeof plan.description === "string"
-    && !!plan.tech_stack && typeof plan.tech_stack === "object"
+    && !!plan.tech_stack && typeof plan.tech_stack === "object" && !Array.isArray(plan.tech_stack)
+    && Object.values(plan.tech_stack).every(value => typeof value === "string")
+    && typeof plan.estimated_files === "number" && Number.isFinite(plan.estimated_files)
+    && ["simple", "moderate", "complex"].includes(plan.complexity)
     && [plan.pages, plan.database_tables, plan.api_routes, plan.agents, plan.workflows, plan.integrations]
       .every(items => Array.isArray(items) && items.every(item => typeof item === "string"));
 }
@@ -814,7 +817,14 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
       if (r.ok) {
         const data = await parseJSON<{ plan: BuildPlan }>(r, "/api/build/plan");
         if (controller.signal.aborted) return;
-        if (reviewRequired && !isReviewableBuildPlan(data?.plan)) throw new Error("Invalid build plan");
+        if (!isReviewableBuildPlan(data?.plan)) {
+          // A successful HTTP response is not a valid plan. Never show an
+          // incomplete review or start a build from that response.
+          setCurrentPlan(null);
+          setPlanState("idle");
+          setBuildError(t(draftProjectId ? "entry.retryPlanUnavailable" : "entry.planUnavailable"));
+          return;
+        }
         setCurrentPlan(data.plan);
         setPlanState("review");
         return; // Wait for user to approve plan
