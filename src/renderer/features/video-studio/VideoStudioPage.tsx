@@ -115,11 +115,11 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
                 <span className={`vs-badge vs-badge--${project.status}`}>{t(`status.${project.status}`, { defaultValue: project.status })}</span>
                 {project.series && project.series.episode > 1 && <span className="vs-badge">{t("episode", { n: project.series.episode })}</span>}
               </div>
-              <nav className="vs-tabs" role="tablist">
+              <div className="vs-tabs" role="tablist">
                 {(["story", "characters", "timeline", "render", "lab"] as Tab[]).map(k => (
                   <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}>{t(`tabs.${k}`)}</button>
                 ))}
-              </nav>
+              </div>
               {tab === "story" && <SceneLibrary project={project} busy={busy || !!polling} onSave={(id, patch) => act(async () => {
                 await call(`/projects/${project.id}/scenes/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
                 await open(project.id);
@@ -321,7 +321,9 @@ function RenderQueue({ project, orgHeaders, busy, onRender, onCancel }: {
           {project.metrics?.total_seconds !== undefined && (
             <p className="vs-muted">{t("metrics", { seconds: project.metrics.total_seconds, mb: project.metrics.peak_rss_mb, engine: project.metrics.generator })}</p>
           )}
-          {url && <video src={url} controls playsInline className="vs-video" />}
+          {/* Captions are burned into the picture by the composer, so there is no separate track. */}
+          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+          {url && <video src={url} controls playsInline className="vs-video" aria-label={t("player")} />}
         </div>
       )}
       <details><summary>{t("log")}</summary>

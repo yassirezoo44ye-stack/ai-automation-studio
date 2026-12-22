@@ -13,7 +13,7 @@ from app.cinema import composer, model_lab, pipeline, providers, sound, vision
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
 from app.cinema.motion import camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
-from app.cinema.story import build_character, direct, write_script
+from app.cinema.story import build_character, write_script
 
 HAS_FFMPEG = all(map(shutil.which, ("ffmpeg", "ffprobe")))
 

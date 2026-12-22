@@ -75,7 +75,7 @@ async def test_create_plan_edit_and_render(client):
 async def test_other_user_cannot_see_or_change_the_project(client):
     c, _, _ = client
     async with c:
-        pid = (await c.post("/api/cinema/projects", json={"idea": "سر", "use_ai_writer": False})).json()["id"]
+        pid = (await c.post("/api/cinema/projects", json={"idea": "سر الفنار", "use_ai_writer": False})).json()["id"]
         other = {"X-Fixture-User": OTHER}
         assert (await c.get(f"/api/cinema/projects/{pid}", headers=other)).status_code == 404
         assert (await c.patch(f"/api/cinema/projects/{pid}/scenes/s1", json={"camera": "pan"}, headers=other)).status_code == 404

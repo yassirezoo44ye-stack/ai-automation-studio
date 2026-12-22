@@ -68,11 +68,11 @@ def _palette(name: str) -> list[str]:
     return out
 
 
-def _hsl_hex(h: float, s: float, l: float) -> str:
-    s, l = s / 100, l / 100
-    c = (1 - abs(2 * l - 1)) * s
+def _hsl_hex(h: float, s: float, lum: float) -> str:
+    s, lum = s / 100, lum / 100
+    c = (1 - abs(2 * lum - 1)) * s
     x = c * (1 - abs((h / 60) % 2 - 1))
-    m = l - c / 2
+    m = lum - c / 2
     r, g, b = [(c, x, 0), (x, c, 0), (0, c, x), (0, x, c), (x, 0, c), (c, 0, x)][int(h // 60) % 6]
     return "#{:02x}{:02x}{:02x}".format(*(round((v + m) * 255) for v in (r, g, b)))
 

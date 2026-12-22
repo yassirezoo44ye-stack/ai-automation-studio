@@ -29,6 +29,10 @@ EDITABLE = {"title", "description", "narration", "dialogue", "camera", "lighting
 PARTICLES = {"climax": "sparks", "rising": "dust", "resolution": None, "setup": None, "inciting": None}
 
 
+def _never() -> bool:
+    return False
+
+
 class Cancelled(Exception):
     pass
 
@@ -131,7 +135,7 @@ def _approved(state: dict[str, Any], est: dict[str, Any]) -> bool:
 class RenderContext:
     workdir: Path
     checkpoint: Callable[[dict[str, Any]], Awaitable[None]] | None = None
-    cancelled: Callable[[], bool] = lambda: False
+    cancelled: Callable[[], bool] = _never
     quality: str = "preview"
     max_retries: int = 2
     generator: Any = None                  # override (tests, or a forced model)

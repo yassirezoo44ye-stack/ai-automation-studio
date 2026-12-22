@@ -122,5 +122,6 @@
   },
   "runnable": "Yes",
   "paidProviders": "Optional paid providers",
-  "paidNote": "Extras only. Each one stays off until its key is set, and Flow asks before any spend."
+  "paidNote": "Extras only. Each one stays off until its key is set, and Flow asks before any spend.",
+  "player": "Video player, captions are part of the picture"
 }
