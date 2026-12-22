@@ -46,7 +46,9 @@
     "scopesLabel": "الصلاحيات:",
     "cancel": "إلغاء",
     "connect": "اتصال",
-    "connecting": "جارٍ الاتصال…"
+    "connecting": "جارٍ الاتصال…",
+    "oauthIntro": "بتسجل دخولك في {{name}} على صفحته وتختار وش يقدر Flow يوصل له. Flow ما يشوف كلمة مرورك.",
+    "oauthContinue": "متابعة إلى {{name}}"
   },
   "search": {
     "placeholder": "ابحث في التكاملات…"
@@ -80,5 +82,10 @@
     "githubTokenPlaceholder": "رمز محدود لمستودع واحد (Issues: قراءة وكتابة)",
     "githubRepo": "المستودع",
     "githubRepoPlaceholder": "owner/name"
+  },
+  "oauthResult": {
+    "connected": "تم الربط وصار حسابك مربوط.",
+    "cancelled": "انلغى الربط.",
+    "failed": "ما اكتمل الربط. حاول مرة ثانية."
   }
 }
