@@ -214,12 +214,15 @@ export function KpiCard({
  * visual enter effect (opacity 0→1, translateY 8px→0) with reduced-motion
  * support via @media (prefers-reduced-motion: reduce).
  */
-export function PageTransition({ children, pageKey }: { children: ReactNode; pageKey: string }) {
+export function PageTransition({ children, pageKey, label }: { children: ReactNode; pageKey: string; label: string }) {
   return (
     <div
       key={pageKey}
       className="page-enter"
-      style={{ height: "100%", minHeight: 0, display: "flex", flexDirection: "column" }}
+      role="region"
+      aria-label={label}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A labelled scroll region needs keyboard focus.
+      tabIndex={0}
     >
       {children}
     </div>

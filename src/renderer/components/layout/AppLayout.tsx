@@ -227,7 +227,7 @@ function WorkspaceContent() {
   //     the new div with a CSS enter animation. No imperative removeChild races possible.
   //     ErrorBoundary[key=page] still resets on navigation (test guard preserved).
   return (
-    <PageTransition pageKey={page}>
+    <PageTransition pageKey={page} label={t(`sidebar.nav.${PAGE_NAV_KEY[page] ?? page}`)}>
       <ErrorBoundary key={page} name={page}>
         <Suspense fallback={fallback}>
           {page === "home"          && <HomePage />}

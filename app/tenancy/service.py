@@ -218,8 +218,15 @@ class TenancyService:
             raise TenancyError("not a member of this organization", 403)
         if ROLE_RANK[actor_role] > ROLE_RANK["admin"]:
             raise TenancyError("insufficient permissions to manage members", 403)
-        if ROLE_RANK[new_role] < ROLE_RANK[actor_role]:
-            raise TenancyError("cannot assign a role above your own", 403)
+        if actor_role != "owner":
+            # Non-owners manage only members strictly below them, and only
+            # into roles strictly below their own — otherwise an admin could
+            # demote the owner (then remove them) or mint peer admins.
+            if ROLE_RANK[new_role] <= ROLE_RANK[actor_role]:
+                raise TenancyError("you can only assign roles below your own", 403)
+            target_role = await self.get_member_role(org_id, member_user_id)
+            if target_role is not None and ROLE_RANK[target_role] <= ROLE_RANK[actor_role]:
+                raise TenancyError("you cannot change the role of a member at or above your level", 403)
         from app.core.db import acquire_scoped
         async with acquire_scoped(org_id) as conn:
             result = await conn.execute(
@@ -243,6 +250,9 @@ class TenancyService:
         target_role = await self.get_member_role(org_id, member_user_id)
         if target_role == "owner":
             raise TenancyError("the owner cannot be removed", 403)
+        if actor_role != "owner" and target_role is not None \
+                and ROLE_RANK[target_role] <= ROLE_RANK[actor_role]:
+            raise TenancyError("you cannot remove a member at or above your level", 403)
         from app.core.db import acquire_scoped
         async with acquire_scoped(org_id) as conn:
             await conn.execute(

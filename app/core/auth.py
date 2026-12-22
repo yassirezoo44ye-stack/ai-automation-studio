@@ -33,10 +33,25 @@ def derive_fernet_key(namespace: str = "") -> bytes:
     return base64.urlsafe_b64encode(digest)
 
 
+# Per-email revocation time for subscription tokens. Sub tokens are
+# stateless HMAC tokens; without this, a token minted before a password
+# change, reset or "sign out everywhere" kept working until it expired
+# (up to TOKEN_TTL). Mirrors jwt_utils' in-process access-token revocation.
+_sub_revoked_before: dict[str, float] = {}
+
+
+def revoke_sub_tokens(email: str) -> None:
+    """Invalidate every subscription token issued to *email* so far."""
+    if email:
+        _sub_revoked_before[email.strip().lower()] = _time.time()
+
+
 def make_token(email: str, trial: bool, days_remaining: int) -> str:
+    now = _time.time()
     payload = {
         "e":     email,
-        "exp":   int(_time.time()) + TOKEN_TTL,
+        "iat":   now,
+        "exp":   int(now) + TOKEN_TTL,
         "trial": trial,
         "dr":    days_remaining,
     }
@@ -55,6 +70,12 @@ def verify_token(token: str) -> dict | None:
         payload = json.loads(base64.urlsafe_b64decode(padded))
         if payload["exp"] < int(_time.time()):
             return None
+        revoked = _sub_revoked_before.get(str(payload.get("e", "")).strip().lower())
+        if revoked is not None:
+            # Tokens minted before iat existed are dated from their expiry.
+            issued = float(payload.get("iat", payload["exp"] - TOKEN_TTL))
+            if issued <= revoked:
+                return None
         return payload
     except Exception:
         return None
