@@ -13,6 +13,8 @@ import { AuthPage }      from "./features/auth/AuthPage";
 import { LandingPage }   from "./features/landing/LandingPage";
 import { LoadingSpinner } from "./shared/ui/LoadingSpinner";
 import { initialAuthView } from "./features/auth/safeRedirect";
+import { LegalPage } from "./features/legal/LegalPage";
+import { legalDocForPath } from "./features/legal/legalContent";
 import "./design-system.css";
 
 
@@ -34,6 +36,10 @@ function AppInner() {
       setAuthView("login");
     }} />;
   }
+
+  // Privacy policy and terms are public and must not wait for auth.
+  const legalDoc = legalDocForPath(window.location.pathname);
+  if (legalDoc) return <LegalPage doc={legalDoc} />;
 
   // Deep-link routing is handled by AppContext (URL ↔ page sync).
   // The OAuth callback and reset-password paths are handled by AuthContext

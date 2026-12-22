@@ -195,6 +195,9 @@
   },
   "footer": {
     "tagline": "Automate your agency.",
-    "copyright": "© {{year}} Flow. All rights reserved."
+    "copyright": "© {{year}} Flow. All rights reserved.",
+    "legal": "Legal",
+    "privacy": "Privacy policy",
+    "terms": "Terms of use"
   }
 }
