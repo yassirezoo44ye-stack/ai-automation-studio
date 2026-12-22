@@ -20,6 +20,7 @@ resume after a stop or restart, cancel between scenes, bounded retries
 | Generation | Flow's procedural painter (stylised scenes, controllable elements, characters as separate layers). Not a diffusion model. |
 | Motion | MiDaS small depth (ONNX, MIT) → 2.5D parallax camera (pan, tilt, zoom, dolly, tracking, orbit, close-up, wide); character bob/walk; particle physics; OpenCV optical-flow frame interpolation (12 → 24 fps); Lucas-Kanade tracking |
 | Sound | eSpeak NG (or Piper if a voice is configured), noise reduction, loudness normalisation, ambience, lip sync driven by the voice envelope for Flow characters |
+| Upscale | Real-ESRGAN general x4v3 (BSD-3) converted to ONNX by Flow without PyTorch; keyframes smaller than the shot, and every frame in the "enhanced" render |
 | Composer | FFmpeg crossfades, Arabic captions (libass), grading per light, 16:9 / 9:16 / 1:1, H.264 MP4 |
 | Quality | Per scene: duration, resolution, black frames, frozen motion, flicker, sharpness, loudness, character drift. Export: duration, codecs, clean decode |
 
@@ -29,14 +30,14 @@ Diffusers runners for SD 1.5 and FLUX.1 schnell (keyframes) and Wan2.1 T2V 1.3B
 meets its requirements and the weights are in `FLOW_MODEL_DIR`.
 
 ## Not built yet
-Pose estimation, learned interpolation (RIFE) and upscaling (Real-ESRGAN),
+Pose estimation, learned interpolation (RIFE),
 photoreal lip sync, quantisation, LoRA fine-tuning, dataset management, GPU
 scheduling, commercial provider network adapters.
 
 ## Licences (checked against upstream; re-check per version)
 Wan2.1 Apache-2.0 · LTX-Video LTXV Open Weights (conditional, not adopted) ·
 HunyuanVideo Tencent community licence (excludes EU/UK/South Korea, not adopted) ·
-SD 1.5 CreativeML OpenRAIL-M · FLUX.1 schnell Apache-2.0 (dev is non-commercial,
+Real-ESRGAN BSD-3 (adopted, general x4v3) · SD 1.5 CreativeML OpenRAIL-M · FLUX.1 schnell Apache-2.0 (dev is non-commercial,
 excluded) · MiDaS MIT · Depth Anything V2 Small Apache-2.0 (Base/Large are
 non-commercial) · RIFE MIT · Real-ESRGAN BSD-3 · eSpeak NG GPL-3.0 (separate
 program) · Piper MIT (voices vary) · ComfyUI GPL-3.0 and Blender GPL (not adopted).
@@ -44,5 +45,7 @@ program) · Piper MIT (voices vary) · ComfyUI GPL-3.0 and Blender GPL (not adop
 ## Measured (4 vCPU Xeon, no GPU, Dec 22 2026)
 30.0 s, 1280×720, 24 fps, five scenes: 150 s to produce (5× real time), peak
 memory 786 MB, cost $0. Preview (640×360, 12 fps): 16 s, 311 MB.
+Enhanced (animated at 320×180, Real-ESRGAN ×4 on all 720 frames): 313 s,
+peak 811 MB, $0; about 0.4 s per frame for the model.
 Render's starter plan (512 MB) is too small for final renders; use a worker
 with at least 2 GB, or previews only.
