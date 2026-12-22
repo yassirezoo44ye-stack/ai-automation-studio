@@ -66,6 +66,19 @@ def is_public_integration_request(method: str, path: str) -> bool:
         r"/api/orgs/[0-9a-fA-F-]{36}/integrations/[a-z0-9-]{1,40}/webhook", path))
 
 
+def _public_url(request: Request, name: str, **params: str) -> str:
+    """Absolute URL of one of our routes as Google must see it.
+
+    Behind Render's proxy request.url_for can come out as http://, which
+    Google rejects and the frontend refuses. APP_URL is the backend's public
+    base (the sign-in flow uses it too), so prefer it when it is https.
+    """
+    base = os.getenv("APP_URL", "").strip().rstrip("/")
+    if base.startswith("https://"):
+        return base + str(request.app.url_path_for(name, **params))
+    return str(request.url_for(name, **params))
+
+
 def _oauth_provider(provider_id: str):
     provider = get_integration_registry().get(provider_id)
     if provider is None or not hasattr(provider, "oauth_config"):
@@ -123,7 +136,7 @@ async def start(
         log.error("integration oauth start failed: %s", type(exc).__name__)
         raise HTTPException(503, "Connection temporarily unavailable; retry") from None
     response.headers["Cache-Control"] = "no-store"
-    return {"auth_url": str(request.url_for("integration_oauth_authorize", provider_id=provider_id)),
+    return {"auth_url": _public_url(request, "integration_oauth_authorize", provider_id=provider_id),
             "ticket": ticket}
 
 
@@ -141,7 +154,7 @@ async def authorize(
         raise HTTPException(503, "Connection temporarily unavailable; retry") from None
     if not isinstance(data, dict) or data.get("provider_id") != provider_id:
         raise HTTPException(400, "Invalid or expired connection ticket")
-    redirect_uri = str(request.url_for("integration_oauth_callback", provider_id=provider_id))
+    redirect_uri = _public_url(request, "integration_oauth_callback", provider_id=provider_id)
     target = build_authorize_url(provider.oauth_config(redirect_uri), state=data["state"])
     resp = RedirectResponse(target, status_code=303,
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
@@ -171,7 +184,7 @@ async def callback(
         log.warning("integration oauth: state or binding mismatch provider=%s", provider_id)
         return _back_to_app("failed", provider_id)
 
-    redirect_uri = str(request.url_for("integration_oauth_callback", provider_id=provider_id))
+    redirect_uri = _public_url(request, "integration_oauth_callback", provider_id=provider_id)
     try:
         token = await exchange_code_for_token(provider.oauth_config(redirect_uri), code=code)
     except (httpx.HTTPError, KeyError, ValueError) as exc:

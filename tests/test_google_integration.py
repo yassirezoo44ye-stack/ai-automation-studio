@@ -41,6 +41,7 @@ def google_app(monkeypatch):
     monkeypatch.setenv("GOOGLE_INTEGRATION_CLIENT_ID", "cid.apps.googleusercontent.com")
     monkeypatch.setenv("GOOGLE_INTEGRATION_CLIENT_SECRET", "test-client-secret")
     monkeypatch.setenv("FRONTEND_URL", "https://flow.example")
+    monkeypatch.delenv("APP_URL", raising=False)
 
 
 @pytest.fixture
@@ -358,3 +359,22 @@ def test_callback_does_not_echo_unknown_provider_text(app_client):
     assert target.netloc == "flow.example" and target.path == "/integrations"
     assert parse_qs(target.query) == {"oauth": ["failed"]}
     assert service.calls == []
+
+
+def test_urls_use_the_public_app_url_behind_a_proxy(app_client, monkeypatch):
+    # Render terminates TLS, so the app may see http://; Google needs the https APP_URL.
+    monkeypatch.setenv("APP_URL", "https://api.flow.example/")
+    client, store, service, org_id, user_id = app_client
+    started = _start(client, org_id)
+    assert started["auth_url"] == "https://api.flow.example/api/integrations/oauth/google/authorize"
+    res = _authorize(client, started["ticket"])
+    assert res.status_code == 303
+    params = parse_qs(urlsplit(res.headers["location"]).query)
+    assert params["redirect_uri"] == ["https://api.flow.example/api/integrations/oauth/google/callback"]
+
+
+def test_urls_ignore_a_non_https_app_url(app_client, monkeypatch):
+    monkeypatch.setenv("APP_URL", "http://localhost:8000")
+    client, store, service, org_id, user_id = app_client
+    started = _start(client, org_id)
+    assert started["auth_url"] == "http://testserver/api/integrations/oauth/google/authorize"
