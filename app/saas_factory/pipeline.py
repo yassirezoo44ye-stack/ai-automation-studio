@@ -83,6 +83,21 @@ def _extract_json(text: str) -> dict[str, Any]:
         return {"raw": text.strip()}
 
 
+def _valid_blueprint(data: dict[str, Any]) -> bool:
+    """Reject fallback/raw responses and incomplete structured blueprints."""
+    required = {
+        "problem_statement": str,
+        "user_stories": list,
+        "architecture": dict,
+        "db_schema": list,
+        "api_endpoints": list,
+        "ui_screens": list,
+        "auth_strategy": str,
+        "billing_tiers": list,
+    }
+    return all(isinstance(data.get(key), kind) for key, kind in required.items())
+
+
 # ── Pipeline class ─────────────────────────────────────────────────────────────
 
 class SaasFactoryPipeline:
@@ -163,7 +178,7 @@ class SaasFactoryPipeline:
         """Resume a FAILED project from its last checkpoint."""
         async with self._pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT id, idea_text, phase, checkpoint FROM saas_factory_projects "
+                "SELECT id, idea_text, phase, checkpoint, app_builder_app_id FROM saas_factory_projects "
                 "WHERE id=$1 AND org_id=$2",
                 uuid.UUID(project_id), uuid.UUID(org_id),
             )
@@ -173,6 +188,17 @@ class SaasFactoryPipeline:
             raise ValueError(f"Cannot resume project in phase {row['phase']}")
 
         checkpoint = json.loads(row["checkpoint"] or "{}")
+        # Older versions saved an unparseable blueprint as {"raw": ...} and
+        # marked it complete. Regenerate it on the same project before building,
+        # but do not invalidate planning history for an existing generated app.
+        repair_blueprint = (
+            isinstance(checkpoint.get("BLUEPRINT"), dict)
+            and "raw" in checkpoint["BLUEPRINT"]
+            and "BUILDING" not in checkpoint
+            and not row["app_builder_app_id"]
+        )
+        if repair_blueprint:
+            checkpoint.pop("BLUEPRINT")
         # Find the last completed phase so we restart from the next one.
         # BUILDING is only counted as done when its build_status is "completed".
         last_done = None
@@ -190,8 +216,8 @@ class SaasFactoryPipeline:
             async with self._pool.acquire() as conn:
                 await conn.execute(
                     "UPDATE saas_factory_projects SET phase=$1, error_message=NULL, "
-                    "updated_at=now() WHERE id=$2 AND org_id=$3",
-                    resume_phase, uuid.UUID(project_id), uuid.UUID(org_id),
+                    "updated_at=now(), checkpoint=$4 WHERE id=$2 AND org_id=$3",
+                    resume_phase, uuid.UUID(project_id), uuid.UUID(org_id), json.dumps(checkpoint),
                 )
             coro = self._run_pipeline_guarded(
                 project_id, org_id, user_id, row["idea_text"],
@@ -337,7 +363,21 @@ class SaasFactoryPipeline:
             model="claude-sonnet-4-6",
         )
         resp = await self._gw.complete(req, org_id=org_id, user_id=user_id)
-        return _extract_json(resp.content)
+        blueprint = _extract_json(resp.content)
+        if not _valid_blueprint(blueprint):
+            retry = req.model_copy(update={
+                "max_tokens": 4000,
+                "temperature": 0.1,
+                "messages": [*req.messages, Message(
+                    role="user",
+                    content="Regenerate a complete compact JSON blueprint with all required keys. No markdown.",
+                )],
+            })
+            resp = await self._gw.complete(retry, org_id=org_id, user_id=user_id)
+            blueprint = _extract_json(resp.content)
+        if not _valid_blueprint(blueprint):
+            raise ValueError("Could not generate a complete blueprint. Resume this project to try again.")
+        return blueprint
 
     # ── Phase 3 — BUILDING ─────────────────────────────────────────────────────
 

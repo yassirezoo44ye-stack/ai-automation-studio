@@ -6,8 +6,7 @@ Covers the four paths through generate_spec():
   2. Broken JSON (unescaped quote) first attempt,
      valid JSON on retry                        → returns AppSpec (retry path)
   3. Broken JSON on both attempts               → raises ValueError (retry exhausted)
-  4. Truncated JSON on first attempt            → raises ValueError immediately,
-                                                  no second gateway call
+  4. Truncated JSON on first attempt            → bounded compact regeneration
 
 No live DB, no network, no AI calls.
 """
@@ -170,32 +169,36 @@ async def test_generate_spec_both_attempts_fail():
     assert svc._gw.complete.call_count == 2
 
 
-async def test_generate_spec_truncated_response_no_retry():
-    """
-    Truncated response → _looks_truncated returns True → ValueError raised
-    immediately with 'cut off' message, without a second gateway call.
-
-    This is the critical path: retrying a truncated response would fail
-    (the model would just produce another truncated response), so the function
-    correctly aborts early and asks the user to simplify their description.
-    """
+async def test_generate_spec_truncated_response_recovers_once():
+    """Regenerate a compact full spec, without re-sending incomplete JSON."""
     svc = _make_service()
-    svc._gw.complete = mock.AsyncMock(
-        return_value=_gateway_response(_TRUNCATED)
-    )
-
-    with pytest.raises(ValueError, match="cut off"):
-        await svc.generate_spec(
-            "very complex enterprise app with many features",
-            org_id="org-1",
-            user_id="user-1",
+    svc._gw.complete = mock.AsyncMock(side_effect=[
+        _gateway_response(_TRUNCATED),
+        _gateway_response(_VALID_SPEC),
+    ])
+    _cr = mock.MagicMock(side_effect=lambda **kw: type("R", (), kw)())
+    _msg = mock.MagicMock(side_effect=lambda **kw: type("M", (), kw)())
+    with mock.patch.dict(_ab_globals, {"CompletionRequest": _cr, "Message": _msg}):
+        spec = await svc.generate_spec(
+            "منصة إنتاج فيديو تشمل الحركة والصوت وتوليد المشاهد",
+            include_automation=True, org_id="org-1", user_id="user-1",
         )
+    assert spec.name == "inventory_app"
+    assert svc._gw.complete.call_count == 2
+    first, retry = [call[0][0] for call in svc._gw.complete.call_args_list]
+    assert first.max_tokens == 4096
+    assert retry.max_tokens == 8192
+    assert first.messages[0].content == retry.messages[0].content
+    assert all(m.role != "assistant" for m in retry.messages)
+    assert "compact" in retry.messages[-1].content
 
-    # Only one gateway call — no retry attempted on truncation
-    assert svc._gw.complete.call_count == 1, (
-        "generate_spec must NOT retry a truncated response; "
-        "retrying would waste a token budget on a response that cannot be fixed"
-    )
+
+async def test_generate_spec_repeated_truncation_fails_without_third_call():
+    svc = _make_service()
+    svc._gw.complete = mock.AsyncMock(return_value=_gateway_response(_TRUNCATED))
+    with pytest.raises(ValueError, match="cut off"):
+        await svc.generate_spec("video studio", org_id="org-1", user_id="user-1")
+    assert svc._gw.complete.call_count == 2
 
 
 async def test_generate_spec_include_automation_appends_to_prompt():
