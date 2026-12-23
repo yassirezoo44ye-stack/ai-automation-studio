@@ -1,13 +1,13 @@
 /**
  * ChatTab — a streamed reply in a brand-new conversation stays visible.
  *
- * Regression: the stream's conv_id event switches activeConv, which loads the
- * conversation's messages. The server has only the user message at that point
- * (the reply is saved when the stream ends), and that load used to replace the
- * on-screen messages — wiping the streaming reply until the conversation was
- * reopened.
+ * Regression: the stream's conv_id event switches activeConv. Loading that
+ * conversation's messages then returned only the user message (the reply is
+ * saved when the stream ends) and replaced the on-screen messages, wiping the
+ * streaming reply until the conversation was reopened. A stream now owns its
+ * new conversation's local messages, so history is not refetched mid-stream.
  */
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import i18n from "../../../../i18n";
 import { ToastCtx } from "../../../../contexts/toast";
@@ -67,16 +67,22 @@ describe("ChatTab — streaming into a new conversation", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
 
     await screen.findByText(/Here is the weekly plan\./);
-
-    // Whether or not ChatTab fetches the new conversation's history (main
-    // skips that fetch while the stream owns the conversation), a user-only
-    // server copy arriving late must not wipe the streamed reply.
+    // Even if a history load were in flight, resolving it with the
+    // server's user-only copy must not replace the streamed reply.
     await act(async () => {
       resolveLoad([{ id: "u-1", role: "user", content: "Plan the week" }]);
-      await new Promise(r => setTimeout(r, 0));
+      await Promise.resolve();
     });
 
-    expect(screen.getByText(/Here is the weekly plan\./)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/Here is the weekly plan\./)).toBeInTheDocument());
+    expect(apiJSON).not.toHaveBeenCalledWith("/api/conversations/c-1/messages");
     expect(screen.getByText("Plan the week")).toBeInTheDocument();
   });
+});
+
+it("keeps chat available when conversation history is not an array", async () => {
+  apiJSON.mockResolvedValueOnce({ conversations: [] });
+  render(<ToastCtx.Provider value={vi.fn()}><ChatTab agents={[]} projects={[]} /></ToastCtx.Provider>);
+  expect(await screen.findByText(/Failed to load conversations/)).toBeVisible();
+  expect(screen.getByLabelText(/^Message…/)).toBeVisible();
 });

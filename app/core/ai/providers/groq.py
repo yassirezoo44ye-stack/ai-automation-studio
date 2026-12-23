@@ -21,6 +21,7 @@ from app.ai.models import (
     ToolCall, UsageStats, Message,
 )
 from app.ai.providers.base import BaseProvider
+from app.ai.tool_messages import StreamedToolCalls, to_openai_chat
 
 log = logging.getLogger(__name__)
 
@@ -37,19 +38,8 @@ _PRICING: dict[str, tuple[float, float]] = {
 
 
 def _to_messages(messages: list[Message]) -> list[dict[str, Any]]:
-    result = []
-    for m in messages:
-        if isinstance(m.content, str):
-            result.append({"role": m.role, "content": m.content})
-        else:
-            parts = []
-            for part in m.content:
-                if part.type == "text":
-                    parts.append({"type": "text", "text": part.text})
-                elif part.type == "image_url":
-                    parts.append({"type": "image_url", "image_url": {"url": part.url}})
-            result.append({"role": m.role, "content": parts})
-    return result
+    # Shared OpenAI-compatible conversion, tool round trip included.
+    return to_openai_chat(messages)
 
 
 def _to_tools(tools: list) -> list[dict[str, Any]]:
@@ -156,6 +146,7 @@ class GroqProvider(BaseProvider):
         model_id = self.resolve_model(request.model)
 
         in_tokens = out_tokens = 0
+        streamed_calls = StreamedToolCalls()
 
         async with httpx.AsyncClient(timeout=request.timeout) as client:
             async with client.stream(
@@ -182,11 +173,18 @@ class GroqProvider(BaseProvider):
                     if text:
                         yield StreamChunk(type="delta", text=text)
                         out_tokens += 1
+                    for tc in delta.get("tool_calls") or []:
+                        fn = tc.get("function") or {}
+                        streamed_calls.add(tc.get("index"), tc.get("id"),
+                                           fn.get("name"), fn.get("arguments"))
 
                     usage_d = chunk.get("usage", {})
                     if usage_d:
                         in_tokens  = usage_d.get("prompt_tokens", in_tokens)
                         out_tokens = usage_d.get("completion_tokens", out_tokens)
+
+        for call in streamed_calls.finish():
+            yield StreamChunk(type="tool_call", tool_call=call)
 
         yield StreamChunk(
             type="usage",

@@ -4,7 +4,7 @@ from .events import (
     ProviderSelected, ProviderFailed, ModelSelected,
     PromptStarted, PromptCompleted,
     StreamStarted, StreamEnded,
-    ToolCalled, ToolFinished,
+    ToolCalled, ToolFinished, ToolLoopFinished,
     ConversationCreated, ConversationArchived,
     MemoryUpdated, PromptSaved,
 )
@@ -15,7 +15,7 @@ __all__ = [
     "ProviderSelected", "ProviderFailed", "ModelSelected",
     "PromptStarted", "PromptCompleted",
     "StreamStarted", "StreamEnded",
-    "ToolCalled", "ToolFinished",
+    "ToolCalled", "ToolFinished", "ToolLoopFinished",
     "ConversationCreated", "ConversationArchived",
     "MemoryUpdated", "PromptSaved",
 ]

@@ -19,6 +19,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from app.core.auth import extract_auth_credentials, verify_token
 from app.core.api_keys import extract_raw_api_key, has_api_key_header, validate_api_key
 from app.integrations.social.oauth_handoff import is_public_social_oauth_request
+from app.routers.integrations_oauth import is_public_integration_request
 from app.core.config import (
     APP_URL, DATABASE_URL, DIST_DIR, EXTRA_CORS_ORIGINS, FRONTEND_URL, PUBLIC_PREFIXES, WORKSPACES,
 )
@@ -342,6 +343,9 @@ async def lifespan(app: FastAPI):
     # pool and schema are initialised (tools need the service layer at call time,
     # not at import time, but we register early so the kernel can discover them).
     import app.ai.tools_device_control  # noqa: F401 — side-effect import
+    # search_web: the external-source tool the builtin research/analysis
+    # agents are configured with (free: Wikipedia, or Brave with a key).
+    import app.ai.tools_research  # noqa: F401 — side-effect import
 
     # ── Event bus (Redis Streams when available) ────────────────────────────
     from app.core.events import get_event_bus
@@ -424,6 +428,15 @@ async def lifespan(app: FastAPI):
     from app.integrations.sync_engine import get_sync_engine
     from app.integrations.health import register_integration_health_probe
     get_integration_registry().register(WebhookRelayProvider())
+    # Telegram, n8n and GitHub: sends are dry runs unless the caller confirms.
+    from app.integrations.n8n_provider import N8nProvider
+    from app.integrations.telegram_provider import TelegramProvider
+    get_integration_registry().register(TelegramProvider())
+    get_integration_registry().register(N8nProvider())
+    from app.integrations.github_provider import GitHubProvider
+    get_integration_registry().register(GitHubProvider())
+    from app.integrations.google_provider import GoogleProvider
+    get_integration_registry().register(GoogleProvider())
     get_sync_engine(pool).start()
     register_integration_health_probe()
 
@@ -716,6 +729,7 @@ def create_app() -> FastAPI:
         if (path.startswith("/api/")
                 and not any(path.startswith(p) for p in PUBLIC_PREFIXES)
                 and not is_public_social_oauth_request(request.method, path)
+                and not is_public_integration_request(request.method, path)
                 and not study_library_router.is_public_study_request(request.method, path)
                 and not study_library_router.is_study_publish_request(request)):
             sub_token, bearer = extract_auth_credentials(request)
@@ -817,6 +831,9 @@ def create_app() -> FastAPI:
     app.include_router(notifications_router.router)
     app.include_router(team_chat_router.router)
     app.include_router(integrations_router.router)
+    from app.routers import integrations_oauth as integrations_oauth_router
+    app.include_router(integrations_oauth_router.start_router)
+    app.include_router(integrations_oauth_router.router)
     app.include_router(app_builder_router.router)
     app.include_router(ws_ticket_router.router)
     app.include_router(training_router.router)

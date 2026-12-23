@@ -23,7 +23,7 @@ from app.core.ai.events.bus import bus
 from app.core.ai.events.events import (
     PromptCompleted, PromptStarted,
     StreamStarted, StreamEnded,
-    ToolFinished,
+    ToolFinished, ToolLoopFinished,
 )
 
 log = logging.getLogger(__name__)
@@ -73,6 +73,8 @@ class TelemetryService:
         self._counters: dict[str, int | float] = defaultdict(int)
         self._latencies: list[float] = []
         self._tool_latencies: dict[str, list[float]] = defaultdict(list)
+        self._tool_outcomes: dict[str, dict[str, int]] = defaultdict(lambda: {"ok": 0, "failed": 0})
+        self._loops: dict[str, int | float] = defaultdict(int)
 
         self._register_handlers()
 
@@ -84,6 +86,7 @@ class TelemetryService:
         bus.subscribe(StreamStarted,   self._on_stream_started)
         bus.subscribe(StreamEnded,     self._on_stream_ended)
         bus.subscribe(ToolFinished,    self._on_tool_finished)
+        bus.subscribe(ToolLoopFinished, self._on_tool_loop_finished)
 
     async def _on_prompt_started(self, event: PromptStarted) -> None:
         self._in_flight[event.request_id] = RequestMetrics(
@@ -124,8 +127,21 @@ class TelemetryService:
 
     async def _on_tool_finished(self, event: ToolFinished) -> None:
         self._counters["total_tool_calls"] += 1
+        self._tool_outcomes[event.tool_name]["ok" if event.success else "failed"] += 1
         if event.latency_ms:
-            self._tool_latencies[event.tool_name].append(event.latency_ms)
+            latencies = self._tool_latencies[event.tool_name]
+            latencies.append(event.latency_ms)
+            if len(latencies) > 1000:
+                del latencies[:500]
+
+    async def _on_tool_loop_finished(self, event: ToolLoopFinished) -> None:
+        self._loops["loops"] += 1
+        self._loops["rounds"] += event.rounds
+        self._loops["tool_calls"] += event.tool_calls
+        self._loops["failures"] += event.failures
+        self._loops["skipped_repeats"] += event.skipped_repeats
+        self._loops["duration_ms"] += event.duration_ms
+        self._loops[f"stop.{event.stop_reason}"] += 1
 
     # ── Metrics API ───────────────────────────────────────────────────────────
 
@@ -165,18 +181,40 @@ class TelemetryService:
 
     def tool_stats(self) -> dict[str, dict]:
         result = {}
-        for name, latencies in self._tool_latencies.items():
+        for name in set(self._tool_latencies) | set(self._tool_outcomes):
+            latencies = self._tool_latencies.get(name, [])
+            outcome = self._tool_outcomes.get(name, {"ok": 0, "failed": 0})
+            total = outcome["ok"] + outcome["failed"]
             result[name] = {
-                "calls": len(latencies),
+                "calls": total or len(latencies),
+                "failed": outcome["failed"],
+                "error_rate": round(outcome["failed"] / total, 3) if total else 0.0,
                 "avg_latency_ms": round(sum(latencies) / len(latencies), 1) if latencies else 0.0,
                 "max_latency_ms": round(max(latencies), 1) if latencies else 0.0,
             }
         return result
 
+    def agent_loop_stats(self) -> dict[str, float | int]:
+        """Health of agent tool loops: how often they finish cleanly."""
+        loops = int(self._loops["loops"])
+        calls = int(self._loops["tool_calls"])
+        return {
+            "loops": loops,
+            "avg_rounds": round(self._loops["rounds"] / loops, 2) if loops else 0.0,
+            "avg_duration_ms": round(self._loops["duration_ms"] / loops, 1) if loops else 0.0,
+            "tool_calls": calls,
+            "tool_failure_rate": round(self._loops["failures"] / calls, 3) if calls else 0.0,
+            "skipped_repeats": int(self._loops["skipped_repeats"]),
+            "hit_round_limit": int(self._loops["stop.max_rounds"]),
+            "round_limit_rate": round(self._loops["stop.max_rounds"] / loops, 3) if loops else 0.0,
+        }
+
     def reset_counters(self) -> None:
         self._counters.clear()
         self._latencies.clear()
         self._tool_latencies.clear()
+        self._tool_outcomes.clear()
+        self._loops.clear()
 
 
 # Module-level singleton (pool set at app startup via platform.init())

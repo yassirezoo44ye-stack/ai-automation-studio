@@ -24,14 +24,43 @@ class UnsafeUrlError(ValueError):
     """Raised when a URL fails the public-reachability check."""
 
 
+_NAT64_PREFIXES = (
+    ipaddress.ip_network("64:ff9b::/96"),    # well-known NAT64 prefix
+    ipaddress.ip_network("64:ff9b:1::/48"),  # local-use NAT64 prefix
+)
+
+
+def _embedded_ipv4(ip: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
+    """IPv4 addresses an IPv6 address can be translated to on the wire:
+    IPv4-mapped (::ffff:a.b.c.d), 6to4 (2002::/16), Teredo and NAT64. A
+    private IPv4 target reached through one of these must be blocked too."""
+    found: list[ipaddress.IPv4Address] = []
+    if ip.ipv4_mapped is not None:
+        found.append(ip.ipv4_mapped)
+    if ip.sixtofour is not None:
+        found.append(ip.sixtofour)
+    if ip.teredo is not None:
+        found.extend(ip.teredo)
+    if any(ip in net for net in _NAT64_PREFIXES):
+        found.append(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+    return found
+
+
 def _is_blocked_ip(ip_str: str) -> bool:
     try:
-        ip = ipaddress.ip_address(ip_str)
+        ip = ipaddress.ip_address(ip_str.split("%", 1)[0])
     except ValueError:
         return True  # unparseable — fail closed
+    if isinstance(ip, ipaddress.IPv6Address) and any(
+        _is_blocked_ip(str(v4)) for v4 in _embedded_ipv4(ip)
+    ):
+        return True
     return (
         ip.is_private or ip.is_loopback or ip.is_link_local or
-        ip.is_multicast or ip.is_reserved or ip.is_unspecified
+        ip.is_multicast or ip.is_reserved or ip.is_unspecified or
+        # Shared address space (100.64.0.0/10, carrier-grade NAT) and other
+        # non-global ranges the flags above don't cover.
+        not ip.is_global
     )
 
 

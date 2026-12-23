@@ -82,9 +82,34 @@ it("retains the request key after a lost/failed response", async () => {
   render(<PlanRunsPanel planId="plan-one" tasks={tasks} onStarted={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Execution mode"), { target: { value: "inspect_project" } });
   fireEvent.click(screen.getByRole("checkbox"));
+  // History is now validated before a run can be submitted.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start approved run" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Start approved run" }));
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Start approved run" }));
   await screen.findByRole("button", { name: "Approve scope — Queued" });
   expect(keys).toHaveLength(2); expect(keys[0]).toBe(keys[1]);
+});
+
+it("rejects a missing run-history array without permitting a new run", async () => {
+  const previous = mockFetch.getMockImplementation()!;
+  mockFetch.mockImplementation(async (path, init) =>
+    path.endsWith("/runs") && !init?.method ? json({}) : previous(path, init));
+  render(<PlanRunsPanel planId="plan-one" tasks={tasks} onStarted={vi.fn()} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load run history");
+  fireEvent.change(screen.getByLabelText("Execution mode"), { target: { value: "inspect_project" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(screen.getByRole("button", { name: "Start approved run" })).toBeDisabled();
+  expect(mockFetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+});
+
+it("rejects a summary returned instead of a run's full detail", async () => {
+  rows = [{ ...run, status: "completed" }];
+  const previous = mockFetch.getMockImplementation()!;
+  mockFetch.mockImplementation(async (path, init) =>
+    path.endsWith("/runs/run-one") ? json(rows[0]) : previous(path, init));
+  render(<PlanRunsPanel planId="plan-one" tasks={tasks} onStarted={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Approve scope — Result ready" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load run history");
+  expect(screen.getByRole("button", { name: "Approve scope — Result ready" })).toBeVisible();
 });

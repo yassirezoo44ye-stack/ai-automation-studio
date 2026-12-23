@@ -175,7 +175,7 @@ class DeviceControlAgent(EvolvableAgent):
                 tools=list(DEVICE_CONTROL_TOOL_NAMES),
             )
             runtime = AgentRuntime(config=config)
-            result = await runtime.run(ctx.input, user_id=ctx.user_id)
+            result = await runtime.run(ctx.input, user_id=ctx.user_id, org_id=ctx.organization_id)
 
             if result.success:
                 await ctx.step("Device-control response ready", "success")

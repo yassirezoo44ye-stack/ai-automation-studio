@@ -126,6 +126,18 @@ class ToolFinished(AIEvent):
     error:       str | None = None
 
 
+@dataclass
+class ToolLoopFinished(AIEvent):
+    """One agent tool loop ended (app/core/ai/inference/tool_loop.py)."""
+    event_type:      str   = "ai.tool_loop.finished"
+    rounds:          int   = 0
+    tool_calls:      int   = 0
+    failures:        int   = 0
+    skipped_repeats: int   = 0
+    stop_reason:     str   = "no_tool_calls"
+    duration_ms:     float = 0.0
+
+
 # ── Conversation events ───────────────────────────────────────────────────────
 
 @dataclass

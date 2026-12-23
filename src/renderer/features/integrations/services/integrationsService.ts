@@ -89,6 +89,33 @@ export async function connectIntegration(
   }
 }
 
+/* ── OAuth connect (Google, Microsoft) ─────────────────────────── */
+// The server returns an authorize URL on the API origin and a one-minute
+// ticket. The caller submits them as a top-level form POST so the browser
+// gets the binding cookie the callback checks.
+export async function startIntegrationOAuth(
+  orgId: string,
+  providerId: string,
+): Promise<{ auth_url: string; ticket: string }> {
+  const path = `/api/orgs/${orgId}/integrations/${providerId}/oauth/start`;
+  const r = await apiFetch(path, { method: "POST" });
+  if (!r.ok) {
+    const body = await r.text().catch(() => "");
+    let detail = `HTTP ${r.status}`;
+    try { detail = JSON.parse(body)?.detail ?? detail; } catch { /* skip */ }
+    throw new APIError(detail, { url: path, status: r.status, contentType: "" });
+  }
+  const data = (await r.json()) as { auth_url?: unknown; ticket?: unknown };
+  if (typeof data.auth_url !== "string" || typeof data.ticket !== "string") {
+    throw new APIError("Invalid OAuth start response", { url: path, status: r.status, contentType: "" });
+  }
+  const url = new URL(data.auth_url);
+  if (url.protocol !== "https:" && url.hostname !== "localhost") {
+    throw new APIError("Insecure OAuth URL", { url: path, status: r.status, contentType: "" });
+  }
+  return { auth_url: url.href, ticket: data.ticket };
+}
+
 /* ── Disconnect ─────────────────────────────────────────────────── */
 export async function disconnectIntegration(orgId: string, providerId: string): Promise<void> {
   const path = `/api/orgs/${orgId}/integrations/${providerId}`;
