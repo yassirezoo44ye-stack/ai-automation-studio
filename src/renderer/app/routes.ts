@@ -32,4 +32,5 @@ export const PATH_TO_PAGE: Record<string, Page> = {
   "/leads":         "leads",
   "/saas-factory":  "saas-factory",
   "/new-project":   "new-project",
+  "/video":         "video",
 };
