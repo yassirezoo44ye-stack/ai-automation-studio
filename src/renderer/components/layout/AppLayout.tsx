@@ -77,6 +77,7 @@ const CareersPage = lazy(() => import("../../features/careers/CareersPage").then
 const StudyLibraryPage = lazy(() => import("../../features/study-library/StudyLibraryPage").then(m => ({ default: m.StudyLibraryPage })).catch(chunkFallback));
 const LeadsPage           = lazy(() => import("../../features/leads").then(m => ({ default: m.LeadsPage })).catch(chunkFallback));
 const SaasFactoryPage     = lazy(() => import("../../features/saas-factory").then(m => ({ default: m.SaasFactoryPage })).catch(chunkFallback));
+const VideoStudioPage     = lazy(() => import("../../features/video-studio").then(m => ({ default: m.VideoStudioPage })).catch(chunkFallback));
 const NewProjectPage      = lazy(() => import("../../features/new-project/NewProjectPage").then(m => ({ default: m.NewProjectPage })).catch(chunkFallback));
 
 /** Map page keys → sidebar nav translation keys */
@@ -110,6 +111,7 @@ const PAGE_NAV_KEY: Record<string, string> = {
   "leads":          "leads",
   "saas-factory":   "saasFactory",
   "new-project":    "newProject",
+  "video":          "videoStudio",
 };
 
 function SunIcon() {
@@ -248,6 +250,7 @@ function WorkspaceContent() {
           {page === "runs"          && <RunsPage />}
           {page === "integrations"  && <IntegrationsPage />}
           {page === "training"      && <TrainingStudioPage />}
+          {page === "video"         && <VideoStudioPage />}
           {page === "devices"       && <DevicesPage />}
           {page === "business-lab"  && <BusinessLabPage />}
           {page === "discover"      && <DiscoverPage />}
