@@ -74,6 +74,7 @@ async def _run_round(
     allowed_tools: set[str],
     failures: dict[str, int],
     stats: ToolLoopStats,
+    org_id: str | None = None,
 ) -> list[tuple[ToolCall, ToolResult]]:
     """Execute one round of calls, with the repeated-failure guard."""
     done: list[tuple[ToolCall, ToolResult]] = []
@@ -97,7 +98,7 @@ async def _run_round(
         result: ToolResult = await tool_exec.execute(
             tc.name, tc.arguments,
             call_id=tc.id, user_id=user_id,
-            allowed_tools=allowed_tools,
+            allowed_tools=allowed_tools, org_id=org_id,
         )
         if not result.success:
             failures[key] = failures.get(key, 0) + 1
@@ -184,6 +185,7 @@ async def run_tool_loop(
         executed = await _run_round(
             current_resp.tool_calls, tool_exec=tool_exec, user_id=user_id,
             allowed_tools=allowed_tools, failures=failures, stats=stats,
+            org_id=org_id,
         )
         current_req = current_req.model_copy(update={
             "messages": list(current_req.messages) + _round_messages(current_resp.content, executed),
@@ -275,6 +277,7 @@ async def stream_tool_loop(
         executed = await _run_round(
             pending, tool_exec=tool_exec, user_id=user_id,
             allowed_tools=allowed_tools, failures=failures, stats=stats,
+            org_id=org_id,
         )
         for tc, result in executed:
             yield {

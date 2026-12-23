@@ -46,7 +46,9 @@
     "scopesLabel": "Scopes:",
     "cancel": "Cancel",
     "connect": "Connect",
-    "connecting": "Connecting…"
+    "connecting": "Connecting…",
+    "oauthIntro": "You'll sign in to {{name}} on its own page and choose what Flow may access. Flow never sees your password.",
+    "oauthContinue": "Continue to {{name}}"
   },
   "search": {
     "placeholder": "Search integrations…"
@@ -80,5 +82,10 @@
     "githubTokenPlaceholder": "Fine-grained token for one repository (Issues: read and write)",
     "githubRepo": "Repository",
     "githubRepoPlaceholder": "owner/name"
+  },
+  "oauthResult": {
+    "connected": "Connected. Your account is linked.",
+    "cancelled": "Connection cancelled.",
+    "failed": "The connection didn't complete. Please try again."
   }
 }

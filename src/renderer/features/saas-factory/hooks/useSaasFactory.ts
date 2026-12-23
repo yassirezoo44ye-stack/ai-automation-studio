@@ -1,5 +1,5 @@
-import { useState, useCallback, useRef } from "react";
-import type { FactoryProject, FactoryPhase } from "../types/saasFactory.types";
+import { useState, useCallback, useRef, useEffect } from "react";
+import type { FactoryProject, FactoryProjectSummary, FactoryPhase } from "../types/saasFactory.types";
 import {
   submitIdea,
   getProject,
@@ -15,10 +15,11 @@ const POLL_MS = 4000;
 
 export function useSaasFactory() {
   const [project, setProject] = useState<FactoryProject | null>(null);
-  const [projects, setProjects] = useState<FactoryProject[]>([]);
+  const [projects, setProjects] = useState<FactoryProjectSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const openRequest = useRef(0);
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
@@ -29,15 +30,17 @@ export function useSaasFactory() {
 
   const startPolling = useCallback((id: string) => {
     stopPolling();
-    pollRef.current = setInterval(async () => {
+    const timer = setInterval(async () => {
       try {
         const p = await getProject(id);
+        if (pollRef.current !== timer) return;
         setProject(p);
         if (TERMINAL_PHASES.includes(p.phase)) stopPolling();
       } catch {
-        stopPolling();
+        if (pollRef.current === timer) stopPolling();
       }
     }, POLL_MS);
+    pollRef.current = timer;
   }, [stopPolling]);
 
   const submit = useCallback(async (idea: string) => {
@@ -80,10 +83,29 @@ export function useSaasFactory() {
     if (project?.id === id) setProject(null);
   }, [project]);
 
-  const openProject = useCallback((p: FactoryProject) => {
-    setProject(p);
-    if (!TERMINAL_PHASES.includes(p.phase)) startPolling(p.id);
-  }, [startPolling]);
+  const openProject = useCallback(async (p: FactoryProjectSummary) => {
+    const request = ++openRequest.current;
+    stopPolling();
+    setLoading(true);
+    setError(null);
+    try {
+      const detail = await getProject(p.id);
+      if (request !== openRequest.current) return;
+      setProject(detail);
+      if (!TERMINAL_PHASES.includes(detail.phase)) startPolling(detail.id);
+    } catch (e: unknown) {
+      if (request === openRequest.current) {
+        setError(e instanceof Error ? e.message : "Failed to load project");
+      }
+    } finally {
+      if (request === openRequest.current) setLoading(false);
+    }
+  }, [startPolling, stopPolling]);
+
+  useEffect(() => () => {
+    openRequest.current += 1;
+    stopPolling();
+  }, [stopPolling]);
 
   const approveReview = useCallback(async (id: string) => {
     setError(null);

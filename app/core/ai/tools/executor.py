@@ -60,6 +60,7 @@ class ToolExecutor:
         permissions:  ToolPermissions | None = None,
         max_retries:  int         = 0,
         allowed_tools: set[str] | None = None,
+        org_id:       str | None = None,
     ) -> ToolResult:
         """
         Execute a registered tool and return a ToolResult.
@@ -77,6 +78,12 @@ class ToolExecutor:
         org's plugin install entirely — would still execute. `None` (the
         default) means the caller isn't enforcing an allowlist here;
         every caller reachable from an agent/HTTP request must pass one.
+
+        `org_id` is the caller's organization. A plugin tool runs with its
+        installing organization's config and secrets, so it only executes
+        for that same organization: an allowlist built from a request (an
+        agent's configured tool names) cannot reach another org's plugin.
+        Without an org_id, plugin tools are refused; built-ins still run.
         """
         from app.ai import tools as _registry  # lazy import to avoid circular deps
 
@@ -96,6 +103,19 @@ class ToolExecutor:
                 success=False,
                 output=json.dumps({"error": f"Tool '{tool_name}' was not offered for this request"}),
                 error=f"Tool '{tool_name}' is not among the tools available to this caller",
+            )
+            await bus.emit(ToolFinished(
+                tool_name=tool_name, call_id=call_id,
+                success=False, error=result.error,
+            ))
+            return result
+
+        if tool_name in _registry._REGISTRY and not _registry.tool_available_to_org(tool_name, org_id):
+            result = ToolResult(
+                tool_name=tool_name, call_id=call_id,
+                success=False,
+                output=json.dumps({"error": f"Tool '{tool_name}' is not available to this organization"}),
+                error=f"Tool '{tool_name}' belongs to another organization's plugin",
             )
             await bus.emit(ToolFinished(
                 tool_name=tool_name, call_id=call_id,
@@ -163,6 +183,7 @@ class ToolExecutor:
         calls: list[dict],  # list of {tool_name, arguments, call_id}
         *,
         user_id: str | None = None,
+        org_id:  str | None = None,
     ) -> list[ToolResult]:
         """Execute multiple tool calls concurrently."""
         import asyncio
@@ -172,6 +193,7 @@ class ToolExecutor:
                 c.get("arguments", {}),
                 call_id=c.get("call_id", ""),
                 user_id=user_id,
+                org_id=org_id,
             )
             for c in calls
         ])

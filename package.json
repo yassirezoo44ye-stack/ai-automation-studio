@@ -26,11 +26,6 @@
     "react-i18next": "^17.0.11",
     "react-markdown": "^10.1.0"
   },
-  "overrides": {
-    "fabric": {
-      "jsdom": "$jsdom"
-    }
-  },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@testing-library/dom": "^10.4.1",
@@ -50,5 +45,8 @@
     "typescript-eslint": "^8.62.1",
     "vite": "^7.0.0",
     "vitest": "^4.1.9"
+  },
+  "overrides": {
+    "parse5": "^8.1.1"
   }
 }

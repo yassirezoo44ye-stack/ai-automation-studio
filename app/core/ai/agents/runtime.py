@@ -113,6 +113,7 @@ class AgentRuntime:
         prompt: str,
         *,
         user_id: str | None = None,
+        org_id: str | None = None,
     ) -> AgentRunResult:
         """
         Run the agent until done or max_rounds reached.
@@ -126,9 +127,12 @@ class AgentRuntime:
         # Resolve tools
         tool_schemas: list[ToolSchema] = []
         if self.config.tools:
+            from app.ai.tools import tool_available_to_org
             for name in self.config.tools:
                 schema = self._executor.get_schema(name)
-                if schema:
+                # Never offer another organization's plugin tool; the
+                # executor refuses it too (org_id below).
+                if schema and tool_available_to_org(name, org_id):
                     tool_schemas.append(schema)
 
         # config.tools declares what this agent MAY use — that alone was
@@ -192,7 +196,7 @@ class AgentRuntime:
                     result = await self._executor.execute(
                         tc.name, tc.arguments,
                         call_id=tc.id, user_id=user_id,
-                        allowed_tools=allowed_tools,
+                        allowed_tools=allowed_tools, org_id=org_id,
                     )
                     comment = await self.on_tool_result(result)
                     results.append((tc.id, result.to_message_content(), not result.success))
@@ -231,6 +235,7 @@ class AgentRuntime:
         prompt: str,
         *,
         user_id: str | None = None,
+        org_id: str | None = None,
     ) -> AsyncGenerator[dict, None]:
         """
         Streaming variant — yields SSE-compatible dicts.
@@ -249,9 +254,12 @@ class AgentRuntime:
 
         tool_schemas: list[ToolSchema] = []
         if self.config.tools:
+            from app.ai.tools import tool_available_to_org
             for name in self.config.tools:
                 schema = self._executor.get_schema(name)
-                if schema:
+                # Never offer another organization's plugin tool; the
+                # executor refuses it too (org_id below).
+                if schema and tool_available_to_org(name, org_id):
                     tool_schemas.append(schema)
         allowed_tools = set(self.config.tools)
 
@@ -289,7 +297,7 @@ class AgentRuntime:
             for tc in accumulated_tools:
                 result = await self._executor.execute(
                     tc.name, tc.arguments, call_id=tc.id, user_id=user_id,
-                    allowed_tools=allowed_tools,
+                    allowed_tools=allowed_tools, org_id=org_id,
                 )
                 yield {"type": "tool_result", "tool_name": tc.name, "result": result.output}
                 results.append((tc.id, result.to_message_content(), not result.success))

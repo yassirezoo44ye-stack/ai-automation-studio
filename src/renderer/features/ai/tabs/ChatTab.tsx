@@ -88,7 +88,14 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
 
   const {
     data: convs = [], status: convsStatus, error: convsError, suggestedFix: convsFix, refetch: loadConvs,
-  } = useAsyncData(() => apiJSON<Conv[]>(`/api/conversations?project_id=${projectId}`), [projectId]);
+  } = useAsyncData(async () => {
+    const result = await apiJSON<Conv[]>(`/api/conversations?project_id=${projectId}`);
+    if (!Array.isArray(result) || !result.every(c => c && typeof c.id === "string"
+      && typeof c.title === "string" && typeof c.updated_at === "string")) {
+      throw new Error(t("chatTab.sidebar.loadError"));
+    }
+    return result;
+  }, [projectId]);
 
   const [activeConv, setActiveConv]         = useState<string | null>(null);
   // Local, mutable copy of the active conversation's messages. Backed by
@@ -161,9 +168,15 @@ export function ChatTab({ agents, projects, initialAgentId }: ChatTabProps) {
     // the server has saved so far, leaving later deltas nowhere to render.
     { enabled: !!activeConv && messagesConvId !== activeConv, isEmpty: () => false },
   );
-  // Sync loaded history into the local, streaming-mutable copy.
+  // Sync loaded history into the local, streaming-mutable copy — unless the
+  // local copy already belongs to this conversation. sendMessage() claims a
+  // brand-new conversation's id mid-stream (messagesConvId === activeConv);
+  // the load that id switch triggers returns only the user message (the
+  // reply is saved when the stream ends) and would otherwise replace the
+  // streaming reply bubble, hiding the reply until the conversation is
+  // reopened.
   useEffect(() => {
-    if (!loadedMessages) return;
+    if (!loadedMessages || messagesConvId === activeConv) return;
     void Promise.resolve().then(() => {
       setMessages(loadedMessages);
       setMessagesConvId(activeConv);

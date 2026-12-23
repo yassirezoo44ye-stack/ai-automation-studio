@@ -241,8 +241,15 @@ async def list_api_keys(
     return [_row_to_record(r) for r in rows]
 
 
+def _dev_key_enabled() -> bool:
+    # The env dev key carries the admin scope; never honour it outside
+    # development, so a stray FLOW_DEV_API_KEY (or AXON_DEV_API_KEY) in production can't mint admin.
+    from app.core.config import is_development
+    return bool(_DEV_KEY_RAW) and is_development()
+
+
 async def lookup_key(raw_key: str) -> ApiKeyRecord | None:
-    if _DEV_KEY_RAW and secrets.compare_digest(raw_key, _DEV_KEY_RAW):
+    if _dev_key_enabled() and secrets.compare_digest(raw_key, _DEV_KEY_RAW):
         return _dev_key_record()
     from app.core.db import get_pool
     row = await get_pool().fetchrow(

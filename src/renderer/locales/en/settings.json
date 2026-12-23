@@ -7,7 +7,8 @@
     "ai": "AI & Models",
     "apiKeys": "API Keys",
     "appearance": "Appearance",
-    "about": "About"
+    "about": "About",
+    "account": "Account"
   },
   "system": {
     "refresh": "Refresh",
@@ -19,6 +20,9 @@
     "database": "Database",
     "postgresql": "PostgreSQL",
     "runtimes": "Runtimes",
+    "runtimeAvailable": "available",
+    "runtimeNotOnServer": "Not on this server",
+    "runtimesHint": "Tools marked “Not on this server” aren’t installed on Flow’s cloud server. Nothing is broken — they’re only needed to build desktop or Android app exports, which run on a build machine that has them.",
     "usage": "Usage",
     "projects": "Projects",
     "conversations": "Conversations",
@@ -112,6 +116,20 @@
     "revokeConfirmNo": "Cancel",
     "copyFallback": "Copy failed — select the key above and press Ctrl+C.",
     "keyId": "Key ID"
+  },
+  "account": {
+    "signedInAs": "Signed in as",
+    "privacy": "Privacy policy",
+    "terms": "Terms of use",
+    "deleteHeading": "Delete account",
+    "deleteWarning": "This permanently deletes your account and the data linked to it. It cannot be undone.",
+    "confirmEmail": "Type your account email to confirm",
+    "password": "Password",
+    "passwordHint": "Leave empty if you sign in with Google, GitHub or Microsoft.",
+    "deleteButton": "Delete my account permanently",
+    "deleting": "Deleting…",
+    "wrongPassword": "The password is incorrect.",
+    "deleteFailed": "The account could not be deleted. Try again."
   },
   "about": {
     "tagline": "AI Automation Studio · v3.0.0",

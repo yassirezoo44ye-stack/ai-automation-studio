@@ -21,6 +21,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from app.core.auth import extract_auth_credentials, verify_token
 from app.core.api_keys import extract_raw_api_key, has_api_key_header, validate_api_key
 from app.integrations.social.oauth_handoff import is_public_social_oauth_request
+from app.routers.integrations_oauth import is_public_integration_request
 from app.core.config import (
     APP_URL, DATABASE_URL, DIST_DIR, EXTRA_CORS_ORIGINS, FRONTEND_URL, PUBLIC_PREFIXES, WORKSPACES,
 )
@@ -434,6 +435,8 @@ async def lifespan(app: FastAPI):
     get_integration_registry().register(N8nProvider())
     from app.integrations.github_provider import GitHubProvider
     get_integration_registry().register(GitHubProvider())
+    from app.integrations.google_provider import GoogleProvider
+    get_integration_registry().register(GoogleProvider())
     get_sync_engine(pool).start()
     register_integration_health_probe()
 
@@ -625,15 +628,15 @@ def create_app() -> FastAPI:
         t0       = _time.perf_counter()
         response = await call_next(request)
         duration = _time.perf_counter() - t0
-        # Collapse dynamic path segments so cardinality stays low
         path = request.url.path
-        for seg in path.split("/"):
-            if seg and (len(seg) > 20 or (seg.count("-") > 2)):
-                path = path.replace(seg, "{id}")
-                break
+        # Label by the matched route template, not the raw path: anonymous
+        # requests to arbitrary unique paths used to add a permanent metrics
+        # key each, growing memory without bound.
+        route = request.scope.get("route")
+        label = getattr(route, "path", None) or "unmatched"
         try:
             from app.routers.metrics import record_http
-            record_http(request.method, path, response.status_code, duration)
+            record_http(request.method, label, response.status_code, duration)
         except Exception:
             pass
         # Best-effort org-scoped API request metering — fire-and-forget so a
@@ -670,6 +673,7 @@ def create_app() -> FastAPI:
         if (path.startswith("/api/")
                 and not any(path.startswith(p) for p in PUBLIC_PREFIXES)
                 and not is_public_social_oauth_request(request.method, path)
+                and not is_public_integration_request(request.method, path)
                 and not study_library_router.is_public_study_request(request.method, path)
                 and not study_library_router.is_study_publish_request(request)):
             sub_token, bearer = extract_auth_credentials(request)
@@ -769,6 +773,9 @@ def create_app() -> FastAPI:
     app.include_router(notifications_router.router)
     app.include_router(team_chat_router.router)
     app.include_router(integrations_router.router)
+    from app.routers import integrations_oauth as integrations_oauth_router
+    app.include_router(integrations_oauth_router.start_router)
+    app.include_router(integrations_oauth_router.router)
     app.include_router(app_builder_router.router)
     app.include_router(ws_ticket_router.router)
     app.include_router(training_router.router)
