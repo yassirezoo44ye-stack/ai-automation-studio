@@ -83,20 +83,55 @@ def render_scene(scene: Scene, *, plate: Path, characters: dict[str, Path], out:
 
 # ── Sound ────────────────────────────────────────────────────────────────────
 
+# Neural voices (Piper, MIT runtime). Each entry: language → (file under FLOW_MODELS_DIR, credit).
+# ClArTTS: classical-Arabic audiobook voice, dataset CC BY 4.0 → attribution required.
+PIPER_VOICES = {
+    "ar": ("piper/ar_JO-clartts-medium.onnx",
+           "Voice: Piper ar_JO-clartts-medium, trained on ClArTTS (clartts.com), CC BY 4.0"),
+}
+
+
+def voice_engine(language: str) -> tuple[str, str | None, str | None]:
+    """(engine id, model path, attribution). Piper when its voice is installed, else espeak-ng."""
+    entry = PIPER_VOICES.get(language)
+    if entry and os.getenv("VIDEO_FACTORY_VOICE", "auto") != "espeak":
+        path = Path(os.getenv("FLOW_MODELS_DIR", os.path.expanduser("~/.cache/flow-models"))) / entry[0]
+        if path.is_file() and path.with_suffix(".onnx.json").is_file():
+            try:
+                import piper_tts  # noqa: F401
+                return f"piper:{path.stem}", str(path), entry[1]
+            except ImportError:
+                pass
+    return "espeak-ng", None, None
+
+
 def tts_available() -> bool:
-    return shutil.which("espeak-ng") is not None
+    return shutil.which("espeak-ng") is not None or voice_engine("ar")[0] != "espeak-ng"
+
+
+_piper_cache: dict[str, object] = {}
 
 
 def synthesize_voice(text: str, *, language: str, out: Path) -> Path:
-    """Local text-to-speech with espeak-ng, then cleaned (denoise, band-limit, normalise)."""
+    """Local text-to-speech (Piper neural voice, or espeak-ng), cleaned and resampled to 48 kHz."""
     if not text.strip():
         raise RenderError("empty narration")
     raw = out.with_suffix(".raw.wav")
-    voice = "ar" if language == "ar" else "en-us"
-    _run(["espeak-ng", "-v", voice, "-s", "135", "-p", "42", "-w", str(raw), text], timeout=120)
-    _run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw),
-          "-af", "highpass=f=80,lowpass=f=9000,afftdn=nf=-30,aresample=48000",
-          "-ac", "1", str(out)])
+    engine, model, _ = voice_engine(language)
+    if model:
+        import wave
+
+        from piper_tts import PiperVoice
+        voice = _piper_cache.get(model) or PiperVoice.load(model)
+        _piper_cache[model] = voice
+        with wave.open(str(raw), "wb") as w:
+            voice.synthesize_wav(text, w)
+        chain = "highpass=f=70,aresample=48000"              # neural voice: no denoise needed
+    else:
+        voice_id = "ar" if language == "ar" else "en-us"
+        _run(["espeak-ng", "-v", voice_id, "-s", "135", "-p", "42", "-w", str(raw), text], timeout=120)
+        chain = "highpass=f=80,lowpass=f=9000,afftdn=nf=-30,aresample=48000"
+    _run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(raw), "-af", chain, "-ac", "1", str(out)])
     raw.unlink(missing_ok=True)
     return out
 
@@ -257,7 +292,8 @@ def write_vtt(board: Storyboard, out: Path) -> Path:
 # ── Composer ─────────────────────────────────────────────────────────────────
 
 def compose(board: Storyboard, clips: list[Path], soundtrack: Path, out: Path, *,
-            size: tuple[int, int], captions: Path | None, fonts_dir: str | None = None) -> Path:
+            size: tuple[int, int], captions: Path | None, fonts_dir: str | None = None,
+            credits: list[str] | None = None) -> Path:
     """Join scene clips with transitions, burn captions, add the soundtrack, export MP4."""
     if len(clips) != len(board.scenes):
         raise RenderError("clip count does not match scene count")
@@ -292,7 +328,8 @@ def compose(board: Storyboard, clips: list[Path], soundtrack: Path, out: Path, *
     graph.append(f"{tail}{','.join(post)}[vout]")
     cmd += ["-filter_complex", ";".join(graph), "-map", "[vout]", "-map", f"{len(clips)}:a",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", str(FPS),
-            "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(out)]
+            "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart",
+            "-metadata", f"title={board.title}", "-metadata", "comment=" + " | ".join(credits or []), str(out)]
     _run(cmd, timeout=1800)
     return out
 

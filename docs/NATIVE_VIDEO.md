@@ -34,6 +34,9 @@ HF_HUB_OFFLINE=1 python -m app.video_factory.worker_loop   # renders need no net
 | Motion tracking | Lucas-Kanade feature tracking: survival rate, drift | `native_motion.tracking` |
 | Visual intelligence | sharpness, exposure/clipping, warmth, colourfulness, composition (thirds), depth layers, motion magnitude/direction, flicker, flow-warp error, CLIP prompt alignment | stored per scene in `video_scenes.qa` |
 | Camera / lighting / sound / editing | Video Factory engines (FFmpeg, espeak-ng) applied on top | unchanged |
+| Character creation | DreamShaper 8 txt2img reference (512×768, 22 steps); `POST /api/video-factory/characters`, "Create with AI" in the library | 119 s, 3.9 GB |
+| Character visual memory + identity | IP-Adapter (Apache-2.0): reference embedded once with ViT-H, cached by sha256, conditions every generated scene that lists the character | A/B below |
+| Arabic voice | Piper `ar_JO-clartts-medium` (ClArTTS, CC BY 4.0, credit written into each MP4's metadata); espeak-ng fallback | 0.3–0.5 s per line |
 | Re-do failed parts only | scene cache + retries with the next seed; prompt alignment below `VIDEO_MIN_PROMPT_ALIGNMENT` (0.22) fails the scene | pipeline tests |
 
 ## Acceptance run (22 Dec 2026, real, not mocked)
@@ -72,6 +75,23 @@ What the runs exposed and fixed:
 Visible limits in the output: the hero's look still drifts between shots (prompt
 anchor only), one shot shows two moons, "many lanterns" came out as a few.
 
+## Character identity A/B (23 Dec 2026)
+
+Same prompt and seed per scene, hero described only as "a hooded traveller".
+Identity = CLIP ViT-B/32 image similarity between the reference and the frames
+(a different encoder from the ViT-H used for conditioning).
+
+| Scene | Identity, no conditioning | IP-Adapter 0.55 | IP-Adapter 0.40 | Prompt alignment (none / 0.55 / 0.40) |
+|---|---|---|---|---|
+| s1 dune | 0.587 | 0.765 | – | 0.352 / 0.337 / – |
+| s2 ruins | 0.667 | 0.813 | 0.769 | 0.331 / 0.341 / 0.376 |
+| s5 lanterns | 0.529 | 0.754 | 0.745 | 0.352 / 0.345 / 0.318 |
+
+Without conditioning the hero often disappeared (the model drew a lantern or a
+building). With it, the same character appears in every shot. At 0.55 the
+reference's teal leaked into the lantern and backgrounds lost detail; **0.40 is
+the default** (`VIDEO_IDENTITY_STRENGTH`). Extra cost: ~0.1 GB RAM, no extra time.
+
 ## Model Lab
 
 `app/native_video/registry.py` lists each model with licence, commercial terms,
@@ -89,12 +109,12 @@ size, RAM and GPU needs, read from the model cards. Highlights:
 | Item | Why not | Next step |
 |---|---|---|
 | Wan / LTX / Hunyuan generation | need a GPU worker (text encoders > host RAM) | run `Dockerfile.native-worker` on a GPU host; add a Wan adapter to `t2v.py` |
-| Character identity across scenes in generated shots | prompt + seed only; no identity conditioning | IP-Adapter (Apache-2.0) on the SD1.5 base; needs ~2.5 GB image encoder |
+| Several characters in one generated shot | IP-Adapter takes one identity per scene here | multi-reference IP-Adapter with masks |
 | Lip sync, facial expressions | needs face/landmark models and a talking-head model | evaluate licences (many are non-commercial) |
 | Pose estimation | permissive pose models need downloads from hosts blocked here | MediaPipe (Apache-2.0) on a worker with access |
 | Style transfer of existing video | not built | video-to-video with the same AnimateDiff pipeline |
 | Model benchmarking dashboard, LoRA fine-tuning, dataset management, quantization | registry and per-run metrics exist; no training | LoRA needs a GPU and an approved dataset |
-| Natural Arabic voice | espeak-ng is clear but robotic | Piper (MIT) voices or an open Arabic TTS model, licence-checked |
+| Gulf-dialect voice | the verified Arabic voice reads classical Arabic | a dialect dataset with a clear licence, then a Piper fine-tune |
 | Own video model | out of scope until the above runs in production | feasibility study after phase 3 |
 
 No model is trained from scratch without a feasibility study and explicit approval.

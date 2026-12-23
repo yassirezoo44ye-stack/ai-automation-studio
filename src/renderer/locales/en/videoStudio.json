@@ -159,7 +159,14 @@
     "file": "Image",
     "upload": "Add to library",
     "added": "Added to library.",
-    "invalid": "Choose an image and a name using a–z, 0–9, - or _."
+    "invalid": "Choose an image and a name using a–z, 0–9, - or _.",
+    "characterName": "New character name",
+    "characterPrompt": "Describe the character",
+    "characterPlaceholder": "a young traveller in a teal hooded cloak holding a brass lantern",
+    "characterCreate": "Create with AI",
+    "characterWorking": "Drawing (about 2 min)…",
+    "characterCreated": "Character added. Use it in generated scenes to keep the same look.",
+    "characterInvalid": "Use a name with a–z, 0–9, - or _ and describe the character in a sentence."
   },
   "providers": {
     "hint": "Only providers marked Ready can be used. Others need an adapter or credentials; their prices are never guessed.",

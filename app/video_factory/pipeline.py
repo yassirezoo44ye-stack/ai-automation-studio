@@ -262,6 +262,36 @@ class VideoFactory:
                 aid, owner.org_id, owner.user_id, kind, name, description, file_name, sha, len(data))
         return _jsonable(dict(row))
 
+    async def create_character(self, owner: Owner, *, name: str, prompt: str, seed: int = 0) -> dict:
+        """Character Engine: draw an original character reference with the native engine
+        and add it to the Character Library (usable as identity in generated scenes)."""
+        rec = self.gateway.get("flow_native")
+        if rec is None or rec.status != "ready":
+            raise HTTPException(409, "Native generation is not enabled on this server"
+                                     + (f": {rec.status_detail}" if rec else ""))
+        work = self._owner_dir(owner) / "tmp" / f"char-{uuid.uuid4().hex[:8]}"
+        work.mkdir(parents=True, exist_ok=True)
+        out = work / "ref.png"
+        (work / "job.json").write_text(json.dumps({"prompt": prompt, "out": str(out), "seed": seed}))
+        try:
+            async with _native_slot():
+                proc = await asyncio.create_subprocess_exec(
+                    sys.executable, "-m", "app.native_video.worker", "character-ref", str(work / "job.json"),
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                try:
+                    stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=NATIVE_TIMEOUT_S)
+                except asyncio.TimeoutError:
+                    proc.kill()
+                    raise HTTPException(504, "Character generation timed out") from None
+            if proc.returncode != 0 or not out.is_file():
+                raise HTTPException(502, "Character generation failed")
+            facts = json.loads([ln for ln in stdout.decode().splitlines() if ln.startswith("{")][-1])
+            asset = await self.add_asset(owner, kind="character", name=name, data=out.read_bytes(),
+                                         description=f"Generated: {prompt[:300]}")
+            return {**asset, "generate_s": facts.get("generate_s")}
+        finally:
+            await asyncio.to_thread(shutil.rmtree, work, True)
+
     async def list_assets(self, owner: Owner, kind: str | None = None) -> list[dict]:
         async with self.pool.acquire() as conn:
             rows = await conn.fetch(
@@ -438,7 +468,7 @@ class VideoFactory:
         voices: dict[str, Path] = {}
         if any(s.narration.strip() for s in board.scenes):
             if not renderer.tts_available():
-                raise RuntimeError("Narration needs espeak-ng installed on the server")
+                raise RuntimeError("Narration needs a voice engine (espeak-ng or a Piper voice) on the server")
             fits = {}
             for i, scene in enumerate(board.scenes):
                 if scene.narration.strip():
@@ -452,8 +482,11 @@ class VideoFactory:
         soundtrack = await asyncio.to_thread(renderer.mix_soundtrack, board, voices, work / "soundtrack.wav")
         captions = await asyncio.to_thread(renderer.write_captions, board, size, work / "captions.ass")
         out = work / f"export-{jid.hex[:8]}.mp4"
+        credits = sorted({c for c in (renderer.voice_engine(board.language)[2],) if c and voices})
+        if any(s.mode == "t2v" for s in board.scenes):
+            credits.append("Generated with open models: AnimateDiff-Lightning, DreamShaper 8 (CreativeML OpenRAIL-M)")
         await asyncio.to_thread(renderer.compose, board, clips, soundtrack, out, size=size, captions=captions,
-                                fonts_dir=os.getenv("VIDEO_FACTORY_FONTS_DIR"))
+                                fonts_dir=os.getenv("VIDEO_FACTORY_FONTS_DIR"), credits=credits)
 
         # Quality review
         await self._stage(jid, pid, "quality_review")
@@ -463,6 +496,8 @@ class VideoFactory:
             "continuity": qa.check_continuity(continuity, {k: v[1] for k, v in chars.items()}),
         }
         failed = {k: v["problems"] for k, v in report.items() if not v["ok"]}
+        report["credits"] = credits
+        report["voice_engine"] = renderer.voice_engine(board.language)[0] if voices else None
         if failed:
             raise RuntimeError(f"Quality review failed: {failed}")
 
@@ -488,7 +523,8 @@ class VideoFactory:
     async def _voice(self, owner: Owner, scene: Scene, language: str, slot: float,
                      work: Path) -> tuple[Path, dict]:
         """Narration from the voice cache, fitted to this scene's slot (copy per job)."""
-        key = hashlib.sha256(f"espeak-ng|{language}|{scene.narration}".encode()).hexdigest()[:32]
+        engine = renderer.voice_engine(language)[0]
+        key = hashlib.sha256(f"{engine}|{language}|{scene.narration}".encode()).hexdigest()[:32]
         raw = self._cache_dir(owner) / f"voice-{key}.wav"
         if not raw.is_file():
             raw.parent.mkdir(parents=True, exist_ok=True)
@@ -585,11 +621,11 @@ class VideoFactory:
                                     characters={k: v[0] for k, v in chars.items()}, out=out, size=size)
             return None
         if provider_id == "flow_native":
-            return await self._render_native(scene, plates, out, size, tries)
+            return await self._render_native(scene, plates, chars, out, size, tries)
         # Remote adapters register here once implemented and verified.
         raise ProviderUnavailable(f"no adapter for {provider_id}")
 
-    async def _render_native(self, scene: Scene, plates, out: Path, size, tries: int) -> dict:
+    async def _render_native(self, scene: Scene, plates, chars, out: Path, size, tries: int) -> dict:
         """Run the scene in the native worker process (torch never loads in the web process).
 
         A retry uses the next seed, so a failed generation is not repeated identically.
@@ -603,6 +639,10 @@ class VideoFactory:
             "seed": scene.seed + tries - 1, "frames": 16 if scene.mode == "t2v" else 60,
             "gen_size": [288, 512] if portrait else [512, 288],
             "image": str(plates[scene.plate][0]) if scene.plate else None,
+            # Character identity (IP-Adapter visual memory) for generated scenes.
+            "character_ref": (str(chars[scene.characters[0].character_id][0])
+                              if scene.mode == "t2v" and scene.characters else None),
+            "ip_scale": float(os.getenv("VIDEO_IDENTITY_STRENGTH", "0.40")),   # measured: see docs/NATIVE_VIDEO.md
             "upscale": scene.mode == "t2v", "interpolate": 6 if scene.mode == "t2v" else 1,
             "seconds": scene.seconds, "size": list(size), "camera": scene.camera,
             "camera_strength": min(scene.camera_strength, 0.6), "parallax_strength": scene.camera_strength,

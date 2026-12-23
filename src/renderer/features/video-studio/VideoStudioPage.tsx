@@ -533,11 +533,38 @@ function LibraryPanel() {
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [nativeReady, setNativeReady] = useState(false);
+  const [charName, setCharName] = useState("");
+  const [charPrompt, setCharPrompt] = useState("");
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(() => {
     videoStudio.assets().then(setAssets).catch(err => toast(errorText(err), "err"));
   }, [toast]);
   useEffect(load, [load]);
+  useEffect(() => {
+    videoStudio.providers()
+      .then(ps => setNativeReady(ps.some(p => p.id === "flow_native" && p.status === "ready")))
+      .catch(() => setNativeReady(false));
+  }, []);
+
+  const createCharacter = async () => {
+    if (!/^[a-z0-9_-]+$/.test(charName) || charPrompt.trim().length < 12) {
+      toast(t("library.characterInvalid"), "err");
+      return;
+    }
+    setCreating(true);
+    try {
+      await videoStudio.createCharacter(charName, charPrompt.trim());
+      setCharName(""); setCharPrompt("");
+      toast(t("library.characterCreated"), "ok");
+      load();
+    } catch (err) {
+      toast(errorText(err), "err");
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const upload = async () => {
     if (!file || !/^[a-z0-9_-]+$/.test(name)) { toast(t("library.invalid"), "err"); return; }
@@ -573,6 +600,22 @@ function LibraryPanel() {
         </label>
         <GoldButton disabled={busy || !file || !name} onClick={() => void upload()}>{t("library.upload")}</GoldButton>
       </div>
+      {nativeReady && (
+        <div className="vs-form__row">
+          <label>{t("library.characterName")}
+            <input dir="ltr" value={charName} onChange={e => setCharName(e.target.value.toLowerCase())}
+              placeholder="noor" maxLength={64} />
+          </label>
+          <label style={{ flexGrow: 3 }}>{t("library.characterPrompt")}
+            <input value={charPrompt} onChange={e => setCharPrompt(e.target.value)} maxLength={600}
+              placeholder={t("library.characterPlaceholder")} />
+          </label>
+          <GoldButton disabled={creating || !charName || charPrompt.trim().length < 12}
+            onClick={() => void createCharacter()}>
+            {creating ? t("library.characterWorking") : t("library.characterCreate")}
+          </GoldButton>
+        </div>
+      )}
       {assets && assets.length > 0 && (
         <ul className="vs-assets">
           {assets.map(a => (

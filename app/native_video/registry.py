@@ -54,6 +54,21 @@ MODELS: tuple[ModelCard, ...] = (
         commercial="Code MIT; OpenAI's card states the model is for research. Used only to score, not to generate.",
         params="~151M", min_ram_gb=0.8, gpu_required=False, verified_on=("cpu-2core-7gb-amx-bf16",)),
     ModelCard(
+        id="ip_adapter_sd15", repo="h94/IP-Adapter", tasks=("character_identity",),
+        license="apache-2.0", commercial="Allowed (Apache-2.0).",
+        params="~22M adapter + ViT-H image encoder (~0.63B, used once per character)", min_ram_gb=2.0,
+        gpu_required=False, verified_on=("cpu-2core-7gb-amx-bf16",),
+        files=("models/ip-adapter_sd15.safetensors", "models/image_encoder"),
+        notes="Character visual memory: the reference image is embedded once and cached by sha256."),
+    ModelCard(
+        id="piper_ar_clartts", repo="rhasspy/piper-voices", tasks=("text_to_speech_ar",),
+        license="Piper runtime MIT; voice trained on ClArTTS, CC BY 4.0",
+        commercial="Allowed with attribution (credit is written into each export's metadata).",
+        params="~63 MB ONNX (VITS)", min_ram_gb=0.3, gpu_required=False, verified_on=("cpu-2core-7gb-amx-bf16",),
+        files=("ar/ar_JO/clartts/medium/ar_JO-clartts-medium.onnx",),
+        notes="Classical-Arabic reading style with full case endings. The ar_JO 'kareem' voice was not "
+              "adopted: its dataset licence could not be verified from this host."),
+    ModelCard(
         id="wan2_1_t2v_1_3b", repo="Wan-AI/Wan2.1-T2V-1.3B-Diffusers", tasks=("text_to_video",),
         license="apache-2.0", commercial="Allowed (Apache-2.0).",
         params="1.3B DiT + umT5-XXL text encoder (~11 GB bf16)", min_ram_gb=24.0, gpu_required=True,

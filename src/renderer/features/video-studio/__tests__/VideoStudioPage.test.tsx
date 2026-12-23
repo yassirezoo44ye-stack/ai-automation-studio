@@ -15,7 +15,7 @@ vi.mock("../videoStudioService", async () => {
     videoStudio: {
       providers: vi.fn(), projects: vi.fn(), project: vi.fn(), create: vi.fn(), saveStoryboard: vi.fn(),
       writeScript: vi.fn(), render: vi.fn(), cancel: vi.fn(), regenerate: vi.fn(), decide: vi.fn(),
-      costs: vi.fn(), assets: vi.fn(), uploadAsset: vi.fn(), blobUrl: vi.fn(),
+      costs: vi.fn(), assets: vi.fn(), uploadAsset: vi.fn(), blobUrl: vi.fn(), createCharacter: vi.fn(),
     },
   };
 });
@@ -148,5 +148,30 @@ describe("VideoStudioPage", () => {
     const video = await screen.findByLabelText("Video version 1");
     await waitFor(() => expect(video.querySelector("track")).toHaveAttribute("src", "blob:vtt"));
     expect(video).toHaveAttribute("src", "blob:video");
+  });
+});
+
+describe("Character Engine in the library", () => {
+  it("offers AI character creation only when the native engine is ready", async () => {
+    vs.providers.mockResolvedValue([{ id: "flow_native", name: "Flow native", kind: "local", capabilities: [],
+      cost_per_second_usd: 0, max_seconds_per_clip: 20, hardware: null, status: "ready", status_detail: "", notes: "" }]);
+    vs.createCharacter.mockResolvedValue({ id: "c1", kind: "character", name: "noor", description: "", bytes: 1 });
+    setup();
+    await screen.findByRole("heading", { name: "The Last Lantern" });
+    fireEvent.click(document.querySelectorAll(".workspace-details summary")[0]);   // open the library section
+    const btn = await screen.findByRole("button", { name: "Create with AI" });
+    expect(btn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("New character name"), { target: { value: "noor" } });
+    fireEvent.change(screen.getByLabelText("Describe the character"), { target: { value: "a hooded traveller with a lantern" } });
+    fireEvent.click(btn);
+    await waitFor(() => expect(vs.createCharacter).toHaveBeenCalledWith("noor", "a hooded traveller with a lantern"));
+  });
+
+  it("hides it when the native engine is not configured", async () => {
+    setup();
+    await screen.findByRole("heading", { name: "The Last Lantern" });
+    fireEvent.click(document.querySelectorAll(".workspace-details summary")[0]);
+    await screen.findByText(/Character Library and Scene Library/);
+    expect(screen.queryByRole("button", { name: "Create with AI" })).not.toBeInTheDocument();
   });
 });

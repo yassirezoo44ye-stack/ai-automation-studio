@@ -70,9 +70,9 @@ class Scene(BaseModel):
         if self.mode == "t2v":
             if len(self.prompt.strip()) < 8:
                 raise ValueError(f"scene {self.id}: text-to-video needs a prompt")
-            if self.characters:
-                raise ValueError(f"scene {self.id}: generated scenes draw characters from the prompt; "
-                                 "character layers are for plate scenes")
+            if len(self.characters) > 1:
+                raise ValueError(f"scene {self.id}: a generated scene takes one character reference "
+                                 "(its identity); describe others in the prompt")
         if self.needs is None:
             self.needs = list(NEEDS_BY_MODE[self.mode])
         return self

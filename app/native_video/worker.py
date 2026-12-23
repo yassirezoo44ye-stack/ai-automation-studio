@@ -44,8 +44,15 @@ def run_scene(job: dict) -> dict:
     if job["mode"] == "t2v":
         from app.native_video import t2v
         gw, gh = job.get("gen_size", [288, 512])
+        ip = None
+        if job.get("character_ref") and not job.get("identity_only_for_scoring"):
+            t_e = time.time()
+            ip = _embed_in_child(Path(job["character_ref"]))
+            stage("character_memory", t_e, embeds=ip.name)
+            t0 = time.time()
         facts = t2v.generate(job["prompt"], raw, negative=job.get("negative", ""), width=gw, height=gh,
-                             frames=job.get("frames", 16), seed=job.get("seed", 0))
+                             frames=job.get("frames", 16), seed=job.get("seed", 0), ip_embeds=ip,
+                             ip_scale=float(job.get("ip_scale", 0.40)))
         gc.collect()
         stage("generate", t0, **facts)
         frames = vision.read_frames(raw)
@@ -103,8 +110,21 @@ def run_scene(job: dict) -> dict:
     if job.get("measure", True) and job.get("prompt"):
         t0 = time.time()
         report["prompt_alignment"] = intelligence.PromptAlignment()(frames, job["prompt"])
+        if job.get("character_ref"):
+            from app.native_video.character import identity_score
+            report["identity_score"] = identity_score(cv2.imread(job["character_ref"]), frames)
         stage("evaluate", t0)
     return report
+
+
+def _embed_in_child(image: Path) -> Path:
+    """Character memory in its own process (keeps the ViT-H encoder out of this one)."""
+    from app.native_video.character import embed_path_for
+    target = embed_path_for(image)
+    if not target.is_file():
+        subprocess.run([sys.executable, "-m", "app.native_video.worker", "embed", str(image)],
+                       check=True, timeout=600, capture_output=True)
+    return target
 
 
 def main(argv: list[str]) -> int:
@@ -117,6 +137,16 @@ def main(argv: list[str]) -> int:
         from app.native_video.resources import host_profile
         print(json.dumps({"host": host_profile(), "t2v_installed": t2v.installed_version(),
                           "models": [m.to_dict() for m in registry.MODELS]}, indent=2))
+        return 0
+    if cmd == "embed":
+        from app.native_video.character import embed
+        print(json.dumps({"ok": True, "embeds": str(embed(Path(argv[1]))), "peak_rss_gb": _rss_gb()}))
+        return 0
+    if cmd == "character-ref":
+        from app.native_video.character import create_reference
+        job = json.loads(Path(argv[1]).read_text())
+        facts = create_reference(job["prompt"], Path(job["out"]), seed=job.get("seed", 0))
+        print(json.dumps({"ok": True, **facts, "peak_rss_gb": _rss_gb()}))
         return 0
     if cmd == "build-t2v":
         from app.native_video import t2v

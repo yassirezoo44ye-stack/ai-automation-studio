@@ -123,9 +123,12 @@ def test_text_to_video_scenes_validate_their_inputs():
     assert s.needs == ["text_to_video"] and s.plate is None
     with pytest.raises(ValueError):
         Scene(id="b", title="B", mode="t2v", prompt="short")
+    with_identity = Scene(id="c", title="C", mode="t2v", prompt="a lantern in the desert",
+                          characters=[{"character_id": "noor"}])        # one reference = identity
+    assert with_identity.characters[0].character_id == "noor"
     with pytest.raises(ValueError):
-        Scene(id="c", title="C", mode="t2v", prompt="a lantern in the desert",
-              characters=[{"character_id": "noor"}])
+        Scene(id="c2", title="C", mode="t2v", prompt="a lantern in the desert",
+              characters=[{"character_id": "noor"}, {"character_id": "sami"}])
     with pytest.raises(ValueError):
         Scene(id="d", title="D", mode="i2v_depth")
     assert Scene(id="e", title="E", plate="p").needs == ["image_to_video", "camera_control"]

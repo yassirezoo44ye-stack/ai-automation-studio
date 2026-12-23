@@ -217,3 +217,36 @@ def test_webvtt_matches_scene_timing(tmp_path: Path):
     assert "00:00:00.300 --> 00:00:06.280" in text
     assert "00:00:06.180 --> 00:00:12.160" in text
     assert "a → b" in text      # cue separator can't be injected
+
+
+# ── Voice engine ─────────────────────────────────────────────────────────────
+
+def test_voice_engine_prefers_installed_piper_voice(monkeypatch, tmp_path):
+    import sys
+    import types
+    from app.video_factory import renderer
+    monkeypatch.setenv("FLOW_MODELS_DIR", str(tmp_path))
+    monkeypatch.delenv("VIDEO_FACTORY_VOICE", raising=False)
+    assert renderer.voice_engine("ar")[0] == "espeak-ng"            # no voice files yet
+    (tmp_path / "piper").mkdir()
+    (tmp_path / "piper" / "ar_JO-clartts-medium.onnx").write_bytes(b"x")
+    (tmp_path / "piper" / "ar_JO-clartts-medium.onnx.json").write_text("{}")
+    monkeypatch.setitem(sys.modules, "piper_tts", types.ModuleType("piper_tts"))
+    engine, model, credit = renderer.voice_engine("ar")
+    assert engine == "piper:ar_JO-clartts-medium" and model.endswith(".onnx")
+    assert "CC BY 4.0" in credit and "ClArTTS" in credit              # attribution travels with it
+    assert renderer.voice_engine("en")[0] == "espeak-ng"            # no English neural voice configured
+    monkeypatch.setenv("VIDEO_FACTORY_VOICE", "espeak")
+    assert renderer.voice_engine("ar")[0] == "espeak-ng"            # operator override
+
+
+def test_character_creation_requires_native_engine(monkeypatch):
+    import asyncio
+    from fastapi import HTTPException
+    from app.video_factory.pipeline import Owner, VideoFactory
+    import uuid
+    monkeypatch.delenv("FLOW_NATIVE_VIDEO", raising=False)
+    vf = VideoFactory(pool=None, gateway=P.ProviderGateway())
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(vf.create_character(Owner(uuid.uuid4(), uuid.uuid4()), name="noor", prompt="a hooded traveller"))
+    assert exc.value.status_code == 409 and "FLOW_NATIVE_VIDEO" in exc.value.detail

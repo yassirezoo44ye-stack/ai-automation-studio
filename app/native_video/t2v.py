@@ -78,7 +78,7 @@ def build() -> dict:
 
 
 def generate(prompt: str, out_dir: Path, *, negative: str = "", width: int = 288, height: int = 512,
-             frames: int = 16, seed: int = 0) -> dict:
+             frames: int = 16, seed: int = 0, ip_embeds: Path | None = None, ip_scale: float = 0.40) -> dict:
     """Render `frames` PNGs (8 fps motion) into out_dir; returns timing/memory facts."""
     import torch
     from diffusers import AnimateDiffPipeline, EulerDiscreteScheduler, UNetMotionModel
@@ -99,14 +99,24 @@ def generate(prompt: str, out_dir: Path, *, negative: str = "", width: int = 288
     pipe.scheduler = EulerDiscreteScheduler.from_config(pipe.scheduler.config, timestep_spacing="trailing",
                                                         beta_schedule="linear")
     pipe.vae.enable_slicing()
+    extra = {}
+    if ip_embeds is not None:
+        # Character identity: IP-Adapter conditioned on a precomputed embedding, so the
+        # 1.3 GB image encoder never loads alongside the video model.
+        from app.native_video.character import IP_REPO, IP_WEIGHTS
+        pipe.load_ip_adapter(IP_REPO, subfolder="models", weight_name=IP_WEIGHTS, image_encoder_folder=None,
+                             cache_dir=_hub_cache())
+        pipe.set_ip_adapter_scale(ip_scale)
+        extra["ip_adapter_image_embeds"] = [torch.load(ip_embeds, weights_only=True).to(torch.bfloat16)]
     load_s = time.time() - t0
     t1 = time.time()
     result = pipe(prompt=prompt, negative_prompt=negative or None, guidance_scale=1.0, num_inference_steps=4,
                   num_frames=frames, width=width, height=height,
-                  generator=torch.Generator().manual_seed(seed))
+                  generator=torch.Generator().manual_seed(seed), **extra)
     gen_s = time.time() - t1
     out_dir.mkdir(parents=True, exist_ok=True)
     for i, img in enumerate(result.frames[0]):
         img.save(out_dir / f"f{i:04d}.png")
     return {"engine": "t2v", "model_version": ver["weights_sha256"][:16], "load_s": round(load_s, 1),
-            "generate_s": round(gen_s, 1), "frames": frames, "size": [width, height], "seed": seed}
+            "generate_s": round(gen_s, 1), "frames": frames, "size": [width, height], "seed": seed,
+            "identity_conditioning": {"ip_scale": ip_scale} if ip_embeds is not None else None}

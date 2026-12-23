@@ -160,6 +160,8 @@ export const videoStudio = {
     form.append("file", file);
     return call<Asset>("/assets", { method: "POST", body: form });
   },
+  createCharacter: (name: string, prompt: string) =>
+    call<Asset & { generate_s?: number }>("/characters", json("POST", { name, prompt })),
   /** Authenticated media: fetched as a blob because <video>/<img> can't send the auth header. */
   blobUrl: async (path: string) => {
     const res = await apiFetch(`${BASE}${path}`);

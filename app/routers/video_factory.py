@@ -63,6 +63,12 @@ class ApprovalIn(BaseModel):
     approve: bool
 
 
+class CharacterIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64, pattern=r"^[a-z0-9_-]+$")
+    prompt: str = Field(..., min_length=12, max_length=600)
+    seed: int = Field(0, ge=0, le=2**31 - 1)
+
+
 @router.get("/providers")
 async def providers(ctx: OrgContext = Depends(_read)):
     return {"providers": [r.to_dict() for r in get_gateway().records()]}
@@ -155,6 +161,12 @@ async def upload_asset(kind: str = Form(..., pattern="^(character|plate)$"),
     if len(data) > MAX_ASSET_BYTES:
         raise HTTPException(413, "Asset must be 8 MB or smaller")
     return await _factory().add_asset(_owner(ctx), kind=kind, name=name, data=data, description=description)
+
+
+@router.post("/characters", status_code=201, dependencies=[Depends(_render_limit)])
+async def create_character(body: CharacterIn, ctx: OrgContext = Depends(_write)):
+    """Draw an original character with the native engine (about 2 minutes on CPU)."""
+    return await _factory().create_character(_owner(ctx), name=body.name, prompt=body.prompt, seed=body.seed)
 
 
 @router.get("/assets/{asset_id}/file")
