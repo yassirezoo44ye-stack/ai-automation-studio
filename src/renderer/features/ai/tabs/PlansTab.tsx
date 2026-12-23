@@ -9,6 +9,31 @@ type Draft = { title: string; goal: string; tasks: Node[] };
 type Plan = Omit<Draft, "tasks"> & { id: string; project_id: string; tasks: (Node & { status: string; task_id: string | null })[]; completed: number; total: number };
 type Summary = { id: string; title: string; completed: number; total: number };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function strings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+function validNode(value: unknown): value is Node {
+  return isRecord(value) && typeof value.key === "string" && typeof value.title === "string"
+    && strings(value.acceptance) && strings(value.depends_on)
+    && ["low", "medium", "high"].includes(String(value.priority));
+}
+function validDraft(value: unknown): value is Draft {
+  return isRecord(value) && typeof value.title === "string" && typeof value.goal === "string"
+    && Array.isArray(value.tasks) && value.tasks.every(validNode);
+}
+function validSummary(value: unknown): value is Summary {
+  return isRecord(value) && typeof value.id === "string" && typeof value.title === "string"
+    && Number.isFinite(value.completed) && Number.isFinite(value.total);
+}
+function validPlan(value: unknown): value is Plan {
+  return validDraft(value) && validSummary(value)
+    && typeof (value as Partial<Plan>).project_id === "string"
+    && value.tasks.every(task => typeof (task as Partial<Plan["tasks"][number]>).status === "string");
+}
+
 type Props = { onProjectsChanged: () => void };
 
 export function PlansTab(props: Props) {
@@ -35,6 +60,7 @@ function PlansContent({ onProjectsChanged }: Props) {
     try {
       const response = await apiFetch("/api/project-plans", { signal });
       const data = await parseJSON<{ plans: Summary[] }>(response, "/api/project-plans");
+      if (!Array.isArray(data?.plans) || !data.plans.every(validSummary)) throw new Error("Invalid plan list");
       if (!signal?.aborted && context === generation.current && sequence === listRequest.current) setPlans(data.plans);
     } catch (cause) {
       if (!signal?.aborted && context === generation.current && sequence === listRequest.current) throw cause;
@@ -67,6 +93,7 @@ function PlansContent({ onProjectsChanged }: Props) {
     await action(async () => {
       const response = await apiFetch("/api/project-plans/draft", { method: "POST", body: JSON.stringify({ goal }) });
       const data = await parseJSON<{ draft: Draft }>(response, "/api/project-plans/draft");
+      if (!validDraft(data?.draft)) throw new Error(t("plans.failed"));
       if (context !== generation.current) return;
       requestId.current = crypto.randomUUID();
       setDraft(data.draft); setActive(null);
@@ -78,6 +105,7 @@ function PlansContent({ onProjectsChanged }: Props) {
     await action(async () => {
       const response = await apiFetch("/api/project-plans", { method: "POST", body: JSON.stringify({ draft, request_id: requestId.current }) });
       const plan = await parseJSON<Plan>(response, "/api/project-plans");
+      if (!validPlan(plan)) throw new Error(t("plans.failed"));
       if (context !== generation.current) return;
       setActive(plan); setDraft(null); onProjectsChanged();
       await refresh().catch(() => { if (context === generation.current) setError("plans.loadFailed"); });
@@ -89,6 +117,7 @@ function PlansContent({ onProjectsChanged }: Props) {
     await action(async () => {
       const response = await apiFetch(`/api/project-plans/${id}`);
       const plan = await parseJSON<Plan>(response, `/api/project-plans/${id}`);
+      if (!validPlan(plan)) throw new Error(t("plans.failed"));
       if (context === generation.current) { setActive(plan); setDraft(null); }
     });
   }
@@ -100,6 +129,7 @@ function PlansContent({ onProjectsChanged }: Props) {
       const path = `/api/project-plans/${active.id}/tasks/${key}`;
       const response = await apiFetch(path, { method: "PUT", body: JSON.stringify({ status: value }) });
       const plan = await parseJSON<Plan>(response, path);
+      if (!validPlan(plan)) throw new Error(t("plans.failed"));
       if (context === generation.current) {
         setActive(plan);
         await refresh().catch(() => { if (context === generation.current) setError("plans.loadFailed"); });

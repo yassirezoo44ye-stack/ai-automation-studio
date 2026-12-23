@@ -46,7 +46,9 @@
     "scopesLabel": "الصلاحيات:",
     "cancel": "إلغاء",
     "connect": "اتصال",
-    "connecting": "جارٍ الاتصال…"
+    "connecting": "جارٍ الاتصال…",
+    "oauthIntro": "بتسجل دخولك في {{name}} على صفحته وتختار وش يقدر Flow يوصل له. Flow ما يشوف كلمة مرورك.",
+    "oauthContinue": "متابعة إلى {{name}}"
   },
   "search": {
     "placeholder": "ابحث في التكاملات…"
@@ -67,6 +69,23 @@
     "usernamePlaceholder": "أدخل اسم المستخدم",
     "passwordPlaceholder": "أدخل كلمة المرور",
     "tokenPlaceholder": "أدخل رمز JWT",
-    "apiKeyPlaceholder": "أدخل مفتاح API أو السر"
+    "apiKeyPlaceholder": "أدخل مفتاح API أو السر",
+    "botToken": "رمز البوت",
+    "botTokenPlaceholder": "الرمز من BotFather",
+    "chatId": "معرّف المحادثة",
+    "chatIdPlaceholder": "معرّف المحادثة أو القناة، مثل -100123456",
+    "webhookUrl": "رابط الويب هوك",
+    "webhookUrlPlaceholder": "رابط الإنتاج لعقدة Webhook في n8n (https)",
+    "webhookSecret": "السر المشترك",
+    "webhookSecretPlaceholder": "16 حرفاً على الأقل، ونفسه في n8n",
+    "githubToken": "رمز الوصول",
+    "githubTokenPlaceholder": "رمز محدود لمستودع واحد (Issues: قراءة وكتابة)",
+    "githubRepo": "المستودع",
+    "githubRepoPlaceholder": "owner/name"
+  },
+  "oauthResult": {
+    "connected": "تم الربط وصار حسابك مربوط.",
+    "cancelled": "انلغى الربط.",
+    "failed": "ما اكتمل الربط. حاول مرة ثانية."
   }
 }

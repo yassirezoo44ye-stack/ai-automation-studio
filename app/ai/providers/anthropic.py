@@ -19,6 +19,7 @@ from app.ai.models import (
     ToolCall, UsageStats, Message,
 )
 from app.ai.providers.base import BaseProvider
+from app.ai.tool_messages import result_text
 
 # ── Pricing (USD per token) — update when pricing changes ────────────────────
 _PRICING: dict[str, tuple[float, float]] = {
@@ -31,39 +32,52 @@ _DEFAULT_MODEL = "claude-sonnet-4-6"
 
 
 def _to_sdk_messages(messages: list[Message]) -> list[dict[str, Any]]:
-    """Convert gateway messages to Anthropic SDK format."""
+    """Convert gateway messages to Anthropic SDK format.
+
+    Anthropic has no ``tool`` role: tool results travel as ``tool_result``
+    blocks inside a ``user`` turn, right after the assistant turn that holds
+    the matching ``tool_use`` blocks (see app/ai/tool_messages.py). Empty
+    text blocks and empty assistant turns are rejected by the API, so they
+    are dropped here.
+    """
     result = []
     for m in messages:
         if m.role == "system":
             continue  # system handled separately
+        role = "user" if m.role == "tool" else m.role
         if isinstance(m.content, str):
-            result.append({"role": m.role, "content": m.content})
-        else:
-            parts = []
-            for part in m.content:
-                if part.type == "text":
+            if m.role == "tool":
+                label = f"Result of tool {m.name}" if m.name else "Tool result"
+                result.append({"role": "user", "content": f"{label}:\n{m.content}"})
+            elif m.content or role == "user":
+                result.append({"role": role, "content": m.content})
+            continue
+        parts = []
+        for part in m.content:
+            if part.type == "text":
+                if part.text:
                     parts.append({"type": "text", "text": part.text})
-                elif part.type == "image_url":
-                    parts.append({
-                        "type":   "image",
-                        "source": {"type": "url", "url": part.url},
-                    })
-                elif part.type == "tool_use":
-                    parts.append({
-                        "type":  "tool_use",
-                        "id":    part.id,
-                        "name":  part.name,
-                        "input": part.input,
-                    })
-                elif part.type == "tool_result":
-                    content = part.content if isinstance(part.content, str) else part.content[0].text
-                    parts.append({
-                        "type":        "tool_result",
-                        "tool_use_id": part.tool_use_id,
-                        "content":     content,
-                        "is_error":    part.is_error,
-                    })
-            result.append({"role": m.role, "content": parts})
+            elif part.type == "image_url":
+                parts.append({
+                    "type":   "image",
+                    "source": {"type": "url", "url": part.url},
+                })
+            elif part.type == "tool_use":
+                parts.append({
+                    "type":  "tool_use",
+                    "id":    part.id,
+                    "name":  part.name,
+                    "input": part.input,
+                })
+            elif part.type == "tool_result":
+                parts.append({
+                    "type":        "tool_result",
+                    "tool_use_id": part.tool_use_id,
+                    "content":     result_text(part),
+                    "is_error":    part.is_error,
+                })
+        if parts:
+            result.append({"role": role, "content": parts})
     return result
 
 

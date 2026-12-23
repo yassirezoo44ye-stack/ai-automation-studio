@@ -512,10 +512,10 @@ class TestApiKeys(unittest.TestCase):
         pool = MagicMock()
         pool.fetchrow = AsyncMock(return_value=None)
         for env in ({"ENVIRONMENT": "production"}, {"ENVIRONMENT": "staging"}):
-            with patch.object(ak, "_DEV_KEY_RAW", "axon_devtestkey0000"), \
+            with patch.object(ak, "_DEV_KEY_RAW", "flow_devtestkey0000"), \
                     patch.dict("os.environ", env), \
                     patch("app.core.db.get_pool", return_value=pool):
-                self.assertIsNone(run(ak.lookup_key("axon_devtestkey0000")))
+                self.assertIsNone(run(ak.lookup_key("flow_devtestkey0000")))
 
     def test_epoch_datetime_round_trip(self):
         import time

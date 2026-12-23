@@ -110,6 +110,30 @@ async def execute(tool_name: str, arguments: dict[str, Any]) -> str:
         return json.dumps({"error": str(exc)})
 
 
+def plugin_tool_org(tool_name: str) -> tuple[bool, str | None]:
+    """(is_plugin_tool, owning organization id).
+
+    Built-in tools are shared by every organization. A plugin tool runs in
+    its installation's sandbox with that installation's config and secrets,
+    so it belongs to the installing organization only. The organization is
+    None when the installation's worker isn't loaded."""
+    installation_id = _owners.owner_of(tool_name)
+    if installation_id is None:
+        return False, None
+    from app.sandbox import get_sandbox_manager
+    org = get_sandbox_manager().org_of(installation_id)
+    return True, (str(org) if org else None)
+
+
+def tool_available_to_org(tool_name: str, org_id: str | None) -> bool:
+    """Whether `org_id` may use `tool_name`. Fails closed for plugin tools
+    when the caller's organization is unknown."""
+    is_plugin, owner_org = plugin_tool_org(tool_name)
+    if not is_plugin:
+        return True
+    return bool(org_id and owner_org and str(org_id) == owner_org)
+
+
 def list_schemas() -> list[ToolSchema]:
     return [e.schema for e in _REGISTRY.values()]
 
