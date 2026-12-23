@@ -23,11 +23,15 @@ RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 # Install system deps in a single layer:
 #   - gcc / libpq-dev: needed to build asyncpg (C extension)
+#   - espeak-ng / fonts-hosny-amiri: Video Factory narration and Arabic captions (~16 MB)
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         gcc libpq-dev ffmpeg fonts-dejavu-core \
+        espeak-ng fonts-hosny-amiri \
     && pip install --upgrade pip --quiet \
     && rm -rf /var/lib/apt/lists/*
+
+ENV VIDEO_FACTORY_ARABIC_FONT=Amiri
 
 # Install Python dependencies (own layer — cached unless requirements change)
 COPY requirements.txt .

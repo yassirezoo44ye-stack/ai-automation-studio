@@ -1,0 +1,192 @@
+{
+  "title": "Video Studio",
+  "subtitle": "Turn an idea into a finished video: script, storyboard, scenes, voice, editing, quality review and export. Paid AI providers never run without your approval.",
+  "newVideo": "New video",
+  "projects": "Video projects",
+  "loading": "Loading…",
+  "pick": "Choose a project.",
+  "created": "Project created.",
+  "create": "Create",
+  "cancel": "Cancel",
+  "saving": "Saving…",
+  "working": "Working…",
+  "needOrg": {
+    "title": "Choose an organization",
+    "body": "Video projects belong to an organization. Pick or create one first."
+  },
+  "empty": {
+    "title": "No videos yet",
+    "body": "Start with an idea. You can write the storyboard yourself or let AI draft it."
+  },
+  "errors": {
+    "load": "Could not load",
+    "titleRequired": "Give the video a title.",
+    "budget": "Budget must be 0 or more.",
+    "json": "Storyboard is not valid JSON"
+  },
+  "fields": {
+    "title": "Title",
+    "idea": "Idea",
+    "format": "Studio",
+    "aspect": "Aspect ratio",
+    "language": "Language",
+    "budget": "Budget (USD)",
+    "budgetHint": "0 means free local rendering only. Paid scenes still ask for approval."
+  },
+  "formats": {
+    "cinematic": "Cinematic",
+    "anime": "Anime",
+    "series": "Series episode",
+    "product_ad": "Product ad",
+    "shorts": "TikTok & Shorts"
+  },
+  "status": {
+    "draft": "Draft",
+    "queued": "Queued",
+    "rendering": "Rendering",
+    "ready": "Ready",
+    "failed": "Failed",
+    "awaiting_approval": "Needs approval"
+  },
+  "writeScript": "Draft storyboard with AI",
+  "scriptReady": "Storyboard drafted.",
+  "renderPreview": "Preview (720p)",
+  "renderFinal": "Render final",
+  "cancelRender": "Cancel render",
+  "queued": "Render queued.",
+  "cancelRequested": "Cancelling after the current step.",
+  "pipeline": "Production pipeline",
+  "lastError": "Last run failed",
+  "stages": {
+    "idea": "Idea",
+    "script": "Script",
+    "storyboard": "Storyboard",
+    "characters": "Characters",
+    "scenes": "Scenes",
+    "motion": "Motion",
+    "voice": "Voice",
+    "editing": "Editing",
+    "quality_review": "Quality review",
+    "export": "Export"
+  },
+  "approval": {
+    "title": "Approve ${{amount}} for a paid scene?",
+    "body": "Scene {{scene}} on {{provider}}. Nothing is charged until you approve.",
+    "approve": "Approve and continue",
+    "reject": "Reject",
+    "approved": "Approved. Render again to continue."
+  },
+  "tabs": {
+    "timeline": "Timeline",
+    "queue": "Render queue",
+    "versions": "Versions",
+    "costs": "Costs"
+  },
+  "camera": {
+    "static": "Static",
+    "pan": "Pan",
+    "tilt": "Tilt",
+    "zoom_in": "Zoom in",
+    "zoom_out": "Zoom out",
+    "dolly_in": "Dolly in",
+    "dolly_out": "Dolly out",
+    "tracking": "Tracking",
+    "orbit": "Orbit",
+    "close_up": "Close-up",
+    "wide_shot": "Wide shot"
+  },
+  "sceneStatus": {
+    "pending": "Not rendered",
+    "queued": "Waiting",
+    "rendering": "Rendering",
+    "done": "Ready",
+    "failed": "Failed"
+  },
+  "regenerate": "Re-render this scene only",
+  "sceneQueued": "Scene will re-render on the next run.",
+  "noStoryboard": {
+    "title": "No storyboard yet",
+    "body": "Paste a storyboard below, or draft one with AI."
+  },
+  "storyboard": "Storyboard (JSON)",
+  "edit": "Edit",
+  "saveStoryboard": "Save storyboard",
+  "saved": "Storyboard saved. Unchanged scenes keep their renders.",
+  "storyboardHint": "Each scene: id, title, seconds, plate (from the Scene Library), camera, lighting, characters, narration, caption.",
+  "queue": {
+    "empty": "No renders yet.",
+    "log": "Steps ({{count}})"
+  },
+  "jobStatus": {
+    "queued": "Queued",
+    "running": "Running",
+    "succeeded": "Finished",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "awaiting_approval": "Waiting for approval"
+  },
+  "quality": {
+    "preview": "Preview",
+    "final": "Final"
+  },
+  "stage": "Stage",
+  "versions": {
+    "empty": "No exported versions yet.",
+    "player": "Video version {{version}}",
+    "download": "Download MP4",
+    "captions": "Captions"
+  },
+  "costs": {
+    "summary": "Spent ${{spent}} of ${{budget}} budget.",
+    "item": "Item",
+    "provider": "Provider",
+    "count": "Count",
+    "seconds": "Seconds",
+    "cost": "Cost",
+    "items": {
+      "scene_render": "Scene render",
+      "cache_hit": "Reused render",
+      "voice": "Voice",
+      "script": "AI script"
+    }
+  },
+  "library": {
+    "hint": "Character Library and Scene Library. Characters are transparent PNGs reused in every scene for consistency; plates are backgrounds.",
+    "kind": "Type",
+    "plate": "Background plate",
+    "character": "Character",
+    "name": "Name (a–z, 0–9, -, _)",
+    "file": "Image",
+    "upload": "Add to library",
+    "added": "Added to library.",
+    "invalid": "Choose an image and a name using a–z, 0–9, - or _.",
+    "characterName": "New character name",
+    "characterPrompt": "Describe the character",
+    "characterPlaceholder": "a young traveller in a teal hooded cloak holding a brass lantern",
+    "characterCreate": "Create with AI",
+    "characterWorking": "Drawing (about 2 min)…",
+    "characterCreated": "Character added. Use it in generated scenes to keep the same look.",
+    "characterInvalid": "Use a name with a–z, 0–9, - or _ and describe the character in a sentence."
+  },
+  "providers": {
+    "hint": "Only providers marked Ready can be used. Others need an adapter or credentials; their prices are never guessed.",
+    "name": "Provider",
+    "status": "Status",
+    "cost": "Cost",
+    "max": "Max clip",
+    "hardware": "Runs on",
+    "unknown": "Unknown",
+    "statuses": {
+      "ready": "Ready",
+      "not_configured": "Not configured",
+      "adapter_not_implemented": "Not connected",
+      "unavailable": "Unavailable"
+    }
+  },
+  "mode": {
+    "plate": "Still + camera",
+    "t2v": "Generated (open model)",
+    "i2v_depth": "Depth motion"
+  },
+  "alignment": "match {{score}}"
+}

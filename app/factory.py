@@ -336,6 +336,9 @@ async def lifespan(app: FastAPI):
     from app.attribution_schema import init_attribution_schema
     async with pool.acquire() as conn:
         await init_attribution_schema(conn)
+    from app.video_factory.schema import init_schema as init_video_factory_schema
+    async with pool.acquire() as conn:
+        await init_video_factory_schema(conn)
 
     # ── Multi-Device Control AgentOS tools ────────────────────────────────────
     # Importing this module registers all five device_control_* tools into the
@@ -803,6 +806,8 @@ def create_app() -> FastAPI:
     # Social Publisher — Phase 1
     app.include_router(social_publisher_router.router)
     app.include_router(attribution_router.router)
+    from app.routers import video_factory as video_factory_router
+    app.include_router(video_factory_router.router)
     for r in (health, subscriptions, chat, stats, projects, build,
               agents, tasks, social, youtube, package, design, runtime, inference):
         app.include_router(r.router)
