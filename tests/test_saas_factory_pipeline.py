@@ -365,7 +365,7 @@ class TestApproveMethod:
         row.__getitem__ = lambda self, k: {
             "idea_text": "idea",
             "phase": phase,
-            "checkpoint": json.dumps(cp),
+            "checkpoint": json.dumps(cp), "app_builder_app_id": None,
         }[k]
         conn = AsyncMock()
         conn.fetchrow = AsyncMock(return_value=row)
@@ -442,7 +442,7 @@ class TestApproveMethod:
         row.__getitem__ = lambda self, k: {
             "idea_text": "idea",
             "phase": "PENDING_REVIEW",
-            "checkpoint": json.dumps(cp),
+            "checkpoint": json.dumps(cp), "app_builder_app_id": None,
         }[k]
         conn = AsyncMock()
         conn.fetchrow = AsyncMock(return_value=row)
@@ -513,7 +513,7 @@ class TestRejectMethod:
         row = MagicMock()
         row.__getitem__ = lambda self, k: {
             "phase": phase,
-            "checkpoint": json.dumps(cp),
+            "checkpoint": json.dumps(cp), "app_builder_app_id": None,
         }[k]
         conn = AsyncMock()
         conn.fetchrow = AsyncMock(return_value=row)
@@ -715,3 +715,65 @@ class TestPollAppBuildTimeout:
 
         result = asyncio.new_event_loop().run_until_complete(run_poll())
         assert result == "completed"
+
+
+class TestInterruptedBlueprint:
+    def test_resume_rebuilds_raw_blueprint_on_same_project(self):
+        cp = {"IDEA": {"product_name": "Video Studio", "key_features": ["render"]},
+              "BLUEPRINT": {"raw": '{"problem_statement":'}}
+        conn = AsyncMock()
+        conn.fetchrow.return_value = {
+            "id": PROJECT, "idea_text": "video studio", "phase": "FAILED",
+            "checkpoint": json.dumps(cp), "app_builder_app_id": None,
+        }
+        pipeline = _make_pipeline(_mock_pool(conn))
+        pipeline._run_pipeline_guarded = AsyncMock()
+        with _patch_create_task():
+            result = run(pipeline.resume(PROJECT, ORG, USER))
+        assert result["resumed_from"] == "BLUEPRINT"
+        args = pipeline._run_pipeline_guarded.call_args
+        assert args.args[:3] == (PROJECT, ORG, USER)
+        assert args.kwargs["checkpoint"] == {"IDEA": cp["IDEA"]}
+        assert json.loads(conn.execute.call_args.args[4]) == {"IDEA": cp["IDEA"]}
+
+    def test_blueprint_retries_invalid_json_once(self):
+        pipeline = _make_pipeline(_mock_pool(AsyncMock()))
+        valid = {"problem_statement": "Video", "user_stories": [],
+                 "architecture": {}, "db_schema": [], "api_endpoints": [],
+                 "ui_screens": [], "auth_strategy": "JWT", "billing_tiers": []}
+        pipeline._gw.complete = AsyncMock(side_effect=[
+            MagicMock(content='{"problem_statement":'),
+            MagicMock(content=json.dumps(valid)),
+        ])
+        cp = {"IDEA": {"product_name": "Video", "key_features": ["render"]}}
+        result = run(pipeline._phase_blueprint(PROJECT, ORG, USER, "video", cp))
+        assert result == valid
+        assert pipeline._gw.complete.call_count == 2
+
+    def test_blueprint_does_not_mark_unparseable_data_as_complete(self):
+        pipeline = _make_pipeline(_mock_pool(AsyncMock()))
+        pipeline._gw.complete = AsyncMock(return_value=MagicMock(content='{"problem_statement":'))
+        with pytest.raises(ValueError, match="blueprint"):
+            run(pipeline._phase_blueprint(PROJECT, ORG, USER, "video", {}))
+        assert pipeline._gw.complete.call_count == 2
+
+
+    def test_incomplete_but_valid_json_blueprint_is_not_accepted(self):
+        pipeline = _make_pipeline(_mock_pool(AsyncMock()))
+        pipeline._gw.complete = AsyncMock(return_value=MagicMock(content='{"problem_statement":"Video"}'))
+        with pytest.raises(ValueError, match="blueprint"):
+            run(pipeline._phase_blueprint(PROJECT, ORG, USER, "video", {}))
+        assert pipeline._gw.complete.call_count == 2
+
+    def test_resume_does_not_discard_blueprint_for_existing_app(self):
+        cp = {"IDEA": {"product_name": "Video"}, "BLUEPRINT": {"raw": "old"}}
+        conn = AsyncMock()
+        conn.fetchrow.return_value = {
+            "id": PROJECT, "idea_text": "video", "phase": "FAILED",
+            "checkpoint": json.dumps(cp), "app_builder_app_id": APP_ID,
+        }
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with _patch_create_task():
+            result = run(pipeline.resume(PROJECT, ORG, USER))
+        assert result["resumed_from"] == "BUILDING"
+        assert json.loads(conn.execute.call_args.args[4]) == cp

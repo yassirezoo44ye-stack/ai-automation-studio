@@ -242,7 +242,7 @@ async def list_api_keys(
 
 
 def _dev_key_enabled() -> bool:
-    """AXON_DEV_API_KEY is an env-defined key with the "admin" scope. It only
+    """FLOW_DEV_API_KEY (or AXON_DEV_API_KEY) is an env-defined key with the "admin" scope. It only
     works when ENVIRONMENT=development; in any other environment (including
     unset, which means production) it is ignored, so a forgotten dev value in
     a production dashboard can never become a platform-admin backdoor."""
@@ -251,7 +251,7 @@ def _dev_key_enabled() -> bool:
     from app.core.config import is_development
     if is_development():
         return True
-    log.warning("AXON_DEV_API_KEY is set but ignored outside ENVIRONMENT=development")
+    log.warning("FLOW_DEV_API_KEY/AXON_DEV_API_KEY is set but ignored outside ENVIRONMENT=development")
     return False
 
 

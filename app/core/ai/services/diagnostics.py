@@ -127,6 +127,7 @@ class AIDiagnostics:
                 "total_tool_calls":  summary.total_tool_calls,
                 "active_streams":    summary.active_streams,
                 "by_provider":       summary.by_provider,
+                "agent_loops":       telemetry.agent_loop_stats(),
                 "db":                db_metrics,
             },
             cache_stats=cache.stats(),

@@ -118,6 +118,11 @@ class SandboxManager:
     def get_worker(self, installation_id: str) -> Worker | None:
         return self._workers.get(installation_id)
 
+    def org_of(self, installation_id: str) -> str | None:
+        """Organization that owns a running plugin installation, or None
+        when no worker is loaded for it."""
+        return self._org_ids.get(installation_id)
+
     async def call_worker(
         self, installation_id: str, call: str, *, method: str | None = None,
         args: list | None = None, kwargs: dict | None = None, timeout: float | None = None,

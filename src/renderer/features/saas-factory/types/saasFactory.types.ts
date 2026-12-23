@@ -46,6 +46,8 @@ export interface SubmitIdeaResponse {
   message: string;
 }
 
+export type FactoryProjectSummary = Omit<FactoryProject, "checkpoint">;
+
 export interface ListProjectsResponse {
-  projects: FactoryProject[];
+  projects: FactoryProjectSummary[];
 }

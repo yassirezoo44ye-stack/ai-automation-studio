@@ -465,6 +465,8 @@ Rules:
 - Every entity automatically gets: id (uuid pk), created_at, updated_at,
   organization_id — do NOT include these in columns.
 - Maximum 20 entities, 20 columns per entity, 10 pages, 5 roles.
+- Keep JSON compact; use brief descriptions and prompts. Preserve requested core
+  capabilities within the schema rather than repeating their descriptions.
 - Suggest realistic integrations from: gmail, slack, whatsapp, sheets,
   stripe, zapier, webhook — only when clearly useful.
 - For "Build + Automate" requests, populate workflows and agents;
@@ -552,41 +554,53 @@ class AppBuilderService:
                 "generate_spec: first parse failed for org %s: %s (response length=%d)",
                 org_id, exc, len(response.content),
             )
-            if _looks_truncated(raw_json):
-                raise ValueError(
-                    "The AI response was cut off before completing the app spec. "
-                    "Try a simpler description or fewer features."
-                ) from exc
-            # Single retry: ask the model to fix the JSON
+            truncated = (
+                _looks_truncated(raw_json)
+                or getattr(response, "finish_reason", "") in ("max_tokens", "length")
+            )
+            # An incomplete response cannot be repaired by parroting it. Make one
+            # bounded regeneration from the original request, with more output room.
+            if truncated:
+                messages = [
+                    Message(role="user", content=user_content),
+                    Message(role="user", content=(
+                        "Regenerate the entire specification as compact JSON only. "
+                        "Keep all required keys and core capabilities, use short "
+                        "descriptions and no optional prose. Do not continue a fragment."
+                    )),
+                ]
+                retry_tokens = 8192
+            else:
+                messages = [
+                    Message(role="user", content=user_content),
+                    Message(role="assistant", content=response.content),
+                    Message(role="user", content=(
+                        "The JSON you returned could not be parsed. "
+                        "Please output ONLY the corrected JSON object with no other text."
+                    )),
+                ]
+                retry_tokens = 4096
+            fix_request = CompletionRequest(
+                model="claude-sonnet-5",
+                messages=messages,
+                system=_SPEC_SYSTEM,
+                max_tokens=retry_tokens,
+                temperature=0.1,
+                cache_ttl=None,
+            )
+            fix_response = await self._gw.complete(
+                fix_request, user_id=user_id, org_id=org_id
+            )
+            raw_json = _try_extract_json(fix_response.content.strip())
             try:
-                fix_request = CompletionRequest(
-                    model="claude-sonnet-5",
-                    messages=[
-                        Message(role="user", content=user_content),
-                        Message(role="assistant", content=response.content),
-                        Message(
-                            role="user",
-                            content=(
-                                "The JSON you returned could not be parsed. "
-                                "Please output ONLY the corrected JSON object with no other text."
-                            ),
-                        ),
-                    ],
-                    system=_SPEC_SYSTEM,
-                    max_tokens=4096,
-                    temperature=0.1,
-                    cache_ttl=None,
-                )
-                fix_response = await self._gw.complete(
-                    fix_request, user_id=user_id, org_id=org_id
-                )
-                raw_json = _try_extract_json(fix_response.content.strip())
                 data = json.loads(raw_json)
-                log.info("generate_spec: JSON fixed on retry for org %s", org_id)
             except json.JSONDecodeError as retry_exc:
-                log.error(
-                    "generate_spec: retry also failed for org %s: %s", org_id, retry_exc
-                )
+                log.warning("generate_spec: JSON retry failed for org %s", org_id)
+                if _looks_truncated(raw_json):
+                    raise ValueError(
+                        "The AI response was cut off again before completing the app spec. "
+                        "Resume this project to try again."
+                    ) from retry_exc
                 raise ValueError(
                     "Could not generate a valid app spec after retrying. "
                     "Try rephrasing your description."

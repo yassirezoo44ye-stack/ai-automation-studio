@@ -26,7 +26,7 @@ class IntegrationService:
     async def connect(
         self, *, provider_id: str, organization_id: str, user_id: str,
         secrets: dict[str, str], metadata: dict[str, Any] | None = None,
-        granted_scopes: list[str] | None = None,
+        granted_scopes: list[str] | None = None, expires_at: float | None = None,
     ) -> dict[str, Any]:
         from app.integrations.registry import get_integration_registry
         from app.integrations.credential_store import get_credential_store
@@ -43,6 +43,7 @@ class IntegrationService:
         credential = IntegrationCredential(
             provider_id=provider_id, organization_id=organization_id,
             provider_type=provider.provider_type, secrets=secrets, metadata=metadata or {},
+            expires_at=expires_at,
         )
         healthy = await provider.test_connection(credential)
         if not healthy:
@@ -157,6 +158,58 @@ class IntegrationService:
         await receive_webhook(provider=provider, credential=credential, headers=headers, body=body, pool=self._pool)
         await publish_webhook_received(provider_id, organization_id)
         record_webhook_received()
+
+
+    async def send(
+        self, *, provider_id: str, organization_id: str, user_id: str,
+        text: str, data: dict[str, Any] | None = None, confirm: bool = False,
+    ) -> dict[str, Any]:
+        """Send through a messaging provider. Without confirm=True this is a
+        dry run: the provider returns the request it would make (secrets
+        masked) and nothing leaves the server. A confirmed send needs the
+        provider's send scope to have been granted at connect time, and is
+        written to the activity log."""
+        from app.integrations.registry import get_integration_registry
+        from app.integrations.credential_store import get_credential_store
+
+        provider = get_integration_registry().require(provider_id)
+        sender = getattr(provider, "send", None)
+        if sender is None:
+            raise IntegrationError(f"{provider_id} cannot send messages")
+
+        async with self._pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT granted_scopes FROM integrations "
+                "WHERE organization_id=$1 AND provider_id=$2 AND status != 'disconnected'",
+                uuid.UUID(organization_id), provider_id,
+            )
+        if row is None:
+            raise IntegrationError(f"{provider_id} is not connected for this organization")
+        send_scopes = {s.id for s in provider.scopes() if s.sensitive}
+        if confirm and send_scopes and not send_scopes & set(row["granted_scopes"] or []):
+            raise IntegrationError(f"{provider_id} was connected without permission to send")
+
+        credential = await get_credential_store(self._pool).load(provider_id, organization_id)
+        if credential is None:
+            raise IntegrationError(f"{provider_id} is not connected for this organization")
+
+        from app.integrations.messaging import SendError
+        try:
+            result = await sender(credential, text, confirm=confirm, data=data)
+        except SendError as exc:
+            raise IntegrationError(str(exc)) from None
+
+        if result.refreshed:
+            # New OAuth tokens from a refresh during the send: keep them.
+            await get_credential_store(self._pool).save(credential)
+        if result.delivered:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    "INSERT INTO activity_logs (organization_id, actor_id, action, resource, resource_id) "
+                    "VALUES ($1,$2,'integration.message_sent','integration',$3)",
+                    uuid.UUID(organization_id), uuid.UUID(user_id), provider_id,
+                )
+        return result.as_dict()
 
 
 _service: IntegrationService | None = None

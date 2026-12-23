@@ -63,8 +63,9 @@ class BuildAgent(EvolvableAgent):
             # asyncio subprocess, not subprocess.run — a sync call here
             # blocks the entire event loop (every request on this server)
             # for up to 300 seconds while a build runs.
+            from app.core.child_env import child_env
             proc = await asyncio.create_subprocess_exec(
-                *cmd, cwd=ws,
+                *cmd, cwd=ws, env=child_env(),
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
             try:
