@@ -41,6 +41,7 @@ const PAGE_LABELS: Record<Page, string> = {
   leads: "Leads",
   "saas-factory": "SaaS Factory",
   "new-project": "New Project",
+  video: "Video Studio",
 };
 
 export function CopilotProvider({ children }: { children: ReactNode }) {

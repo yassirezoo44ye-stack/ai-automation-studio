@@ -55,6 +55,11 @@ jobs:
       - name: Install runtime + dev dependencies
         run: pip install -r requirements.txt -r requirements-dev.txt
 
+      # The Docker image ships FFmpeg; install it here too so the media tests
+      # (Shorts export and Flow Video end-to-end renders) run instead of skipping.
+      - name: Install FFmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+
       - name: Syntax check (py_compile)
         run: |
           python -m py_compile main.py

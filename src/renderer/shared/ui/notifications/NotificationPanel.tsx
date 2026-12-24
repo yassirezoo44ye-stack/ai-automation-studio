@@ -17,7 +17,7 @@ const VALID_PAGES = new Set<Page>([
   "marketplace", "organizations", "teams", "billing", "plugins", "sandbox",
   "ai-routing", "observability", "app-builder", "runs", "integrations", "training",
   "business-lab", "devices", "discover", "feed", "leads", "saas-factory", "new-project",
-  "careers", "study-library",
+  "careers", "study-library", "video",
 ]);
 
 export function NotificationPanel({ onClose, triggerRef }: {
