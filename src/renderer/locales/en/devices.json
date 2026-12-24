@@ -140,6 +140,23 @@
     "cached": "Android diskstats may be delayed. These are cached estimates, not confirmed current app sizes. Do not delete data based on this list alone.",
     "inconsistent": "Cached app sizes exceed live used storage. The estimate may be stale or inconsistent; use the storage reading above and check app settings."
   },
+  "phoneNetwork": {
+    "title": "Internet connection",
+    "browserHelp": "Run this on your Android browser (or installed Flow web app) to verify that this device can reach Flow over the internet without USB.",
+    "check": "Check connection to Flow",
+    "checking": "Checking…",
+    "reachable": "Flow frontend reached in {{ms}} ms (request time, not an internet speed test).",
+    "timeout": "Flow did not respond within 8 seconds. Connectivity is unverified.",
+    "unexpected": "Flow did not return the expected verification response. Connectivity is unverified.",
+    "failed": "Could not verify Flow connectivity. Check the network or try again.",
+    "limit": "This does not prove backend or AI service availability and does not enroll or remotely control Android. Sign in to use the existing assistant.",
+    "share": "Share Windows internet with the phone",
+    "hotspot": "Recommended: Windows Settings → Network & internet → Mobile hotspot. Choose the PC connection, share over Wi-Fi, and connect Android using the hotspot password.",
+    "usbWarning": "Optional USB method: Gnirehtet is a third-party IPv4 VPN relay, not actively maintained. Use only the official release with a verified SHA-256; installation and Android VPN approval are local and Android 15 compatibility is not guaranteed. Do not bypass a security warning or expose ADB ports.",
+    "officialRelease": "Official Gnirehtet release",
+    "localSnapshot": "Read the system default network transport and Android validation flags (local only; unknown readings remain unknown).",
+    "dataSettings": "Open mobile data usage settings with local confirmation. No network settings are changed."
+  },
   "phoneSkills": {
     "title": "Phone Skills · Flow Agent",
     "agent": "AI phone assistant",
@@ -153,7 +170,7 @@
     "usbNotice": "Download on your trusted computer with Python and ADB installed. Connect one authorized Android phone via USB; run a named skill in PowerShell.",
     "download": "Download Phone Skills (.py)",
     "inventory": "List user-installed apps (local only)",
-    "openSettings": "Open storage settings (or battery, apps, wifi). A local confirmation is required; no settings are changed.",
+    "openSettings": "Open storage settings (or battery, apps, wifi, data). Local confirmation is required; no settings are changed.",
     "backupFile": "Verify and back up one chosen shared file. Replace the example path with your own file and choose a new local filename.",
     "backupLimit": "Backup supports simple shared-file paths up to 2 GiB on a local filesystem supporting hard links (Windows NTFS). It does not copy private app data, restore files, or delete originals.",
     "analyzeReport": "Prepare AI report analysis",
@@ -163,14 +180,17 @@
       "battery": "Battery and performance review",
       "backup": "Backup and recovery checklist",
       "privacy": "Phone privacy and permission review",
-      "daily": "Daily planning assistant"
+      "daily": "Daily planning assistant",
+      "network": "Internet connection diagnosis"
     },
     "prompts": {
       "storage": "Help me make a safe Android storage cleanup plan from information I provide. Verify backups first, distinguish current and cached measurements, and do not recommend automatic deletion or clearing app data. Do not execute anything.",
       "battery": "Help me interpret my Android battery charge, temperature, usage and performance observations. Distinguish charge level from battery health; suggest non-destructive checks, mark unknowns and do not claim device access. Do not execute anything.",
       "backup": "Prepare a safe backup and recovery checklist for my own Android phone. Identify data to copy and verify, separate cloud copies from local-only files, avoid deletion and do not claim a backup succeeded without evidence. Do not execute anything.",
       "privacy": "Review Android privacy and app permissions based on details I provide. Recommend least privilege and ordinary user-facing settings; do not request credentials, bypass security or make changes. Do not execute anything.",
-      "daily": "Help me organize my daily tasks, priorities and reminders. Ask for missing details, make an actionable plan, and do not send, schedule or change anything without my approval."
+      "daily": "Help me organize my daily tasks, priorities and reminders. Ask for missing details, make an actionable plan, and do not send, schedule or change anything without my approval.",
+      "network": "Help me diagnose my Android internet connection using observations I explicitly provide. Distinguish Wi-Fi, cellular, VPN, Android network validation and actual HTTPS reachability; mark missing readings. Suggest safe user-facing checks and reversible actions, never request Wi-Fi passwords or bypass VPN, firewall or device security. Do not change or execute anything."
     }
   }
 }
+

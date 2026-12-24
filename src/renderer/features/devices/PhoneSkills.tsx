@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAppContext } from "../../contexts/app";
 import { handOffToAssistant, peekAssistantHandoff } from "../../shared/utils/assistantHandoff";
 import { PHONE_AI_SKILLS } from "./phoneSkillPrompts";
+import { PhoneNetwork } from "./PhoneNetwork";
 
 const panel = { background: "var(--bg-elevated)", border: "1px solid var(--b1)", borderRadius: 12, padding: 16 };
 const action = { padding: "10px 12px", textAlign: "start" as const, background: "var(--bg-input)", border: "1px solid var(--b1)", color: "var(--t1)", borderRadius: 8, cursor: "pointer" };
@@ -45,6 +46,7 @@ export function PhoneSkills() {
         <button type="button" style={{ ...action, background: "var(--accent)", color: "var(--on-accent)" }} onClick={prepare}>{t("phoneSkills.draft")}</button>
         {error && <p role="alert" style={{ margin: 0 }}>{t("phoneSkills.handoffError")}</p>}
       </section>
+      <PhoneNetwork />
       <section aria-label={t("phoneSkills.usb")} style={{ display: "grid", gap: 8, borderTop: "1px solid var(--b1)", paddingTop: 14 }}>
         <h3 style={{ margin: 0, fontSize: 16, color: "var(--t1)" }}>{t("phoneSkills.usb")}</h3>
         <p style={{ margin: 0, fontSize: 13 }}>{t("phoneSkills.usbNotice")}</p>
@@ -52,6 +54,8 @@ export function PhoneSkills() {
         <code dir="ltr" style={{ background: "var(--bg-input)", padding: 10, overflowX: "auto" }}>python phone-skills.py list</code>
         <dl style={{ display: "grid", gap: 8, margin: 0, fontSize: 13 }}>
           <dt>{t("phoneSkills.inventory")}</dt><dd style={{ margin: 0 }}><code dir="ltr" style={{ display: "block", overflowX: "auto" }}>python phone-skills.py inventory</code></dd>
+          <dt>{t("phoneNetwork.localSnapshot")}</dt><dd style={{ margin: 0 }}><code dir="ltr" style={{ display: "block", overflowX: "auto" }}>python phone-skills.py network</code></dd>
+          <dt>{t("phoneNetwork.dataSettings")}</dt><dd style={{ margin: 0 }}><code dir="ltr" style={{ display: "block", overflowX: "auto" }}>python phone-skills.py settings data</code></dd>
           <dt>{t("phoneSkills.openSettings")}</dt><dd style={{ margin: 0 }}><code dir="ltr" style={{ display: "block", overflowX: "auto" }}>python phone-skills.py settings storage</code></dd>
           <dt>{t("phoneSkills.backupFile")}</dt><dd style={{ margin: 0 }}><code dir="ltr" style={{ display: "block", overflowX: "auto" }}>python phone-skills.py backup --source Download/example.pdf --output .\example-backup.pdf</code></dd>
         </dl>
@@ -60,3 +64,4 @@ export function PhoneSkills() {
     </div>
   </details>;
 }
+
