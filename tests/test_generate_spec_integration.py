@@ -186,8 +186,8 @@ async def test_generate_spec_truncated_response_recovers_once():
     assert spec.name == "inventory_app"
     assert svc._gw.complete.call_count == 2
     first, retry = [call[0][0] for call in svc._gw.complete.call_args_list]
-    assert first.max_tokens == 4096
-    assert retry.max_tokens == 8192
+    assert first.max_tokens == 8192
+    assert retry.max_tokens == 12000
     assert first.messages[0].content == retry.messages[0].content
     assert all(m.role != "assistant" for m in retry.messages)
     assert "compact" in retry.messages[-1].content
