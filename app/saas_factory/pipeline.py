@@ -485,7 +485,7 @@ class SaasFactoryPipeline:
                 "You are a senior software architect. Produce a concise, implementable blueprint. "
                 "Respond with valid JSON only."
             ),
-            max_tokens=2000,
+            max_tokens=4000,
             temperature=0.4,
             model="claude-sonnet-4-6",
         )
@@ -493,7 +493,7 @@ class SaasFactoryPipeline:
         blueprint = _extract_json(resp.content)
         if not _valid_blueprint(blueprint):
             retry = req.model_copy(update={
-                "max_tokens": 4000,
+                "max_tokens": 6000,
                 "temperature": 0.1,
                 "messages": [*req.messages, Message(
                     role="user",
@@ -599,6 +599,23 @@ class SaasFactoryPipeline:
                 return row["build_status"]
         return "timeout"
 
+    async def _build_problems(self, app_id: str | None, org_id: str) -> str:
+        """What the build recorded as unfinished, for the project's error message."""
+        if not app_id:
+            return ""
+        try:
+            async with self._pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    "SELECT build_warnings FROM app_builder_apps WHERE id=$1 AND organization_id=$2",
+                    uuid.UUID(app_id), uuid.UUID(org_id),
+                )
+            saved = row["build_warnings"] if row else None
+            saved = json.loads(saved) if isinstance(saved, str) else saved
+            return "; ".join(str(item)[:200] for item in saved[:3]) if isinstance(saved, list) else ""
+        except Exception as exc:  # the reason code is still reported
+            log.warning("could not read build warnings: %s", type(exc).__name__)
+            return ""
+
     # ── Phase 4 — TESTING ──────────────────────────────────────────────────────
 
     async def _phase_testing(
@@ -617,7 +634,8 @@ class SaasFactoryPipeline:
                 "partial": "build_partial",
             }
             reason = _reason_map.get(build_status, f"build_status_{build_status}")
-            raise RuntimeError(f"TESTING aborted: {reason}")
+            detail = await self._build_problems(app_id, org_id)
+            raise RuntimeError(f"TESTING aborted: {reason}" + (f" — {detail}" if detail else ""))
 
         # Fetch the built app's spec for test coverage analysis
         spec_summary: dict[str, Any] = {}

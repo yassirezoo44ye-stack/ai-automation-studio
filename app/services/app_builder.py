@@ -563,7 +563,8 @@ class AppBuilderService:
             model="claude-sonnet-5",
             messages=[Message(role="user", content=user_content)],
             system=_SPEC_SYSTEM,
-            max_tokens=4096,
+            # A cap, not a target: typical specs overran 4096 and were cut off.
+            max_tokens=8192,
             temperature=0.3,
             cache_ttl=None,  # never cache user-specific specs
         )
@@ -596,7 +597,7 @@ class AppBuilderService:
                         "descriptions and no optional prose. Do not continue a fragment."
                     )),
                 ]
-                retry_tokens = 8192
+                retry_tokens = 12000
             else:
                 messages = [
                     Message(role="user", content=user_content),
@@ -606,7 +607,7 @@ class AppBuilderService:
                         "Please output ONLY the corrected JSON object with no other text."
                     )),
                 ]
-                retry_tokens = 4096
+                retry_tokens = 8192
             fix_request = CompletionRequest(
                 model="claude-sonnet-5",
                 messages=messages,
@@ -1172,6 +1173,9 @@ class AppBuilderService:
 
         # ── 8. Integration suggestions ─────────────────────────────────────
         await _progress(8, STEP_LABELS[7])
+        # Only failed or skipped work makes a build partial. An integration the
+        # user may connect later is advice about a finished app.
+        incomplete = bool(result.warnings)
         if spec.integrations:
             for intg in spec.integrations:
                 result.warnings.append(
@@ -1184,7 +1188,7 @@ class AppBuilderService:
 
         # ── 9. Status determination ────────────────────────────────────────
         await _progress(9, STEP_LABELS[8])
-        result.overall_status = "partial" if result.warnings else "ready"
+        result.overall_status = "partial" if incomplete else "ready"
         result.steps.append(BuildStep(STEP_LABELS[8], "ok", result.overall_status))
 
         # ── 10. Metadata update ────────────────────────────────────────────
@@ -1309,7 +1313,8 @@ class AppBuilderService:
             model="claude-sonnet-5",
             messages=[Message(role="user", content=modify_prompt)],
             system=_SPEC_SYSTEM,
-            max_tokens=4096,
+            # The whole spec comes back, so an app must fit to be editable.
+            max_tokens=12000,
             temperature=0.3,
         )
         response = await self._gw.complete(request, user_id=user_id, org_id=org_id)
@@ -1342,7 +1347,7 @@ class AppBuilderService:
                         ),
                     ],
                     system=_SPEC_SYSTEM,
-                    max_tokens=4096,
+                    max_tokens=12000,
                     temperature=0.1,
                 )
                 fix_response = await self._gw.complete(
