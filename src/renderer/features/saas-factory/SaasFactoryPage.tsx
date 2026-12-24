@@ -13,15 +13,17 @@ export function SaasFactoryPage() {
   const { setPage, freshProjectEntry } = useAppContext();
   const orgReady = !orgLoading && !!currentOrgId;
   const {
-    project, projects, loading, error,
+    project, history: projectHistory, loading, error,
     submit, resume, remove, loadProjects, openProject,
     approveReview, rejectReview,
   } = useSaasFactory();
 
   useEffect(() => {
-    if (orgReady) loadProjects();
+    if (orgReady && currentOrgId) loadProjects(currentOrgId);
   }, [loadProjects, orgReady, currentOrgId]);
 
+  const currentHistory = orgReady && projectHistory?.orgId === currentOrgId ? projectHistory : null;
+  const projects = currentHistory?.projects ?? [];
   const history = projects.length > 0 && !project ? (
     <section className="sf-page__history" aria-label={t("history.label")}>
       {!freshProjectEntry && <h3 className="sf-page__history-title">{t("history.title")}</h3>}
@@ -58,6 +60,16 @@ export function SaasFactoryPage() {
       {error && (
         <div className="sf-page__error" role="alert">
           {error}
+        </div>
+      )}
+
+      {currentHistory?.failed && !project && (
+        <div className="sf-page__error" role="alert">
+          <p>{t("history.loadError")}</p>
+          <button type="button" className="sf-btn sf-btn--ghost"
+            onClick={() => currentOrgId && loadProjects(currentOrgId)}>
+            {t("history.retry")}
+          </button>
         </div>
       )}
 

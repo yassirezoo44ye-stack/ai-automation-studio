@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import type { FactoryProject, FactoryProjectSummary, FactoryPhase } from "../types/saasFactory.types";
 import {
   submitIdea,
@@ -6,6 +7,7 @@ import {
   resumeProject,
   listProjects,
   deleteProject,
+  ProjectStillRunningError,
   approveSecurityReview,
   rejectSecurityReview,
 } from "../services/saasFactoryService";
@@ -14,12 +16,16 @@ const TERMINAL_PHASES: FactoryPhase[] = ["LIVE", "FAILED", "CANCELLED"];
 const POLL_MS = 4000;
 
 export function useSaasFactory() {
+  const { t } = useTranslation("saas-factory");
   const [project, setProject] = useState<FactoryProject | null>(null);
-  const [projects, setProjects] = useState<FactoryProjectSummary[]>([]);
+  const [history, setHistory] = useState<{
+    orgId: string; projects: FactoryProjectSummary[]; failed: boolean;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const openRequest = useRef(0);
+  const historyRequest = useRef(0);
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
@@ -68,20 +74,39 @@ export function useSaasFactory() {
     }
   }, [startPolling]);
 
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async (orgId: string) => {
+    const request = ++historyRequest.current;
+    setHistory(prev => prev?.orgId === orgId
+      ? { ...prev, failed: false }
+      : { orgId, projects: [], failed: false });
     try {
       const res = await listProjects();
-      setProjects(res.projects);
+      if (historyRequest.current === request) {
+        setHistory({ orgId, projects: res.projects, failed: false });
+      }
     } catch {
-      /* ignore */
+      if (historyRequest.current === request) {
+        setHistory(prev => ({
+          orgId, projects: prev?.orgId === orgId ? prev.projects : [], failed: true,
+        }));
+      }
     }
   }, []);
 
   const remove = useCallback(async (id: string) => {
-    await deleteProject(id);
-    setProjects(prev => prev.filter(p => p.id !== id));
-    if (project?.id === id) setProject(null);
-  }, [project]);
+    setError(null);
+    try {
+      await deleteProject(id);
+      setHistory(prev => prev && { ...prev, projects: prev.projects.filter(p => p.id !== id) });
+      if (project?.id === id) {
+        stopPolling();
+        setProject(null);
+      }
+    } catch (e: unknown) {
+      setError(e instanceof ProjectStillRunningError ? t("pipeline.deleteWhileRunning") :
+        e instanceof Error ? e.message : "Failed to delete project");
+    }
+  }, [project, stopPolling, t]);
 
   const openProject = useCallback(async (p: FactoryProjectSummary) => {
     const request = ++openRequest.current;
@@ -104,6 +129,7 @@ export function useSaasFactory() {
 
   useEffect(() => () => {
     openRequest.current += 1;
+    historyRequest.current += 1;
     stopPolling();
   }, [stopPolling]);
 
@@ -134,7 +160,7 @@ export function useSaasFactory() {
   }, [stopPolling]);
 
   return {
-    project, projects, loading, error,
+    project, history, loading, error,
     submit, resume, remove, loadProjects, openProject,
     approveReview, rejectReview,
     stopPolling,

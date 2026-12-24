@@ -4,7 +4,7 @@
     "chooseOrg": "Go to Organizations",
     "ariaLabel": "SaaS Factory",
     "heading": "SaaS Factory",
-    "sub": "Describe your idea — Flow builds the entire SaaS for you."
+    "sub": "Describe your idea to start building and reviewing an app."
   },
   "input": {
     "backToNewProject": "Back to New Project",
@@ -13,7 +13,7 @@
     "guidance": "Describe the problem, who has it, and the essential features. Use at least 10 characters.",
     "nextStep": "This creates a project in your current workspace and starts analysis. Follow each stage to see progress and any required review.",
     "title": "What SaaS do you want to build?",
-    "subtitle": "One idea is all it takes. Flow handles architecture, code, auth, billing, and deployment.",
+    "subtitle": "Flow creates a blueprint and an initial app and prepares reports for review.",
     "placeholder": "Describe your SaaS idea in plain language…",
     "ariaLabel": "Describe your SaaS idea",
     "cta": "Build My SaaS ⚡",
@@ -23,11 +23,14 @@
   },
   "pipeline": {
     "idea": "Idea",
-    "live": "Live",
+    "live": "Saved in workspace",
     "failedAt": "Pipeline stopped",
     "resume": "Resume Pipeline",
     "delete": "Delete Project",
-    "appId": "App ID"
+    "deleteWhileRunning": "Wait for work to finish before deleting the project.",
+    "appId": "App ID",
+    "saveUnconfirmed": "App save is not confirmed. Reopen the project to check.",
+    "runtimeUnverified": "Saving is not public deployment or proof the app runs."
   },
   "phases": {
     "IDEA": {
@@ -43,29 +46,29 @@
       "description": "App Builder generates the full data model, canvas, agents, and workflows."
     },
     "TESTING": {
-      "label": "Testing",
-      "description": "Automated test plan generated and validated against the app spec."
+      "label": "Test plan",
+      "description": "Static analysis of the app specification. Runtime tests were not executed."
     },
     "VERIFYING": {
-      "label": "Security Verification",
-      "description": "Multi-tenant isolation, auth, RBAC, and input validation review."
+      "label": "Security review",
+      "description": "AI-assisted review, not an executed security test."
     },
     "DEPLOYING": {
-      "label": "Deploying",
-      "description": "Publishing the app to your Flow workspace."
+      "label": "Saving app",
+      "description": "Registering the app in your Flow workspace."
     },
     "LIVE": {
-      "label": "Live",
-      "description": "Your SaaS is live and ready to use."
+      "label": "Save confirmed",
+      "description": "App record saved; runtime operation is not verified."
     }
   },
   "review": {
     "title": "Security Review Required",
-    "subtitle": "VERIFYING completed with warnings. Review the findings before approving deployment.",
+    "subtitle": "Static review found warnings. Review them before approving the save.",
     "waitingSince": "Waiting since",
     "findings": "Findings",
-    "rlsCovered": "RLS multi-tenant isolation confirmed",
-    "rlsNotCovered": "RLS coverage not confirmed",
+    "rlsCovered": "The review suggests RLS coverage; tenant isolation has not been tested.",
+    "rlsNotCovered": "RLS coverage not confirmed.",
     "approve": "Approve",
     "approving": "Approving…",
     "reject": "Reject",
@@ -73,10 +76,13 @@
     "rejectReason": "Reason for rejection (optional)",
     "rejectReasonPlaceholder": "Describe the security concern…",
     "confirmReject": "Confirm Reject",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "incomplete": "Security report is incomplete. Approval is unavailable."
   },
   "history": {
     "label": "Previous projects",
-    "title": "Previous projects"
+    "title": "Previous projects",
+    "loadError": "Unable to load project history. Try again.",
+    "retry": "Retry loading projects"
   }
 }

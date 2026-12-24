@@ -41,6 +41,8 @@ def _make_pipeline(pool: MagicMock, max_active: int = 4):
     from app.saas_factory.pipeline import SaasFactoryPipeline
     p = SaasFactoryPipeline.__new__(SaasFactoryPipeline)
     p._pool = pool
+    p._claim_run_lock = AsyncMock(return_value=None)
+    p._tasks = set()
     p._gw = MagicMock()
     p._active = 0
     p._max_active = max_active
@@ -151,7 +153,7 @@ class TestConcurrencyGuardApprove:
         row = MagicMock()
         row.__getitem__ = lambda self, k: {
             "phase": "PENDING_REVIEW",
-            "checkpoint": '{"VERIFYING": {"overall": "warn"}}',
+            "checkpoint": '{"VERIFYING": {"overall": "warn", "findings": [], "rls_covered": true}}',
             "idea_text": "original idea",
         }[k]
         return row
@@ -180,8 +182,8 @@ class TestConcurrencyGuardApprove:
         # DB revert execute was called (the last execute after the failure)
         assert conn.execute.call_count >= 2
 
-    def test_db_reverted_to_pending_review_when_bulkhead_full(self):
-        """Phase must revert from DEPLOYING→PENDING_REVIEW when BulkheadFull fires."""
+    def test_no_phase_mutation_when_bulkhead_full(self):
+        """BulkheadFull before claiming a lock must not mutate the project."""
         conn = AsyncMock()
         conn.fetchrow = AsyncMock(return_value=self._row())
         conn.execute = AsyncMock(return_value="UPDATE 1")
@@ -191,8 +193,7 @@ class TestConcurrencyGuardApprove:
         with pytest.raises(BulkheadFull):
             run(pipeline.approve(PROJ, ORG, USER))
 
-        # execute[0]: phase→DEPLOYING; execute[1]: phase→PENDING_REVIEW (revert)
-        assert conn.execute.call_count == 2
+        conn.execute.assert_not_called()
 
     def test_bulkhead_full_reraises_as_bulkhead_full_not_runtime_error(self):
         """BulkheadFull must not be wrapped in RuntimeError — 503 mapping depends on it."""
@@ -207,12 +208,11 @@ class TestConcurrencyGuardApprove:
 
         assert exc_info.value.name == "saas_factory"
 
-    def test_db_revert_failure_does_not_swallow_bulkhead_full(self):
-        """If the DB revert itself fails, BulkheadFull must still propagate."""
+    def test_database_update_not_attempted_at_bulkhead_limit(self):
+        """Capacity rejection is independent of DB update availability."""
         conn = AsyncMock()
         conn.fetchrow = AsyncMock(return_value=self._row())
-        # First call: UPDATE 1 (phase→DEPLOYING); second call: revert fails
-        conn.execute = AsyncMock(side_effect=["UPDATE 1", RuntimeError("revert db error")])
+        conn.execute = AsyncMock(side_effect=RuntimeError("db error"))
         pipeline = _make_pipeline(_mock_pool(conn), max_active=2)
         pipeline._active = 2
 
@@ -389,3 +389,38 @@ class TestConcurrencyGuardResumeOrdering:
         assert "resumed_from" in result
         assert pipeline._active == 1
         conn.execute.assert_called_once()
+
+
+class TestRunLockOwnership:
+    def test_lock_conflict_prevents_project_mutation_and_releases_slot(self):
+        conn = AsyncMock()
+        pipeline = _make_pipeline(_mock_pool(conn))
+        pipeline._claim_run_lock.side_effect = ValueError("Pipeline already active")
+        with pytest.raises(ValueError, match="already active"):
+            run(pipeline.start(PROJ, ORG, USER, "idea"))
+        conn.execute.assert_not_called()
+        assert pipeline._active == 0
+
+    def test_failed_launch_releases_owned_lock(self):
+        conn = AsyncMock()
+        pipeline = _make_pipeline(_mock_pool(conn))
+        owned = AsyncMock()
+        pipeline._claim_run_lock.return_value = owned
+        with patch("asyncio.create_task", side_effect=RuntimeError("fixture launch failure")):
+            with pytest.raises(RuntimeError, match="fixture launch"):
+                run(pipeline.start(PROJ, ORG, USER, "idea"))
+        owned.release.assert_awaited_once()
+        assert pipeline._active == 0
+
+
+@pytest.mark.parametrize("size", [2, 3, 5, 10])
+def test_shared_lock_capacity_keeps_database_connection_available(size, monkeypatch):
+    from app.saas_factory.recovery import app_lock_slots, saas_lock_slots
+    monkeypatch.setenv("BULKHEAD_SAAS_FACTORY_LIMIT", "4")
+    pool = MagicMock()
+    pool.get_max_size.return_value = size
+    saas, workers = saas_lock_slots(pool), app_lock_slots(pool)
+    assert saas + workers <= size - 1
+    assert workers >= 1
+    if size >= 3:
+        assert saas >= 1

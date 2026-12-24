@@ -44,6 +44,10 @@ class SubmitRequest(BaseModel):
 
 @router.post("", status_code=202)
 async def submit_job(body: SubmitRequest, ctx: OrgContext = Depends(org_context)):
+    # App builds must enter through the permission-checked App Builder/SaaS
+    # routes, which own the durable attempt and its validated specification.
+    if body.kind == "app_builder.build":
+        raise HTTPException(403, "Use the App Builder endpoint to start a build.")
     queue  = get_job_queue()
     job_id = await queue.submit(body.kind, payload=body.payload, ttl=body.ttl, org_id=ctx.org_id)
     return {"job_id": job_id, "status": "pending"}

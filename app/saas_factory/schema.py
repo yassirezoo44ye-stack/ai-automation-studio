@@ -31,8 +31,12 @@ async def init_saas_factory_schema(conn: asyncpg.Connection) -> None:
             error_message       TEXT,
             started_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
             updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+            run_lock_managed    BOOLEAN NOT NULL DEFAULT FALSE,
             completed_at        TIMESTAMPTZ
         );
+
+        ALTER TABLE saas_factory_projects
+            ADD COLUMN IF NOT EXISTS run_lock_managed BOOLEAN NOT NULL DEFAULT FALSE;
 
         CREATE INDEX IF NOT EXISTS saas_factory_projects_org_idx
             ON saas_factory_projects (org_id);

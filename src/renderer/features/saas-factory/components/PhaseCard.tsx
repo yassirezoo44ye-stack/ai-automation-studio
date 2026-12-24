@@ -4,7 +4,7 @@ interface Props {
   phase: FactoryPhase;
   label: string;
   description: string;
-  status: "pending" | "active" | "done" | "failed";
+  status: "pending" | "active" | "done" | "failed" | "reviewed";
   output?: Record<string, unknown>;
 }
 
@@ -12,6 +12,7 @@ const STATUS_ICON: Record<string, string> = {
   pending: "○",
   active:  "◎",
   done:    "✓",
+  reviewed: "ℹ",
   failed:  "✕",
 };
 
@@ -19,6 +20,7 @@ const STATUS_COLOR: Record<string, string> = {
   pending: "var(--t4)",
   active:  "var(--accent)",
   done:    "#10b981",
+  reviewed: "var(--accent)",
   failed:  "#ef4444",
 };
 

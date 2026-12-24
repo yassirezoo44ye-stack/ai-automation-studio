@@ -32,6 +32,8 @@ Security posture
 """
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 import json
 import logging
 import re
@@ -44,6 +46,7 @@ import asyncpg
 from app.ai.gateway import AIGateway
 from app.ai.models import CompletionRequest, Message
 from app.core.db import get_pool, write_audit as _raw_write_audit
+from app.saas_factory.recovery import app_lock_slots, claim_app_build_lock
 
 if TYPE_CHECKING:
     from app.core.jobs.queue import Job
@@ -509,6 +512,30 @@ class AppBuilderService:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
         self._gw = AIGateway(pool)
+        self._worker_slots = asyncio.Semaphore(app_lock_slots(pool))
+        self._worker_tasks: set[asyncio.Task] = set()
+        self._closing = False
+
+    @asynccontextmanager
+    async def _worker_slot(self):
+        if self._closing or app_lock_slots(self._pool) < 1:
+            raise RuntimeError("App Builder worker is unavailable.")
+        task = asyncio.current_task()
+        self._worker_tasks.add(task)
+        try:
+            async with self._worker_slots:
+                if self._closing:
+                    raise RuntimeError("App Builder worker is shutting down.")
+                yield
+        finally:
+            self._worker_tasks.discard(task)
+
+    async def shutdown(self) -> None:
+        self._closing = True
+        tasks = list(self._worker_tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     # ── Spec generation ───────────────────────────────────────────────────────
 
@@ -732,18 +759,12 @@ class AppBuilderService:
         user_id: str,
         user_email: str = "",
         include_automation: bool = False,
+        factory_project_id: str | None = None,
     ) -> tuple[str, str]:
-        """
-        Create an app record, submit the build to the job queue, return immediately.
-
-        Returns (app_id, job_id). The HTTP request must not wait for the build.
-        The background job updates progress in app_builder_apps as it runs.
-        """
+        """Persist the app (and optional SaaS link) before submitting its job."""
         app_id = str(uuid.uuid4())
         spec_dict = self._spec_to_dict(spec)
-
-        # Create app record in 'building' state immediately
-        async with self._pool.acquire() as conn:
+        async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute(
                 """
                 INSERT INTO app_builder_apps
@@ -752,41 +773,64 @@ class AppBuilderService:
                    progress, current_step, total_steps, completed_steps,
                    started_at)
                 VALUES ($1, $2, $3, $4, $5, $6, 'building', $7,
-                        0, 'initializing', $8, 0, now())
+                        0, 'queued', $8, 0, now())
                 """,
-                app_id, org_id, user_id,
-                spec.name, spec.description,
-                json.dumps(spec_dict),
-                include_automation,
-                _TOTAL_STEPS,
+                app_id, org_id, user_id, spec.name, spec.description,
+                json.dumps(spec_dict), include_automation, _TOTAL_STEPS,
             )
+            if factory_project_id is not None:
+                updated = await conn.execute(
+                    "UPDATE saas_factory_projects SET app_builder_app_id=$1, updated_at=now() "
+                    "WHERE id=$2 AND org_id=$3 AND phase='BUILDING' AND app_builder_app_id IS NULL",
+                    uuid.UUID(app_id), uuid.UUID(factory_project_id), uuid.UUID(org_id),
+                )
+                if updated != "UPDATE 1":
+                    raise ValueError("SaaS project is missing or already linked to an app.")
 
-        # Submit job to the queue (org_id stamped server-side, never from body)
-        from app.core.jobs import get_job_queue
-        queue = get_job_queue()
-        job_id = await queue.submit(
-            "app_builder.build",
-            payload={
-                "app_id": app_id,
-                "spec": spec_dict,
-                "user_id": user_id,
-                "user_email": user_email,
-                "include_automation": include_automation,
-                "is_retry": False,
-            },
-            ttl=7200,  # 2-hour TTL for large builds
-            priority="normal",
-            org_id=org_id,
+        return await self._enqueue_build(
+            app_id, spec_dict, org_id=org_id, user_id=user_id, user_email=user_email,
+            include_automation=include_automation, attempt=0,
             idempotency_key=f"build:{app_id}",
         )
 
-        # Record job_id for status correlation
+    async def _enqueue_build(
+        self, app_id: str, spec_dict: dict[str, Any], *, org_id: str,
+        user_id: str, user_email: str, include_automation: bool,
+        attempt: int, idempotency_key: str,
+    ) -> tuple[str, str]:
+        from app.core.jobs import get_job_queue
+        try:
+            job_id = await get_job_queue().submit(
+                "app_builder.build",
+                payload={
+                    "app_id": app_id, "spec": spec_dict, "user_id": user_id,
+                    "user_email": user_email, "include_automation": include_automation,
+                    "is_retry": attempt > 0, "build_attempt": attempt,
+                },
+                ttl=7200, priority="normal", org_id=org_id,
+                idempotency_key=idempotency_key,
+            )
+        except Exception:
+            # A lost acknowledgement may mean a worker already claimed the job.
+            # Only invalidate a still-queued attempt; never overwrite active work.
+            try:
+                async with self._pool.acquire() as conn:
+                    await conn.execute(
+                        "UPDATE app_builder_apps SET build_status='failed', "
+                        "error='Could not enqueue build. Retry to continue.', completed_at=now(), updated_at=now() "
+                        "WHERE id=$1 AND organization_id=$2 AND build_status='building' "
+                        "AND current_step='queued' AND retry_count=$3",
+                        app_id, org_id, attempt,
+                    )
+            except Exception:
+                log.exception("Could not mark queued build %s failed", app_id)
+            raise
         async with self._pool.acquire() as conn:
             await conn.execute(
-                "UPDATE app_builder_apps SET job_id = $1 WHERE id = $2",
-                job_id, app_id,
+                "UPDATE app_builder_apps SET job_id=$1 WHERE id=$2 AND organization_id=$3 "
+                "AND retry_count=$4 AND (job_id IS NULL OR job_id=$1)",
+                job_id, app_id, org_id, attempt,
             )
-
         return app_id, job_id
 
     # ── Retry submission ──────────────────────────────────────────────────────
@@ -798,6 +842,7 @@ class AppBuilderService:
         org_id: str,
         user_id: str,
         user_email: str = "",
+        allow_queued: bool = False,
     ) -> tuple[str, str]:
         """
         Retry a failed or partial build, resuming idempotently.
@@ -813,7 +858,7 @@ class AppBuilderService:
         async with self._pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
-                SELECT name, spec, build_status, include_automation, retry_count
+                SELECT name, spec, build_status, include_automation, retry_count, current_step
                 FROM app_builder_apps
                 WHERE id = $1 AND organization_id = $2
                 """,
@@ -824,57 +869,51 @@ class AppBuilderService:
             raise ValueError(f"App {app_id} not found in org {org_id}")
 
         status = row["build_status"]
-        if status not in ("failed", "partial"):
+        if status not in ("failed", "partial") and not (
+            allow_queued and status == "building" and row.get("current_step") == "queued"
+        ):
             raise ValueError(
                 f"App {app_id} is in state '{status}' — "
                 "only failed or partial apps can be retried."
             )
 
         retry_count = (row["retry_count"] or 0) + 1
-        spec_dict = dict(row["spec"])
+        raw_spec = row["spec"]
+        spec_dict = json.loads(raw_spec) if isinstance(raw_spec, str) else raw_spec
+        if not isinstance(spec_dict, dict):
+            raise ValueError("Saved app spec is not a JSON object.")
 
-        # Reset to building state
+        # Claim the retry atomically so a second caller cannot enqueue it twice.
         async with self._pool.acquire() as conn:
-            await conn.execute(
+            updated = await conn.execute(
                 """
                 UPDATE app_builder_apps
                 SET build_status   = 'building',
                     progress       = 0,
-                    current_step   = 'initializing',
+                    current_step   = 'queued',
+                    job_id         = NULL,
+                    last_heartbeat_at = NULL,
+                    worker_lock_managed = FALSE,
                     completed_steps = 0,
                     error          = NULL,
                     retry_count    = $1,
                     started_at     = now(),
                     completed_at   = NULL
                 WHERE id = $2 AND organization_id = $3
+                  AND (build_status IN ('failed', 'partial')
+                       OR ($5 AND build_status='building' AND current_step='queued'))
+                  AND COALESCE(retry_count, 0) = $4
                 """,
-                retry_count, app_id, org_id,
+                retry_count, app_id, org_id, retry_count - 1, allow_queued,
             )
+        if updated == "UPDATE 0":
+            raise ValueError("App build retry has already been claimed.")
 
-        from app.core.jobs import get_job_queue
-        queue = get_job_queue()
-        job_id = await queue.submit(
-            "app_builder.build",
-            payload={
-                "app_id": app_id,
-                "spec": spec_dict,
-                "user_id": user_id,
-                "user_email": user_email,
-                "include_automation": row["include_automation"],
-                "is_retry": True,
-            },
-            ttl=7200,
-            priority="normal",
-            org_id=org_id,
+        return await self._enqueue_build(
+            app_id, spec_dict, org_id=org_id, user_id=user_id, user_email=user_email,
+            include_automation=row["include_automation"], attempt=retry_count,
+            idempotency_key=f"build:{app_id}:retry:{retry_count}",
         )
-
-        async with self._pool.acquire() as conn:
-            await conn.execute(
-                "UPDATE app_builder_apps SET job_id = $1, started_at = now() WHERE id = $2",
-                job_id, app_id,
-            )
-
-        return app_id, job_id
 
     # ── Startup crash recovery ────────────────────────────────────────────────
 
@@ -906,7 +945,7 @@ class AppBuilderService:
                         error         = 'Build interrupted — server restarted. Use retry to rebuild.',
                         completed_at  = now(),
                         updated_at    = now()
-                    WHERE build_status = 'building'
+                    WHERE build_status = 'building' AND NOT worker_lock_managed
                       AND (
                         last_heartbeat_at < now() - interval '15 minutes'
                         OR (
@@ -947,44 +986,76 @@ class AppBuilderService:
         user_email = payload.get("user_email", "")
         include_automation = payload.get("include_automation", False)
 
-        try:
-            spec = self._parse_and_validate_spec(spec_dict)
-            await self._run_build_pipeline(
-                app_id=app_id,
-                spec=spec,
-                spec_dict=spec_dict,
-                org_id=org_id,
-                user_id=user_id,
-                user_email=user_email,
-                include_automation=include_automation,
-                job=job,
-            )
-        except Exception as exc:
-            # _run_build_pipeline is documented to never raise; any exception
-            # here originates from _parse_and_validate_spec or payload access.
-            # Write the failure to DB so the user sees a meaningful error
-            # instead of a perpetual 'building' state.
-            log.error("App %s: build_job_handler fatal error: %s", app_id, exc)
+        async with self._worker_slot():
+            ownership = await claim_app_build_lock(self._pool, app_id)
             try:
-                async with self._pool.acquire() as conn:
-                    await conn.execute(
-                        """
-                        UPDATE app_builder_apps
-                        SET build_status  = 'failed',
-                            error         = $1,
-                            completed_at  = now(),
-                            updated_at    = now()
-                        WHERE id = $2
-                        """,
-                        f"Build failed: {exc}",
-                        app_id,
+                ownership.watch(asyncio.current_task())
+                # New jobs must claim their durable attempt before any build work.
+                # Duplicate deliveries and jobs invalidated by explicit retry cannot run.
+                attempt = payload.get("build_attempt")
+                if attempt is not None:
+                    async with self._pool.acquire() as conn:
+                        claimed = await conn.execute(
+                            "UPDATE app_builder_apps SET current_step='initializing', job_id=$1, worker_lock_managed=TRUE, "
+                            "last_heartbeat_at=now(), updated_at=now() "
+                            "WHERE id=$2 AND organization_id=$3 AND build_status='building' "
+                            "AND current_step='queued' AND retry_count=$4",
+                            job.id, app_id, org_id, attempt,
+                        )
+                    if claimed != "UPDATE 1":
+                        raise ValueError("Build attempt is no longer queued.")
+                else:
+                    # Older queued jobs may finish during rollout, but never take a new
+                    # fenced attempt or a later retry whose job ID does not match.
+                    async with self._pool.acquire() as conn:
+                        legacy = await conn.execute(
+                            "UPDATE app_builder_apps SET worker_lock_managed=TRUE, job_id=$3, last_heartbeat_at=now() "
+                            "WHERE id=$1 AND organization_id=$2 AND build_status='building' AND current_step<>'queued' "
+                            "AND NOT worker_lock_managed AND (job_id IS NULL OR job_id=$3)", app_id, org_id, job.id,
+                        )
+                    if legacy != "UPDATE 1":
+                        raise ValueError("Legacy build job is no longer active.")
+
+                try:
+                    spec = self._parse_and_validate_spec(spec_dict)
+                    await self._run_build_pipeline(
+                        app_id=app_id,
+                        spec=spec,
+                        spec_dict=spec_dict,
+                        org_id=org_id,
+                        user_id=user_id,
+                        user_email=user_email,
+                        include_automation=include_automation,
+                        job=job,
                     )
-            except Exception as db_exc:
-                log.error(
-                    "App %s: failed to persist fatal build error to DB: %s",
-                    app_id, db_exc,
-                )
-            raise  # Re-raise so the JobQueue marks the job as failed too
+                except Exception as exc:
+                    # _run_build_pipeline is documented to never raise; any exception
+                    # here originates from _parse_and_validate_spec or payload access.
+                    # Write the failure to DB so the user sees a meaningful error
+                    # instead of a perpetual 'building' state.
+                    log.error("App %s: build_job_handler fatal error: %s", app_id, exc)
+                    try:
+                        async with self._pool.acquire() as conn:
+                            await conn.execute(
+                                """
+                                UPDATE app_builder_apps
+                                SET build_status  = 'failed', worker_lock_managed=FALSE,
+                                    error         = $1,
+                                    completed_at  = now(),
+                                    updated_at    = now()
+                                WHERE id = $2 AND organization_id = $3 AND job_id=$4 AND build_status='building'
+                                """,
+                                f"Build failed: {exc}",
+                                app_id, org_id, job.id,
+                            )
+                    except Exception as db_exc:
+                        log.error(
+                            "App %s: failed to persist fatal build error to DB: %s",
+                            app_id, db_exc,
+                        )
+                    raise  # Re-raise so the JobQueue marks the job as failed too
+            finally:
+                await ownership.release()
 
     # ── 12-step build pipeline ────────────────────────────────────────────────
 
@@ -1131,32 +1202,34 @@ class AppBuilderService:
                 for s in result.steps
             ],
         }
-        await self._update_build_result(
-            app_id, result.overall_status, result_dict, result.warnings,
-            canvas_id=result.canvas_id,
-        )
         result.steps.append(BuildStep(STEP_LABELS[9], "ok"))
 
         # ── 11. Version snapshot ───────────────────────────────────────────
         await _progress(11, STEP_LABELS[10])
         try:
             async with self._pool.acquire() as conn:
+                existing_version = await conn.fetchval(
+                    "SELECT version_number FROM app_builder_versions WHERE app_id=$1 "
+                    "AND organization_id=$2 AND label='Initial build' AND spec_snapshot=$3::jsonb "
+                    "ORDER BY version_number LIMIT 1", app_id, org_id, json.dumps(spec_dict),
+                )
                 max_ver = await conn.fetchval(
                     "SELECT COALESCE(MAX(version_number), 0) "
-                    "FROM app_builder_versions WHERE app_id = $1",
-                    app_id,
+                    "FROM app_builder_versions WHERE app_id = $1 AND organization_id=$2",
+                    app_id, org_id,
                 ) or 0
-            await self._record_version(
-                app_id, org_id, user_id,
-                version_number=max_ver + 1,
-                label="Initial build",
-                spec_dict=spec_dict,
-                change_summary=f"Generated from: {spec.description}",
-            )
-            result.steps.append(BuildStep(STEP_LABELS[10], "ok",
-                                          f"v{max_ver + 1}"))
+            version = existing_version or max_ver + 1
+            if existing_version is None:
+                await self._record_version(
+                    app_id, org_id, user_id, version_number=version,
+                    label="Initial build", spec_dict=spec_dict,
+                    change_summary=f"Generated from: {spec.description}",
+                )
+            result.steps.append(BuildStep(STEP_LABELS[10], "ok", f"v{version}"))
         except Exception as exc:
             log.warning("App %s: version record failed: %s", app_id, exc)
+            result.warnings.append("Version snapshot could not be saved.")
+            result.overall_status = "partial"
             result.steps.append(BuildStep(STEP_LABELS[10], "warning", str(exc)))
 
         # ── 12. Audit log ──────────────────────────────────────────────────
@@ -1177,8 +1250,16 @@ class AppBuilderService:
         except Exception:
             result.steps.append(BuildStep(STEP_LABELS[11], "warning", "audit skipped"))
 
-        # Final progress: 100%
-        await self._update_build_progress(app_id, _TOTAL_STEPS, "complete", 100)
+        # Publish terminal state only after the version/audit steps. Progress
+        # and result are committed together, never an early 'ready' receipt.
+        result_dict["steps"] = [
+            {"label": step.label, "status": step.status, "detail": step.detail}
+            for step in result.steps
+        ]
+        await self._update_build_result(
+            app_id, result.overall_status, result_dict, result.warnings,
+            canvas_id=result.canvas_id, org_id=org_id, job_id=job.id,
+        )
         if job is not None:
             job.progress = 100
             job.append_log("Build complete")
@@ -1617,9 +1698,10 @@ class AppBuilderService:
         result_dict: dict[str, Any],
         warnings: list[str],
         canvas_id: str | None = None,
+        *, org_id: str, job_id: str,
     ) -> None:
         async with self._pool.acquire() as conn:
-            await conn.execute(
+            updated = await conn.execute(
                 """
                 UPDATE app_builder_apps
                 SET build_status   = $1,
@@ -1627,15 +1709,21 @@ class AppBuilderService:
                     build_warnings = $3::jsonb,
                     canvas_id      = COALESCE($4, canvas_id),
                     completed_at   = now(),
-                    updated_at     = now()
-                WHERE id = $5
+                    updated_at     = now(),
+                    progress       = 100,
+                    completed_steps = total_steps,
+                    current_step   = 'complete',
+                    worker_lock_managed = FALSE
+                WHERE id = $5 AND organization_id=$6 AND job_id=$7
+                  AND build_status='building' AND worker_lock_managed
                 """,
                 status,
                 json.dumps(result_dict),
                 json.dumps(warnings),
-                canvas_id,
-                app_id,
+                canvas_id, app_id, org_id, job_id,
             )
+            if updated != "UPDATE 1":
+                raise RuntimeError("Build completion could not be committed.")
 
     async def _record_version(
         self,

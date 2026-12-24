@@ -52,6 +52,11 @@ async def upgrade(conn: asyncpg.Connection) -> None:
         with contextlib.suppress(Exception):  # column may already exist on a fresh install
             await conn.execute(sql)
 
+    # Explicit additive marker: legacy workers never own an advisory lock.
+    await conn.execute(
+        "ALTER TABLE app_builder_apps ADD COLUMN IF NOT EXISTS worker_lock_managed BOOLEAN NOT NULL DEFAULT FALSE"
+    )
+
     # ── Fix build_status CHECK to include 'partial' ────────────────────────
     # The original 009 migration omitted 'partial' from the CHECK constraint
     # even though the service uses it — this corrects that silently.
