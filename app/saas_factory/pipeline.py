@@ -20,7 +20,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -33,6 +32,7 @@ from app.ai.models import CompletionRequest, Message
 from app.core.db import get_pool
 from app.core.observability.metrics import get_metrics
 from app.core.reliability import BulkheadFull
+from app.saas_factory.recovery import ProjectRunLock, claim_project_lock, saas_lock_slots
 
 log = logging.getLogger(__name__)
 
@@ -47,15 +47,6 @@ PHASES = [
     "DEPLOYING",
     "LIVE",
 ]
-
-_NEXT_PHASE: dict[str, str] = {
-    "IDEA":       "BLUEPRINT",
-    "BLUEPRINT":  "BUILDING",
-    "BUILDING":   "TESTING",
-    "TESTING":    "VERIFYING",
-    "VERIFYING":  "DEPLOYING",
-    "DEPLOYING":  "LIVE",
-}
 
 # ── JSON extraction helper ─────────────────────────────────────────────────────
 
@@ -98,6 +89,32 @@ def _valid_blueprint(data: dict[str, Any]) -> bool:
     return all(isinstance(data.get(key), kind) for key, kind in required.items())
 
 
+def _valid_security_report(report: Any) -> bool:
+    return (
+        isinstance(report, dict)
+        and report.get("overall") in ("pass", "warn", "fail")
+        and isinstance(report.get("rls_covered"), bool)
+        and isinstance(report.get("findings"), list)
+        and all(
+            isinstance(item, dict)
+            and item.get("severity") in ("info", "warn", "critical")
+            and isinstance(item.get("area"), str)
+            and isinstance(item.get("note"), str)
+            for item in report["findings"]
+        )
+    )
+
+
+def _security_disposition(report: dict[str, Any]) -> str:
+    """Do not let an optimistic summary override its own findings."""
+    severities = {finding["severity"] for finding in report["findings"]}
+    if "critical" in severities:
+        return "fail"
+    if report["overall"] == "pass" and ("warn" in severities or not report["rls_covered"]):
+        return "warn"
+    return report["overall"]
+
+
 # ── Pipeline class ─────────────────────────────────────────────────────────────
 
 class SaasFactoryPipeline:
@@ -105,7 +122,26 @@ class SaasFactoryPipeline:
         self._pool = pool
         self._gw = AIGateway(pool)
         self._active: int = 0
-        self._max_active: int = int(os.getenv("BULKHEAD_SAAS_FACTORY_LIMIT", "4"))
+        # Each running pipeline retains one DB connection for its ownership
+        # lock. Leave at least one connection for the work itself.
+        self._max_active: int = saas_lock_slots(pool)
+        self._tasks: set[asyncio.Task] = set()
+
+    async def _claim_run_lock(self, project_id: str) -> ProjectRunLock:
+        return await claim_project_lock(self._pool, project_id)
+
+    def _track_task(self, task: asyncio.Task) -> None:
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def shutdown(self) -> None:
+        # Let just-created runners enter their cleanup block before cancel.
+        await asyncio.sleep(0)
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
 
     # ── Concurrency guard (task-lifetime, not request-lifetime) ──────────────
 
@@ -130,15 +166,22 @@ class SaasFactoryPipeline:
         idea_text: str,
         checkpoint: dict[str, Any] | None = None,
         start_phase: str = "IDEA",
+        run_lock: ProjectRunLock | None = None,
     ) -> None:
-        """Thin wrapper: runs the pipeline and releases the concurrency slot on exit."""
+        """Keep the PostgreSQL ownership lock until the runner exits."""
         try:
+            if run_lock:
+                run_lock.watch(asyncio.current_task())
             await self._run_pipeline(
                 project_id, org_id, user_id, idea_text,
                 checkpoint=checkpoint, start_phase=start_phase,
             )
         finally:
-            self._release_slot()
+            try:
+                if run_lock:
+                    await run_lock.release()
+            finally:
+                self._release_slot()
 
     # ── Public entry points ───────────────────────────────────────────────────
 
@@ -152,27 +195,36 @@ class SaasFactoryPipeline:
         """Create the DB record and launch the pipeline as a background task."""
         self._reserve_slot()  # raises BulkheadFull (→ 503) if at limit
         task_spawned = False
+        run_lock = None
         try:
+            run_lock = await self._claim_run_lock(project_id)
             async with self._pool.acquire() as conn:
-                await conn.execute(
+                inserted = await conn.execute(
                     """
                     INSERT INTO saas_factory_projects
-                      (id, org_id, created_by_user_id, idea_text, phase, checkpoint)
-                    VALUES ($1, $2, $3, $4, 'IDEA', '{}')
+                      (id, org_id, created_by_user_id, idea_text, phase, checkpoint, run_lock_managed)
+                    VALUES ($1, $2, $3, $4, 'IDEA', '{}', TRUE)
                     ON CONFLICT (id) DO NOTHING
                     """,
                     uuid.UUID(project_id), uuid.UUID(org_id), uuid.UUID(user_id), idea_text,
                 )
-            coro = self._run_pipeline_guarded(project_id, org_id, user_id, idea_text)
+            if inserted == "INSERT 0 0":
+                raise ValueError("Project already exists.")
+            coro = self._run_pipeline_guarded(project_id, org_id, user_id, idea_text, run_lock=run_lock)
             try:
-                asyncio.create_task(coro, name=f"saas_factory:{project_id}")
+                task = asyncio.create_task(coro, name=f"saas_factory:{project_id}")
                 task_spawned = True
+                self._track_task(task)
             except Exception:
                 coro.close()
                 raise
         finally:
             if not task_spawned:
-                self._release_slot()
+                try:
+                    if run_lock:
+                        await run_lock.release()
+                finally:
+                    self._release_slot()
 
     async def resume(self, project_id: str, org_id: str, user_id: str) -> dict[str, Any]:
         """Resume a FAILED project from its last checkpoint."""
@@ -184,10 +236,15 @@ class SaasFactoryPipeline:
             )
         if not row:
             raise ValueError("Project not found")
-        if row["phase"] not in ("FAILED", "IDEA"):
+        if row["phase"] != "FAILED":
             raise ValueError(f"Cannot resume project in phase {row['phase']}")
 
         checkpoint = json.loads(row["checkpoint"] or "{}")
+        if not isinstance(checkpoint, dict):
+            raise ValueError("Saved project checkpoint is not a JSON object.")
+        review = checkpoint.get("_review", {})
+        if isinstance(review, dict) and review.get("decision") == "rejected":
+            raise ValueError("Security review rejected; this project cannot be resumed.")
         # Older versions saved an unparseable blueprint as {"raw": ...} and
         # marked it complete. Regenerate it on the same project before building,
         # but do not invalidate planning history for an existing generated app.
@@ -199,39 +256,69 @@ class SaasFactoryPipeline:
         )
         if repair_blueprint:
             checkpoint.pop("BLUEPRINT")
-        # Find the last completed phase so we restart from the next one.
-        # BUILDING is only counted as done when its build_status is "completed".
-        last_done = None
-        for phase in PHASES:
-            if phase not in checkpoint:
+        # Keep only the contiguous completed prefix. The runner skips any
+        # phase already in the checkpoint, so stale later results must not
+        # survive a retry of an earlier phase.
+        resume_phase = "LIVE"
+        for index, phase in enumerate(PHASES):
+            saved = checkpoint.get(phase)
+            complete = isinstance(saved, dict)
+            if phase == "BUILDING":
+                complete = complete and saved.get("build_status") in ("completed", "ready")
+            elif phase == "VERIFYING":
+                complete = (complete and _valid_security_report(saved)
+                            and saved.get("overall") in ("pass", "warn")
+                            and _security_disposition(saved) == saved["overall"])
+                if complete and saved["overall"] == "warn" and (
+                    not isinstance(review, dict) or review.get("decision") != "approved"
+                ):
+                    raise ValueError("Security review approval is required before resuming deployment.")
+            if not complete:
+                resume_phase = phase
+                for stale in PHASES[index:]:
+                    checkpoint.pop(stale, None)
+                if index <= PHASES.index("VERIFYING"):
+                    checkpoint.pop("_review", None)
                 break
-            if phase == "BUILDING" and checkpoint["BUILDING"].get("build_status") != "completed":
-                break  # incomplete build — re-run BUILDING on resume
-            last_done = phase
-        resume_phase = _NEXT_PHASE.get(last_done or "IDEA", "IDEA") if last_done else "IDEA"
 
         self._reserve_slot()  # raises BulkheadFull before any DB mutation
         task_spawned = False
+        run_lock = None
         try:
+            run_lock = await self._claim_run_lock(project_id)
             async with self._pool.acquire() as conn:
-                await conn.execute(
-                    "UPDATE saas_factory_projects SET phase=$1, error_message=NULL, "
-                    "updated_at=now(), checkpoint=$4 WHERE id=$2 AND org_id=$3",
-                    resume_phase, uuid.UUID(project_id), uuid.UUID(org_id), json.dumps(checkpoint),
+                updated = await conn.execute(
+                    "UPDATE saas_factory_projects SET phase=$1, error_message=NULL, completed_at=NULL, "
+                    "updated_at=now(), checkpoint=$4, run_lock_managed=TRUE "
+                    "WHERE id=$2 AND org_id=$3 AND phase='FAILED' AND checkpoint=$5::jsonb",
+                    "DEPLOYING" if resume_phase == "LIVE" else resume_phase,
+                    uuid.UUID(project_id), uuid.UUID(org_id), json.dumps(checkpoint),
+                    row["checkpoint"] or "{}",
                 )
+            if updated == "UPDATE 0":
+                raise ValueError("Project has already been resumed or is no longer available.")
             coro = self._run_pipeline_guarded(
                 project_id, org_id, user_id, row["idea_text"],
-                checkpoint=checkpoint, start_phase=resume_phase,
+                checkpoint=checkpoint, start_phase=resume_phase, run_lock=run_lock,
             )
             try:
-                asyncio.create_task(coro, name=f"saas_factory:{project_id}:resume")
+                task = asyncio.create_task(coro, name=f"saas_factory:{project_id}:resume")
                 task_spawned = True
+                self._track_task(task)
             except Exception:
                 coro.close()
+                try:
+                    await self._fail(project_id, org_id, "Could not start the resumed pipeline. Try again.")
+                except Exception:
+                    log.exception("saas_factory %s failed to restore retryable state", project_id)
                 raise
         finally:
             if not task_spawned:
-                self._release_slot()
+                try:
+                    if run_lock:
+                        await run_lock.release()
+                finally:
+                    self._release_slot()
         return {"project_id": project_id, "resumed_from": resume_phase}
 
     # ── Internal pipeline runner ──────────────────────────────────────────────
@@ -266,7 +353,10 @@ class SaasFactoryPipeline:
             if phase in cp:
                 continue  # already completed
 
-            await self._set_phase(project_id, org_id, phase)
+            # LIVE is terminal to the browser. Do not expose it before
+            # the creation record and completion timestamp are committed.
+            if phase != "LIVE":
+                await self._set_phase(project_id, org_id, phase)
             try:
                 handler = phase_handlers[phase]
                 result = await handler(project_id, org_id, user_id, idea_text, cp)
@@ -288,14 +378,51 @@ class SaasFactoryPipeline:
                 await self._fail(project_id, org_id, str(exc))
                 return
 
-        # All phases completed
-        await self._set_phase(project_id, org_id, "LIVE")
-        async with self._pool.acquire() as conn:
-            await conn.execute(
-                "UPDATE saas_factory_projects SET completed_at=now(), updated_at=now() "
-                "WHERE id=$1 AND org_id=$2",
-                uuid.UUID(project_id), uuid.UUID(org_id),
-            )
+        # A terminal receipt requires a persisted creation linked to this
+        # project's app and tenant. LIVE means saved, not runtime-tested.
+        try:
+            live = cp["LIVE"]
+            creation_id = uuid.UUID(str(live["creation_id"]))
+            app_id = uuid.UUID(str(live["app_id"]))
+        except (KeyError, TypeError, ValueError):
+            await self._mark_save_retryable(project_id, org_id, cp)
+            return
+        try:
+            async with self._pool.acquire() as conn:
+                updated = await conn.execute(
+                    "UPDATE saas_factory_projects SET phase='LIVE', completed_at=now(), updated_at=now(), run_lock_managed=FALSE "
+                    "WHERE id=$1 AND org_id=$2 AND phase='DEPLOYING' AND completed_at IS NULL "
+                    "AND flow_creation_id=$3 AND app_builder_app_id=$4 "
+                    "AND EXISTS (SELECT 1 FROM flow_creations c WHERE c.id=$3 AND c.organization_id=$2 "
+                    "AND c.type='APP' AND c.source_type='app_builder' AND c.source_id=$4) "
+                    "AND EXISTS (SELECT 1 FROM app_builder_apps a WHERE a.id=$4 AND a.organization_id=$2 "
+                    "AND a.build_status IN ('ready', 'completed'))",
+                    uuid.UUID(project_id), uuid.UUID(org_id), creation_id, app_id,
+                )
+            if updated == "UPDATE 0":
+                await self._mark_save_retryable(project_id, org_id, cp)
+                return
+        except Exception as exc:
+            log.exception("saas_factory %s could not confirm workspace save", project_id)
+            await self._fail(project_id, org_id, str(exc))
+            return
+
+        # Existing event name retained for consumers; emitted only after commit.
+        try:
+            from app.core.events import get_event_bus
+            bus = get_event_bus()
+            await bus.publish("saas_factory.live", {
+                "project_id": project_id,
+                "org_id": org_id,
+                "user_id": user_id,
+                "product_name": live.get("product_name", "Your SaaS"),
+                "app_id": str(app_id),
+                "creation_id": str(creation_id),
+                "runtime_verified": False,
+                "publication_state": "workspace_saved",
+            })
+        except Exception:
+            pass  # notification is best-effort
 
     # ── Phase 1 — IDEA analysis ────────────────────────────────────────────────
 
@@ -385,6 +512,37 @@ class SaasFactoryPipeline:
         self, project_id: str, org_id: str, user_id: str,
         idea_text: str, cp: dict[str, Any],
     ) -> dict[str, Any]:
+        # A prior attempt may have created an app before the pipeline failed
+        # or timed out. Reuse its identity and existing retry implementation.
+        from app.services.app_builder import get_app_builder_service
+        svc = get_app_builder_service()
+        async with self._pool.acquire() as conn:
+            project = await conn.fetchrow(
+                "SELECT app_builder_app_id FROM saas_factory_projects WHERE id=$1 AND org_id=$2",
+                uuid.UUID(project_id), uuid.UUID(org_id),
+            )
+            if not project:
+                raise ValueError("Project not found")
+            existing_id = project["app_builder_app_id"]
+            existing = await conn.fetchrow(
+                "SELECT name, build_status, current_step FROM app_builder_apps WHERE id=$1 AND organization_id=$2",
+                uuid.UUID(str(existing_id)), uuid.UUID(org_id),
+            ) if existing_id else None
+        if existing_id:
+            if not existing:
+                raise ValueError("The existing app is not available in this organization.")
+            app_id = str(existing_id)
+            status = existing["build_status"]
+            if status in ("failed", "partial"):
+                await svc.retry_app_build(app_id, org_id=org_id, user_id=user_id)
+            elif status == "building" and existing.get("current_step") == "queued":
+                await svc.retry_app_build(app_id, org_id=org_id, user_id=user_id, allow_queued=True)
+            elif status not in ("pending", "planning", "building", "completed", "ready"):
+                raise ValueError("The existing app has an unrecognized build status.")
+            if status not in ("completed", "ready"):
+                status = await self._poll_app_build(app_id, org_id, timeout=600)
+            return {"app_id": app_id, "app_name": existing["name"], "build_status": status}
+
         idea = cp.get("IDEA", {})
         blueprint = cp.get("BLUEPRINT", {})
         product_name = idea.get("product_name", "My SaaS App")
@@ -403,8 +561,6 @@ class SaasFactoryPipeline:
                 f"so that {first_story.get('benefit','I can achieve my goal')}."
             )
 
-        from app.services.app_builder import get_app_builder_service
-        svc = get_app_builder_service()
         spec = await svc.generate_spec(
             prompt=build_prompt,
             org_id=org_id,
@@ -416,15 +572,8 @@ class SaasFactoryPipeline:
             org_id=org_id,
             user_id=user_id,
             include_automation=False,
+            factory_project_id=project_id,
         )
-
-        # Store app_id on the project row immediately so it's visible during polling
-        async with self._pool.acquire() as conn:
-            await conn.execute(
-                "UPDATE saas_factory_projects SET app_builder_app_id=$1, updated_at=now() "
-                "WHERE id=$2",
-                uuid.UUID(app_id), uuid.UUID(project_id),
-            )
 
         # Poll for build completion (up to 10 min)
         final_status = await self._poll_app_build(app_id, org_id, timeout=600)
@@ -552,13 +701,14 @@ class SaasFactoryPipeline:
         result["executed"] = False
 
         overall = result.get("overall")
-        _VALID_OVERALL = {"pass", "warn", "fail"}
-        if overall not in _VALID_OVERALL:
+        if not _valid_security_report(result):
             # None, unknown strings, or empty value — do not treat as pass.
             raise RuntimeError(
                 "Security verification returned an invalid or unparseable response; "
                 f"cannot confirm security posture (overall={overall!r})"
             )
+        overall = _security_disposition(result)
+        result["overall"] = overall
         if overall == "fail":
             raise RuntimeError(
                 "Security verification failed: "
@@ -601,11 +751,18 @@ class SaasFactoryPipeline:
 
         cp = json.loads(row["checkpoint"] or "{}")
         verifying = cp.get("VERIFYING", {})
+        if not isinstance(verifying, dict):
+            verifying = {}
         if verifying.get("overall") != "warn":
             raise ValueError(
                 "Cannot approve: saved VERIFYING result is not 'warn' "
                 f"(overall={verifying.get('overall')!r})"
             )
+
+        if not _valid_security_report(verifying):
+            raise ValueError("Security review report is incomplete; approval is unavailable.")
+        if _security_disposition(verifying) != "warn":
+            raise ValueError("Security review findings do not allow approval.")
 
         cp["_review"] = {
             "decision": "approved",
@@ -613,59 +770,51 @@ class SaasFactoryPipeline:
             "decided_at": datetime.now(timezone.utc).isoformat(),
         }
 
-        async with self._pool.acquire() as conn:
-            updated = await conn.execute(
-                "UPDATE saas_factory_projects "
-                "SET phase='DEPLOYING', checkpoint=$1, error_message=NULL, updated_at=now() "
-                "WHERE id=$2 AND org_id=$3 AND phase='PENDING_REVIEW'",
-                json.dumps(cp), uuid.UUID(project_id), uuid.UUID(org_id),
-            )
-        if updated == "UPDATE 0":
-            raise ValueError(
-                "Security review decision already recorded (concurrent approval or rejection)"
-            )
-
+        self._reserve_slot()
+        task_spawned = False
+        run_lock = None
         try:
-            self._reserve_slot()
-        except BulkheadFull:
-            # DB was already committed to DEPLOYING — revert it so re-approval is possible.
-            try:
-                async with self._pool.acquire() as conn:
-                    await conn.execute(
-                        "UPDATE saas_factory_projects "
-                        "SET phase='PENDING_REVIEW', updated_at=now() "
-                        "WHERE id=$1 AND org_id=$2 AND phase='DEPLOYING'",
-                        uuid.UUID(project_id), uuid.UUID(org_id),
-                    )
-            except Exception:
-                log.exception("saas_factory %s DB revert failed on BulkheadFull", project_id)
-            raise
-        coro = self._run_pipeline_guarded(
-            project_id, org_id, reviewer_user_id, row["idea_text"],
-            checkpoint=cp, start_phase="DEPLOYING",
-        )
-        try:
-            asyncio.create_task(coro, name=f"saas_factory:{project_id}:approved")
-        except Exception as exc:
-            # create_task failed after DB commit — close the orphaned coroutine to
-            # prevent a "never awaited" warning, release the slot, then revert phase
-            # so the operator can re-approve without losing the audit entry.
-            coro.close()
-            self._release_slot()
-            log.exception("saas_factory %s create_task failed after approval", project_id)
-            try:
-                async with self._pool.acquire() as conn:
-                    await conn.execute(
-                        "UPDATE saas_factory_projects "
-                        "SET phase='PENDING_REVIEW', updated_at=now() "
-                        "WHERE id=$1 AND org_id=$2 AND phase='DEPLOYING'",
-                        uuid.UUID(project_id), uuid.UUID(org_id),
-                    )
-            except Exception:
-                log.exception(
-                    "saas_factory %s DB revert failed after task launch failure", project_id
+            run_lock = await self._claim_run_lock(project_id)
+            async with self._pool.acquire() as conn:
+                updated = await conn.execute(
+                    "UPDATE saas_factory_projects "
+                    "SET phase='DEPLOYING', checkpoint=$1, error_message=NULL, updated_at=now(), run_lock_managed=TRUE "
+                    "WHERE id=$2 AND org_id=$3 AND phase='PENDING_REVIEW'",
+                    json.dumps(cp), uuid.UUID(project_id), uuid.UUID(org_id),
                 )
-            raise RuntimeError(f"Deployment task could not be launched: {exc}") from exc
+            if updated == "UPDATE 0":
+                raise ValueError(
+                    "Security review decision already recorded (concurrent approval or rejection)"
+                )
+            coro = self._run_pipeline_guarded(
+                project_id, org_id, reviewer_user_id, row["idea_text"],
+                checkpoint=cp, start_phase="DEPLOYING", run_lock=run_lock,
+            )
+            try:
+                task = asyncio.create_task(coro, name=f"saas_factory:{project_id}:approved")
+                task_spawned = True
+                self._track_task(task)
+            except Exception as exc:
+                coro.close()
+                log.exception("saas_factory %s create_task failed after approval", project_id)
+                try:
+                    async with self._pool.acquire() as conn:
+                        await conn.execute(
+                            "UPDATE saas_factory_projects "
+                            "SET phase='PENDING_REVIEW', updated_at=now(), run_lock_managed=FALSE "
+                            "WHERE id=$1 AND org_id=$2 AND phase='DEPLOYING'",
+                            uuid.UUID(project_id), uuid.UUID(org_id),
+                        )
+                except Exception:
+                    log.exception("saas_factory %s DB revert failed after task launch failure", project_id)
+                raise RuntimeError(f"Deployment task could not be launched: {exc}") from exc
+        finally:
+            if not task_spawned:
+                try:
+                    if run_lock:
+                        await run_lock.release()
+                finally:
+                    self._release_slot()
 
         return {"project_id": project_id, "resumed_from": "DEPLOYING"}
 
@@ -701,7 +850,7 @@ class SaasFactoryPipeline:
         async with self._pool.acquire() as conn:
             updated = await conn.execute(
                 "UPDATE saas_factory_projects "
-                "SET phase='FAILED', checkpoint=$1, "
+                "SET phase='FAILED', checkpoint=$1, run_lock_managed=FALSE, "
                 "error_message='Security review rejected', updated_at=now() "
                 "WHERE id=$2 AND org_id=$3 AND phase='PENDING_REVIEW'",
                 json.dumps(cp), uuid.UUID(project_id), uuid.UUID(org_id),
@@ -722,36 +871,64 @@ class SaasFactoryPipeline:
         idea = cp.get("IDEA", {})
         build = cp.get("BUILDING", {})
         product_name = idea.get("product_name", "My SaaS App")
-        app_id = build.get("app_id")
+        try:
+            app_id = uuid.UUID(str(build.get("app_id")))
+        except (TypeError, ValueError):
+            raise ValueError("Cannot save: the built app identity is missing.") from None
 
-        creation_id = str(uuid.uuid4())
-        async with self._pool.acquire() as conn:
-            await conn.execute(
+        project_uuid, org_uuid = uuid.UUID(project_id), uuid.UUID(org_id)
+        async with self._pool.acquire() as conn, conn.transaction():
+            # Serialize saving the same project and ensure its linked app is
+            # a completed build owned by this tenant.
+            project = await conn.fetchrow(
+                "SELECT id FROM saas_factory_projects WHERE id=$1 AND org_id=$2 "
+                "AND app_builder_app_id=$3 AND phase='DEPLOYING' FOR UPDATE",
+                project_uuid, org_uuid, app_id,
+            )
+            if not project:
+                raise ValueError("Project is not ready to save this app.")
+            app = await conn.fetchrow(
+                "SELECT id FROM app_builder_apps WHERE id=$1 AND organization_id=$2 "
+                "AND build_status IN ('ready', 'completed') FOR SHARE",
+                app_id, org_uuid,
+            )
+            if not app:
+                raise ValueError("Cannot save: completed app not found in this organization.")
+
+            # A crash after insert (or another save attempt) must reuse the
+            # source's unique existing card without changing its visibility.
+            creation = await conn.fetchrow(
                 """
                 INSERT INTO flow_creations
                   (id, organization_id, created_by_user_id, type, title, description,
                    visibility, source_type, source_id, tags)
                 VALUES ($1, $2, $3, 'APP', $4, $5, 'private', 'app_builder', $6, $7)
-                ON CONFLICT (id) DO NOTHING
+                ON CONFLICT (organization_id, source_type, source_id) WHERE source_id IS NOT NULL
+                DO NOTHING RETURNING id, title, visibility
                 """,
-                uuid.UUID(creation_id),
-                uuid.UUID(org_id),
-                uuid.UUID(user_id),
-                product_name,
-                idea.get("core_problem", ""),
-                uuid.UUID(app_id) if app_id else None,
-                list(idea.get("key_features", []))[:5],
+                uuid.uuid4(), org_uuid, uuid.UUID(user_id), product_name,
+                idea.get("core_problem", ""), app_id, list(idea.get("key_features", []))[:5],
             )
-            await conn.execute(
+            if not creation:
+                creation = await conn.fetchrow(
+                    "SELECT id, title, visibility FROM flow_creations WHERE organization_id=$1 "
+                    "AND source_type='app_builder' AND source_id=$2 AND type='APP'",
+                    org_uuid, app_id,
+                )
+            if not creation:
+                raise RuntimeError("Existing app record could not be resolved.")
+            updated = await conn.execute(
                 "UPDATE saas_factory_projects SET flow_creation_id=$1, updated_at=now() "
-                "WHERE id=$2",
-                uuid.UUID(creation_id), uuid.UUID(project_id),
+                "WHERE id=$2 AND org_id=$3 AND app_builder_app_id=$4 AND phase='DEPLOYING'",
+                creation["id"], project_uuid, org_uuid, app_id,
             )
+            if updated != "UPDATE 1":
+                raise RuntimeError("Could not link the saved app to its project.")
         return {
-            "creation_id": creation_id,
-            "app_id": app_id,
-            "title": product_name,
-            "visibility": "private",
+            "creation_id": str(creation["id"]),
+            "app_id": str(app_id),
+            "title": creation["title"],
+            "visibility": creation["visibility"],
         }
 
     # ── Phase 7 — LIVE ─────────────────────────────────────────────────────────
@@ -763,26 +940,13 @@ class SaasFactoryPipeline:
         deploy = cp.get("DEPLOYING", {})
         idea = cp.get("IDEA", {})
 
-        # Emit notification via the event bus
-        try:
-            from app.core.events import get_event_bus
-            bus = get_event_bus()
-            await bus.publish("saas_factory.live", {
-                "project_id": project_id,
-                "org_id": org_id,
-                "user_id": user_id,
-                "product_name": idea.get("product_name", "Your SaaS"),
-                "app_id": deploy.get("app_id"),
-                "creation_id": deploy.get("creation_id"),
-            })
-        except Exception:
-            pass  # notification is best-effort
-
         return {
             "product_name": idea.get("product_name", "Your SaaS"),
             "app_id": deploy.get("app_id"),
             "creation_id": deploy.get("creation_id"),
-            "message": "Your SaaS is live on Flow.",
+            "message": "App record saved in Flow workspace; runtime operation is not verified.",
+            "runtime_verified": False,
+            "publication_state": "workspace_saved",
         }
 
     # ── Helpers ───────────────────────────────────────────────────────────────
@@ -790,7 +954,8 @@ class SaasFactoryPipeline:
     async def _set_phase(self, project_id: str, org_id: str, phase: str) -> None:
         async with self._pool.acquire() as conn:
             await conn.execute(
-                "UPDATE saas_factory_projects SET phase=$1, updated_at=now() "
+                "UPDATE saas_factory_projects SET phase=$1, updated_at=now(), "
+                "run_lock_managed=CASE WHEN $1='PENDING_REVIEW' THEN FALSE ELSE run_lock_managed END "
                 "WHERE id=$2 AND org_id=$3",
                 phase, uuid.UUID(project_id), uuid.UUID(org_id),
             )
@@ -805,11 +970,24 @@ class SaasFactoryPipeline:
                 json.dumps(checkpoint), uuid.UUID(project_id), uuid.UUID(org_id),
             )
 
+    async def _mark_save_retryable(self, project_id: str, org_id: str, cp: dict[str, Any]) -> None:
+        """Invalidate only the final receipt, preserving the app and review."""
+        cp.pop("DEPLOYING", None)
+        cp.pop("LIVE", None)
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE saas_factory_projects SET phase='FAILED', checkpoint=$1, run_lock_managed=FALSE, "
+                "error_message=$2, completed_at=NULL, updated_at=now() "
+                "WHERE id=$3 AND org_id=$4 AND phase='DEPLOYING'",
+                json.dumps(cp), "Saved app record could not be confirmed. Resume to retry saving.",
+                uuid.UUID(project_id), uuid.UUID(org_id),
+            )
+
     async def _fail(self, project_id: str, org_id: str, message: str) -> None:
         async with self._pool.acquire() as conn:
             await conn.execute(
                 "UPDATE saas_factory_projects "
-                "SET phase='FAILED', error_message=$1, updated_at=now() "
+                "SET phase='FAILED', error_message=$1, updated_at=now(), run_lock_managed=FALSE "
                 "WHERE id=$2 AND org_id=$3",
                 message[:2000], uuid.UUID(project_id), uuid.UUID(org_id),
             )

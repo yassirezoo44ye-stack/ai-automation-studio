@@ -3,31 +3,50 @@ import { useTranslation } from "react-i18next";
 import { PhaseCard } from "./PhaseCard";
 import type { FactoryPhase, FactoryProject, SecurityFinding, SecurityReviewCheckpoint } from "../types/saasFactory.types";
 
+const DELETE_ALLOWED: FactoryPhase[] = ["FAILED", "CANCELLED", "PENDING_REVIEW", "LIVE"];
+
 const PHASE_ORDER: FactoryPhase[] = [
   "IDEA", "BLUEPRINT", "BUILDING", "TESTING",
   "VERIFYING", "DEPLOYING", "LIVE",
 ];
 
-function phaseStatus(
-  phase: FactoryPhase,
-  currentPhase: FactoryPhase,
-  checkpoint: Record<string, unknown>,
-): "pending" | "active" | "done" | "failed" {
-  if (currentPhase === "FAILED") {
-    if (phase in checkpoint) return "done";
-    const failedPhase = PHASE_ORDER.find(p => !(p in checkpoint));
-    if (phase === failedPhase) return "failed";
-    return "pending";
+type DisplayStatus = "pending" | "active" | "done" | "failed" | "reviewed";
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown> : undefined;
+}
+
+function savedInWorkspace(project: FactoryProject): boolean {
+  return project.phase === "LIVE" && !!project.completed_at &&
+    !!project.flow_creation_id &&
+    record(project.checkpoint.DEPLOYING)?.creation_id === project.flow_creation_id &&
+    record(project.checkpoint.LIVE)?.creation_id === project.flow_creation_id;
+}
+
+function phaseStatus(phase: FactoryPhase, project: FactoryProject): DisplayStatus {
+  const checkpoint = project.checkpoint;
+  const complete = (p: FactoryPhase) => {
+    const output = record(checkpoint[p]);
+    if (!output) return false;
+    if (p === "BUILDING") return ["completed", "ready"].includes(String(output.build_status));
+    if (p === "LIVE") return savedInWorkspace(project);
+    return true;
+  };
+  const index = PHASE_ORDER.indexOf(phase);
+  const reviewed = phase === "TESTING" || phase === "VERIFYING";
+  const done: DisplayStatus = reviewed ? "reviewed" : "done";
+  if (project.phase === "FAILED") {
+    const firstIncomplete = PHASE_ORDER.findIndex(p => !complete(p));
+    const failedIndex = firstIncomplete === -1 ? PHASE_ORDER.length - 1 : firstIncomplete;
+    return index < failedIndex ? done : index === failedIndex ? "failed" : "pending";
   }
-  // PENDING_REVIEW sits between VERIFYING and DEPLOYING — phases up to VERIFYING are done.
-  if (currentPhase === "PENDING_REVIEW") {
-    const verifyingIdx = PHASE_ORDER.indexOf("VERIFYING");
-    return PHASE_ORDER.indexOf(phase) <= verifyingIdx ? "done" : "pending";
+  const currentIndex = project.phase === "PENDING_REVIEW"
+    ? PHASE_ORDER.indexOf("DEPLOYING") : PHASE_ORDER.indexOf(project.phase);
+  if (index < currentIndex) return complete(phase) ? done : "pending";
+  if (index === currentIndex && project.phase !== "PENDING_REVIEW") {
+    return phase === "LIVE" && complete(phase) ? done : "active";
   }
-  const phaseIdx   = PHASE_ORDER.indexOf(phase);
-  const currentIdx = PHASE_ORDER.indexOf(currentPhase);
-  if (phaseIdx < currentIdx) return "done";
-  if (phaseIdx === currentIdx) return currentPhase === "LIVE" ? "done" : "active";
   return "pending";
 }
 
@@ -54,9 +73,16 @@ function SecurityReviewPanel({ project, onApprove, onReject }: SecurityReviewPan
   const [rejectReason, setRejectReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
 
-  const verifying = (project.checkpoint["VERIFYING"] ?? {}) as Partial<SecurityReviewCheckpoint>;
-  const findings: SecurityFinding[] = verifying.findings ?? [];
-  const rlsCovered: boolean = verifying.rls_covered ?? false;
+  const verifying = (record(project.checkpoint.VERIFYING) ?? {}) as Partial<SecurityReviewCheckpoint>;
+  const validFindings = Array.isArray(verifying.findings) && verifying.findings.every(f =>
+    f && ["info", "warn", "critical"].includes(f.severity) &&
+    typeof f.area === "string" && typeof f.note === "string"
+  );
+  const reportValid = validFindings && verifying.overall === "warn" &&
+    typeof verifying.rls_covered === "boolean" &&
+    !verifying.findings?.some(f => f.severity === "critical");
+  const findings: SecurityFinding[] = validFindings ? verifying.findings ?? [] : [];
+  const rlsCovered = verifying.rls_covered === true;
   const waitingSince = new Date(project.updated_at).toLocaleDateString();
 
   const handleApprove = useCallback(async () => {
@@ -103,16 +129,17 @@ function SecurityReviewPanel({ project, onApprove, onReject }: SecurityReviewPan
         </div>
       )}
 
-      <p className={`sf-security-panel__rls ${rlsCovered ? "sf-security-panel__rls--ok" : "sf-security-panel__rls--missing"}`}>
-        {rlsCovered ? `✓ ${t("review.rlsCovered")}` : `✕ ${t("review.rlsNotCovered")}`}
+      <p className="sf-security-panel__rls">
+        {rlsCovered ? t("review.rlsCovered") : t("review.rlsNotCovered")}
       </p>
+      {!reportValid && <p role="alert">{t("review.incomplete")}</p>}
 
       {!rejectMode ? (
         <div className="sf-security-panel__actions">
           <button
             className="sf-btn sf-btn--approve"
             onClick={handleApprove}
-            disabled={actionLoading}
+            disabled={actionLoading || !reportValid}
           >
             {actionLoading ? t("review.approving") : t("review.approve")}
           </button>
@@ -172,12 +199,12 @@ export function PipelineView({ project, onResume, onDelete, onApprove, onReject 
   const { t } = useTranslation("saas-factory");
 
   const phases = PHASE_ORDER.map(phase => {
-    const status = phaseStatus(phase, project.phase, project.checkpoint);
-    const output = project.checkpoint[phase] as Record<string, unknown> | undefined;
+    const status = phaseStatus(phase, project);
+    const output = record(project.checkpoint[phase]);
     return { phase, status, output };
   });
 
-  const isLive          = project.phase === "LIVE";
+  const isLive          = savedInWorkspace(project);
   const isFailed        = project.phase === "FAILED";
   const isPendingReview = project.phase === "PENDING_REVIEW";
 
@@ -220,9 +247,13 @@ export function PipelineView({ project, onResume, onDelete, onApprove, onReject 
         </div>
       )}
 
+      {project.phase === "LIVE" && !isLive && (
+        <p role="status">{t("pipeline.saveUnconfirmed")}</p>
+      )}
       {isLive && (
         <div className="sf-pipeline__live">
           <span className="sf-pipeline__live-badge">✦ {t("pipeline.live")}</span>
+          <p className="sf-pipeline__live-sub">{t("pipeline.runtimeUnverified")}</p>
           {project.app_builder_app_id && (
             <p className="sf-pipeline__live-sub">
               {t("pipeline.appId")}: {project.app_builder_app_id}
@@ -231,9 +262,13 @@ export function PipelineView({ project, onResume, onDelete, onApprove, onReject 
         </div>
       )}
 
-      <button className="sf-btn sf-btn--ghost sf-btn--small" onClick={onDelete}>
+      <button className="sf-btn sf-btn--ghost sf-btn--small" onClick={onDelete}
+        disabled={!DELETE_ALLOWED.includes(project.phase)}>
         {t("pipeline.delete")}
       </button>
+      {!DELETE_ALLOWED.includes(project.phase) && (
+        <p role="status">{t("pipeline.deleteWhileRunning")}</p>
+      )}
     </div>
   );
 }

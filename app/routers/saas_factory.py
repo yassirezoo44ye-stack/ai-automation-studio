@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from app.tenancy import OrgContext, require_permission
 from app.saas_factory.pipeline import get_pipeline
+from app.saas_factory.recovery import try_project_transaction_lock
 
 log = logging.getLogger(__name__)
 
@@ -223,10 +224,33 @@ async def delete_project(
     ctx: OrgContext = Depends(require_permission("saas_factory", "delete")),
 ) -> None:
     pool = get_pool()
-    async with pool.acquire() as conn:
-        deleted = await conn.execute(
-            "DELETE FROM saas_factory_projects WHERE id=$1 AND org_id=$2",
-            uuid.UUID(project_id), uuid.UUID(ctx.org_id),
+    project_uuid, org_uuid = uuid.UUID(project_id), uuid.UUID(ctx.org_id)
+    async with pool.acquire() as conn, conn.transaction():
+        row = await conn.fetchrow(
+            "SELECT phase, app_builder_app_id FROM saas_factory_projects WHERE id=$1 AND org_id=$2",
+            project_uuid, org_uuid,
         )
-    if deleted == "DELETE 0":
-        raise HTTPException(404, "Project not found")
+        if not row:
+            raise HTTPException(404, "Project not found")
+        if not await try_project_transaction_lock(conn, project_id):
+            raise HTTPException(409, "Project is still running. Wait for it to finish.")
+        # Read again after acquiring ownership to avoid a stale phase check.
+        row = await conn.fetchrow(
+            "SELECT phase, app_builder_app_id FROM saas_factory_projects WHERE id=$1 AND org_id=$2 FOR UPDATE",
+            project_uuid, org_uuid,
+        )
+        if not row:
+            raise HTTPException(404, "Project not found")
+        if row["phase"] not in ("FAILED", "CANCELLED", "PENDING_REVIEW", "LIVE"):
+            raise HTTPException(409, "Project is still running. Wait for it to finish.")
+        if row["app_builder_app_id"]:
+            status = await conn.fetchval(
+                "SELECT build_status FROM app_builder_apps WHERE id=$1 AND organization_id=$2 FOR SHARE",
+                row["app_builder_app_id"], org_uuid,
+            )
+            if status in ("pending", "planning", "building"):
+                raise HTTPException(409, "The linked app is still building.")
+        await conn.execute(
+            "DELETE FROM saas_factory_projects WHERE id=$1 AND org_id=$2",
+            project_uuid, org_uuid,
+        )

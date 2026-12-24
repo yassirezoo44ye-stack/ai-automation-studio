@@ -1,4 +1,4 @@
-import { apiJSON } from "../../../shared/utils/api";
+import { apiFetch, apiJSON, parseJSON } from "../../../shared/utils/api";
 import type {
   FactoryProject,
   ListProjectsResponse,
@@ -15,7 +15,15 @@ export async function submitIdea(idea: string): Promise<SubmitIdeaResponse> {
 }
 
 export async function listProjects(): Promise<ListProjectsResponse> {
-  return apiJSON<ListProjectsResponse>(`${BASE}/projects`);
+  const response = await apiJSON<ListProjectsResponse>(`${BASE}/projects`);
+  // Do not expose partial history as an empty or actionable list.
+  if (!Array.isArray(response?.projects) || !response.projects.every(p =>
+    p && typeof p.id === "string" && p.id.trim() &&
+    typeof p.idea_text === "string" && typeof p.phase === "string" && p.phase.trim()
+  )) {
+    throw new Error("Project history is incomplete.");
+  }
+  return response;
 }
 
 export async function getProject(id: string): Promise<FactoryProject> {
@@ -33,8 +41,14 @@ export async function resumeProject(id: string): Promise<{ project_id: string; r
   return apiJSON(`${BASE}/projects/${id}/resume`, { method: "POST" });
 }
 
+export class ProjectStillRunningError extends Error {}
+
 export async function deleteProject(id: string): Promise<void> {
-  await apiJSON(`${BASE}/projects/${id}`, { method: "DELETE" });
+  const path = `${BASE}/projects/${id}`;
+  const response = await apiFetch(path, { method: "DELETE" });
+  if (response.status === 409) throw new ProjectStillRunningError();
+  if (response.status === 204) return;
+  await parseJSON(response, path);
 }
 
 export async function approveSecurityReview(id: string): Promise<{ project_id: string; resumed_from: string }> {

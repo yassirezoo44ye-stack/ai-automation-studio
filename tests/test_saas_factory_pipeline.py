@@ -35,6 +35,8 @@ def _make_pipeline(pool: MagicMock):
     from app.saas_factory.pipeline import SaasFactoryPipeline
     p = SaasFactoryPipeline.__new__(SaasFactoryPipeline)
     p._pool = pool
+    p._claim_run_lock = AsyncMock(return_value=None)
+    p._tasks = set()
     p._gw = MagicMock()
     p._active = 0
     p._max_active = 4
@@ -777,3 +779,391 @@ class TestInterruptedBlueprint:
             result = run(pipeline.resume(PROJECT, ORG, USER))
         assert result["resumed_from"] == "BUILDING"
         assert json.loads(conn.execute.call_args.args[4]) == cp
+
+
+class TestResumeActualExecution:
+    @staticmethod
+    def _row(cp, phase="FAILED"):
+        return {"id": PROJECT, "idea_text": "original idea", "phase": phase,
+                "checkpoint": json.dumps(cp), "app_builder_app_id": APP_ID}
+
+    @pytest.mark.parametrize("status", ["failed", "partial", "timeout"])
+    def test_incomplete_build_is_actually_executed_again(self, status):
+        cp = {"IDEA": {}, "BLUEPRINT": {},
+              "BUILDING": {"app_id": APP_ID, "build_status": status},
+              "TESTING": {"overall": "pass"}}
+        conn = AsyncMock()
+        conn.fetchrow.return_value = self._row(cp)
+        conn.execute.return_value = "UPDATE 1"
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with patch.object(pipeline, "_run_pipeline_guarded", new_callable=AsyncMock) as launch:
+            with _patch_create_task():
+                result = run(pipeline.resume(PROJECT, ORG, USER))
+            retained = launch.call_args.kwargs["checkpoint"]
+        assert result["resumed_from"] == "BUILDING"
+        assert retained == {"IDEA": {}, "BLUEPRINT": {}}
+        pipeline._phase_building = AsyncMock(return_value={"app_id": APP_ID, "build_status": "completed"})
+        pipeline._phase_testing = AsyncMock(return_value={"overall": "pass"})
+        pipeline._phase_verifying = AsyncMock(return_value={"overall": "warn", "_pipeline_pause": True})
+        run(pipeline._run_pipeline(PROJECT, ORG, USER, "original idea",
+                                   checkpoint=retained, start_phase="BUILDING"))
+        pipeline._phase_building.assert_awaited_once()
+        pipeline._phase_testing.assert_awaited_once()
+
+    def test_ready_app_is_not_rebuilt(self):
+        cp = {"IDEA": {}, "BLUEPRINT": {},
+              "BUILDING": {"app_id": APP_ID, "build_status": "ready"}}
+        conn = AsyncMock()
+        conn.fetchrow.return_value = self._row(cp)
+        conn.execute.return_value = "UPDATE 1"
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with _patch_create_task():
+            result = run(pipeline.resume(PROJECT, ORG, USER))
+        assert result["resumed_from"] == "TESTING"
+
+    def test_concurrent_claim_loser_never_launches(self):
+        conn = AsyncMock()
+        conn.fetchrow.return_value = self._row({})
+        conn.execute.return_value = "UPDATE 0"
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with patch.object(pipeline, "_run_pipeline_guarded", new_callable=AsyncMock) as launch:
+            with _patch_create_task():
+                with pytest.raises(ValueError, match="already"):
+                    run(pipeline.resume(PROJECT, ORG, USER))
+            launch.assert_not_called()
+        assert pipeline._active == 0
+        assert "AND phase='FAILED'" in conn.execute.call_args.args[0]
+
+    def test_idea_in_progress_cannot_be_launched_again(self):
+        conn = AsyncMock()
+        conn.fetchrow.return_value = self._row({}, phase="IDEA")
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with _patch_create_task():
+            with pytest.raises(ValueError, match="Cannot resume"):
+                run(pipeline.resume(PROJECT, ORG, USER))
+        conn.execute.assert_not_called()
+
+    def test_non_object_checkpoint_rejected_without_mutation(self):
+        conn = AsyncMock()
+        conn.fetchrow.return_value = self._row([])
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with pytest.raises(ValueError, match="checkpoint"):
+            run(pipeline.resume(PROJECT, ORG, USER))
+        conn.execute.assert_not_called()
+
+    def test_launch_failure_leaves_project_retryable(self):
+        conn = AsyncMock()
+        conn.fetchrow.return_value = self._row({})
+        conn.execute.return_value = "UPDATE 1"
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with patch("asyncio.create_task", side_effect=RuntimeError("launch unavailable")):
+            with pytest.raises(RuntimeError, match="launch unavailable"):
+                run(pipeline.resume(PROJECT, ORG, USER))
+        assert "phase='FAILED'" in conn.execute.call_args.args[0]
+        assert pipeline._active == 0
+
+    def test_security_rejection_cannot_be_bypassed_by_resume(self):
+        cp = {"IDEA": {}, "BLUEPRINT": {},
+              "BUILDING": {"app_id": APP_ID, "build_status": "ready"},
+              "TESTING": {}, "VERIFYING": {"overall": "warn", "findings": [], "rls_covered": True},
+              "_review": {"decision": "rejected"}}
+        conn = AsyncMock()
+        conn.fetchrow.return_value = self._row(cp)
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with _patch_create_task():
+            with pytest.raises(ValueError, match="Security review"):
+                run(pipeline.resume(PROJECT, ORG, USER))
+        conn.execute.assert_not_called()
+
+    @pytest.mark.parametrize("status", ["ready", "completed", "building", "failed", "partial"])
+    def test_existing_app_is_reused_instead_of_creating_new_app(self, status):
+        conn = AsyncMock()
+        conn.fetchrow.side_effect = [
+            {"app_builder_app_id": APP_ID}, {"name": "Existing app", "build_status": status},
+        ]
+        pipeline = _make_pipeline(_mock_pool(conn))
+        pipeline._poll_app_build = AsyncMock(return_value="completed")
+        service = AsyncMock()
+        with patch("app.services.app_builder.get_app_builder_service", return_value=service):
+            result = run(pipeline._phase_building(PROJECT, ORG, USER, "original idea", {}))
+        assert result["app_id"] == APP_ID
+        service.generate_spec.assert_not_called()
+        service.submit_build_job.assert_not_called()
+        if status in {"failed", "partial"}:
+            service.retry_app_build.assert_awaited_once_with(APP_ID, org_id=ORG, user_id=USER)
+        else:
+            service.retry_app_build.assert_not_called()
+        if status in {"ready", "completed"}:
+            pipeline._poll_app_build.assert_not_called()
+        else:
+            pipeline._poll_app_build.assert_awaited_once_with(APP_ID, ORG, timeout=600)
+
+    def test_missing_existing_app_is_not_recreated(self):
+        conn = AsyncMock()
+        conn.fetchrow.side_effect = [{"app_builder_app_id": APP_ID}, None]
+        pipeline = _make_pipeline(_mock_pool(conn))
+        service = AsyncMock()
+        with patch("app.services.app_builder.get_app_builder_service", return_value=service):
+            with pytest.raises(ValueError, match="not available"):
+                run(pipeline._phase_building(PROJECT, ORG, USER, "idea", {}))
+        service.submit_build_job.assert_not_called()
+
+    def test_unapproved_warning_cannot_deploy_on_resume(self):
+        cp = {"IDEA": {}, "BLUEPRINT": {}, "BUILDING": {"build_status": "completed"},
+              "TESTING": {}, "VERIFYING": {"overall": "warn", "findings": [], "rls_covered": True}}
+        conn = AsyncMock()
+        conn.fetchrow.return_value = self._row(cp)
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with _patch_create_task():
+            with pytest.raises(ValueError, match="approval"):
+                run(pipeline.resume(PROJECT, ORG, USER))
+        conn.execute.assert_not_called()
+
+    def test_approved_warning_can_resume_deployment(self):
+        cp = {"IDEA": {}, "BLUEPRINT": {}, "BUILDING": {"build_status": "completed"},
+              "TESTING": {}, "VERIFYING": {"overall": "warn", "findings": [], "rls_covered": True}, "_review": {"decision": "approved"}}
+        conn = AsyncMock()
+        conn.fetchrow.return_value = self._row(cp)
+        conn.execute.return_value = "UPDATE 1"
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with _patch_create_task():
+            assert run(pipeline.resume(PROJECT, ORG, USER))["resumed_from"] == "DEPLOYING"
+
+
+class TestExistingAppRetry:
+    @pytest.mark.parametrize("raw", ['{"name":"Existing app"}', {"name": "Existing app"}])
+    def test_retry_reads_saved_spec_and_keeps_app_identity(self, raw):
+        from app.services.app_builder import AppBuilderService
+        conn = AsyncMock()
+        conn.fetchrow.return_value = {"name": "Existing app", "spec": raw, "build_status": "failed",
+                                      "include_automation": False, "retry_count": 1}
+        conn.execute.return_value = "UPDATE 1"
+        svc = AppBuilderService.__new__(AppBuilderService)
+        svc._pool = _mock_pool(conn)
+        queue = AsyncMock()
+        queue.submit.return_value = "job-2"
+        with patch("app.core.jobs.get_job_queue", return_value=queue):
+            result = run(svc.retry_app_build(APP_ID, org_id=ORG, user_id=USER))
+        assert result == (APP_ID, "job-2")
+        assert queue.submit.call_args.kwargs["payload"]["spec"] == {"name": "Existing app"}
+        assert queue.submit.call_args.kwargs["payload"]["app_id"] == APP_ID
+
+    def test_app_retry_losing_atomic_claim_does_not_submit_job(self):
+        from app.services.app_builder import AppBuilderService
+        conn = AsyncMock()
+        conn.fetchrow.return_value = {"name": "Existing app", "spec": {}, "build_status": "failed",
+                                      "include_automation": False, "retry_count": 1}
+        conn.execute.return_value = "UPDATE 0"
+        svc = AppBuilderService.__new__(AppBuilderService)
+        svc._pool = _mock_pool(conn)
+        queue = AsyncMock()
+        with patch("app.core.jobs.get_job_queue", return_value=queue):
+            with pytest.raises(ValueError, match="already"):
+                run(svc.retry_app_build(APP_ID, org_id=ORG, user_id=USER))
+        queue.submit.assert_not_called()
+        assert "build_status IN ('failed', 'partial')" in conn.execute.call_args.args[0]
+        assert conn.execute.call_args.args[-1] is False
+
+
+    def test_enqueue_failure_marks_only_the_unclaimed_attempt_failed(self):
+        from app.services.app_builder import AppBuilderService
+        conn = AsyncMock()
+        conn.execute.return_value = "UPDATE 1"
+        svc = AppBuilderService.__new__(AppBuilderService)
+        svc._pool = _mock_pool(conn)
+        queue = AsyncMock()
+        queue.submit.side_effect = RuntimeError("queue unavailable")
+        with patch("app.core.jobs.get_job_queue", return_value=queue):
+            with pytest.raises(RuntimeError, match="queue unavailable"):
+                run(svc._enqueue_build(
+                    APP_ID, {}, org_id=ORG, user_id=USER, user_email="",
+                    include_automation=False, attempt=2, idempotency_key="fixture",
+                ))
+        sql, app_id, org_id, attempt = conn.execute.call_args.args
+        assert "current_step='queued'" in sql and "retry_count=$3" in sql
+        assert (app_id, org_id, attempt) == (APP_ID, ORG, 2)
+
+    def test_stale_job_never_enters_build_pipeline(self):
+        from app.core.jobs.queue import Job
+        from app.services.app_builder import AppBuilderService
+        conn = AsyncMock()
+        conn.execute.return_value = "UPDATE 0"
+        svc = AppBuilderService.__new__(AppBuilderService)
+        svc._pool = _mock_pool(conn)
+        svc._run_build_pipeline = AsyncMock()
+        job = Job(id="stale", kind="app_builder.build", payload={
+            "app_id": APP_ID, "organization_id": ORG, "spec": {}, "user_id": USER, "build_attempt": 1,
+        })
+        from contextlib import asynccontextmanager
+        @asynccontextmanager
+        async def slot():
+            yield
+        svc._worker_slot = slot
+        lock = MagicMock()
+        lock.release = AsyncMock()
+        with patch("app.services.app_builder.claim_app_build_lock", new=AsyncMock(return_value=lock)):
+            with pytest.raises(ValueError, match="no longer queued"):
+                run(svc.build_job_handler(job))
+        lock.release.assert_awaited_once()
+        svc._run_build_pipeline.assert_not_awaited()
+
+    def test_generic_job_api_cannot_submit_internal_app_build(self):
+        from app.routers.jobs_api import SubmitRequest, submit_job
+        from app.tenancy import OrgContext
+        from fastapi import HTTPException
+        ctx = OrgContext(org_id=ORG, user_id=USER, user_email="fixture@example.com", role="viewer")
+        with patch("app.routers.jobs_api.get_job_queue") as queue:
+            with pytest.raises(HTTPException) as exc:
+                run(submit_job(SubmitRequest(kind="app_builder.build", payload={}), ctx))
+        assert exc.value.status_code == 403
+        queue.assert_not_called()
+
+
+class TestWorkspaceSaveEvidence:
+    def _checkpoint(self):
+        return {"IDEA": {"product_name": "Fixture"}, "BLUEPRINT": {},
+                "BUILDING": {"app_id": APP_ID, "build_status": "ready"},
+                "TESTING": {"executed": False},
+                "VERIFYING": {"overall": "pass", "findings": [], "rls_covered": True},
+                "DEPLOYING": {"creation_id": PROJECT, "app_id": APP_ID}}
+
+    def test_live_transition_and_notification_follow_persisted_save(self):
+        conn = AsyncMock()
+        sequence = []
+        async def execute(sql, *args):
+            sequence.append((sql, args))
+            return "UPDATE 1"
+        conn.execute.side_effect = execute
+        pipeline = _make_pipeline(_mock_pool(conn))
+        bus = AsyncMock()
+        async def publish(*args, **kwargs):
+            sequence.append(("notification", args))
+        bus.publish.side_effect = publish
+        with patch("app.core.events.get_event_bus", return_value=bus):
+            run(pipeline._run_pipeline(PROJECT, ORG, USER, "idea", self._checkpoint(), "LIVE"))
+        # No terminal state before completion timestamp is written.
+        assert not any(sql.startswith("UPDATE") and args and args[0] == "LIVE" for sql, args in sequence)
+        completion = [i for i, (sql, _) in enumerate(sequence) if "phase='LIVE'" in sql and "completed_at=now()" in sql]
+        assert len(completion) == 1
+        assert sequence[-1][0] == "notification" and completion[0] < len(sequence)-1
+        assert sequence[-1][1][1]["runtime_verified"] is False
+
+    def test_no_terminal_success_when_private_creation_missing(self):
+        conn = AsyncMock()
+        async def execute(sql, *args):
+            return "UPDATE 0" if "phase='LIVE'" in sql and "completed_at=now()" in sql else "UPDATE 1"
+        conn.execute.side_effect = execute
+        pipeline = _make_pipeline(_mock_pool(conn))
+        bus = AsyncMock()
+        with patch("app.core.events.get_event_bus", return_value=bus):
+            run(pipeline._run_pipeline(PROJECT, ORG, USER, "idea", self._checkpoint(), "LIVE"))
+        bus.publish.assert_not_called()
+        assert "phase='FAILED'" in conn.execute.call_args.args[0]
+        retained = json.loads(conn.execute.call_args.args[1])
+        assert "DEPLOYING" not in retained and "LIVE" not in retained
+        assert retained["BUILDING"]["app_id"] == APP_ID
+        assert retained["VERIFYING"]["overall"] == "pass"
+
+    def test_resume_final_save_is_not_marked_live_before_completion(self):
+        conn = AsyncMock()
+        conn.fetchrow.return_value = {"idea_text": "idea", "phase": "FAILED",
+            "checkpoint": json.dumps(self._checkpoint()), "app_builder_app_id": APP_ID}
+        conn.execute.return_value = "UPDATE 1"
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with _patch_create_task():
+            assert run(pipeline.resume(PROJECT, ORG, USER))["resumed_from"] == "LIVE"
+        assert conn.execute.call_args.args[1] == "DEPLOYING"
+
+    @pytest.mark.parametrize("payload", [
+        {"overall":"pass", "findings":{}, "rls_covered":True},
+        {"overall":"warn", "findings":[None], "rls_covered":True},
+        {"overall":"pass", "findings":[], "rls_covered":"yes"},
+    ])
+    def test_invalid_security_report_never_passes(self, payload):
+        pipeline = _make_pipeline(_mock_pool(AsyncMock()))
+        pipeline._gw.complete = AsyncMock(return_value=MagicMock(content=json.dumps(payload)))
+        with pytest.raises(RuntimeError, match="invalid or unparseable"):
+            run(pipeline._phase_verifying(PROJECT, ORG, USER, "idea", self._checkpoint()))
+
+    def test_contradictory_critical_finding_cannot_pass(self):
+        pipeline = _make_pipeline(_mock_pool(AsyncMock()))
+        payload = {"overall":"pass","findings":[{"severity":"critical","area":"auth","note":"broken"}],
+                   "rls_covered":True}
+        pipeline._gw.complete = AsyncMock(return_value=MagicMock(content=json.dumps(payload)))
+        with pytest.raises(RuntimeError, match="Security verification failed"):
+            run(pipeline._phase_verifying(PROJECT, ORG, USER, "idea", self._checkpoint()))
+
+    def test_unconfirmed_rls_requires_review_instead_of_pass(self):
+        pipeline = _make_pipeline(_mock_pool(AsyncMock()))
+        payload = {"overall":"pass","findings":[],"rls_covered":False}
+        pipeline._gw.complete = AsyncMock(return_value=MagicMock(content=json.dumps(payload)))
+        result = run(pipeline._phase_verifying(PROJECT, ORG, USER, "idea", self._checkpoint()))
+        assert result["overall"] == "warn" and result["_pipeline_pause"] is True
+
+    def test_approval_cannot_accept_incomplete_stored_report(self):
+        cp = {"VERIFYING": {"overall":"warn", "findings": {"bad":True}, "rls_covered":True}}
+        conn = AsyncMock()
+        conn.fetchrow.return_value = {"phase":"PENDING_REVIEW","idea_text":"idea","checkpoint":json.dumps(cp)}
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with _patch_create_task():
+            with pytest.raises(ValueError, match="incomplete"):
+                run(pipeline.approve(PROJECT, ORG, USER))
+        conn.execute.assert_not_called()
+
+    def test_malformed_final_receipt_is_retryable(self):
+        conn = AsyncMock()
+        pipeline = _make_pipeline(_mock_pool(conn))
+        cp = self._checkpoint()
+        cp["DEPLOYING"]["creation_id"] = "malformed"
+        bus = AsyncMock()
+        with patch("app.core.events.get_event_bus", return_value=bus):
+            run(pipeline._run_pipeline(PROJECT, ORG, USER, "idea", cp, "LIVE"))
+        bus.publish.assert_not_called()
+        retained = json.loads(conn.execute.call_args.args[1])
+        assert "DEPLOYING" not in retained and "LIVE" not in retained
+        assert retained["BUILDING"]["app_id"] == APP_ID
+
+
+class TestWorkspaceSaveRetry:
+    @staticmethod
+    def _conn(rows, update="UPDATE 1"):
+        conn = AsyncMock()
+        conn.fetchrow.side_effect = rows
+        conn.execute.return_value = update
+        tx = MagicMock()
+        tx.__aenter__ = AsyncMock(return_value=None)
+        tx.__aexit__ = AsyncMock(return_value=False)
+        conn.transaction = MagicMock(return_value=tx)
+        return conn, tx
+
+    @staticmethod
+    def _cp():
+        return {"IDEA": {"product_name":"Fixture"},
+                "BUILDING": {"app_id":APP_ID, "build_status":"ready"}}
+
+    def test_existing_card_is_reused_without_overwriting_visibility(self):
+        conn, tx = self._conn([{"id":PROJECT}, {"id":APP_ID}, None,
+                               {"id":PROJECT,"title":"Existing","visibility":"public"}])
+        pipeline = _make_pipeline(_mock_pool(conn))
+        result = run(pipeline._phase_deploying(PROJECT, ORG, USER, "idea", self._cp()))
+        assert result["creation_id"] == PROJECT and result["visibility"] == "public"
+        assert result["app_id"] == APP_ID and result["title"] == "Existing"
+        assert "ON CONFLICT (organization_id, source_type, source_id)" in conn.fetchrow.call_args_list[2].args[0]
+        assert "AND org_id=$3" in conn.execute.call_args.args[0]
+        tx.__aexit__.assert_awaited_once_with(None, None, None)
+
+    def test_project_mismatch_rejects_without_insert(self):
+        conn, _ = self._conn([None])
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with pytest.raises(ValueError, match="not ready"):
+            run(pipeline._phase_deploying(PROJECT, ORG, USER, "idea", self._cp()))
+        assert conn.fetchrow.await_count == 1
+        conn.execute.assert_not_called()
+
+    def test_link_failure_aborts_transaction(self):
+        conn, tx = self._conn([{"id":PROJECT}, {"id":APP_ID},
+                               {"id":PROJECT,"title":"New","visibility":"private"}], update="UPDATE 0")
+        pipeline = _make_pipeline(_mock_pool(conn))
+        with pytest.raises(RuntimeError, match="link"):
+            run(pipeline._phase_deploying(PROJECT, ORG, USER, "idea", self._cp()))
+        assert tx.__aexit__.call_args.args[0] is RuntimeError

@@ -494,6 +494,10 @@ async def lifespan(app: FastAPI):
     get_health_registry().register("database", probe_db, critical=True, timeout_s=5.0)
 
     career_task = asyncio.create_task(career_scheduler(pool))
+    from app.saas_factory.pipeline import get_pipeline as get_saas_pipeline
+    from app.saas_factory.recovery import recovery_loop as saas_recovery_loop
+    saas_pipeline = get_saas_pipeline()
+    saas_recovery_task = asyncio.create_task(saas_recovery_loop(pool))
     from app.core.project_runs import ProjectRunWorker
     project_run_worker = ProjectRunWorker(pool)
     await project_run_worker.start()
@@ -507,6 +511,10 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        saas_recovery_task.cancel()
+        await asyncio.gather(saas_recovery_task, return_exceptions=True)
+        await saas_pipeline.shutdown()
+        await _abs_svc.shutdown()
         await project_run_worker.stop()
 
     # ── Shutdown ────────────────────────────────────────────────────────────
