@@ -18,7 +18,12 @@
  *
  * No fake data. Every field mirrors the actual backend payload.
  */
+import i18n from "../../../i18n";
 import { apiFetch } from "../../../shared/utils/api";
+import { readSSE } from "../../../shared/utils/sse";
+
+/** Events that end a run stream or hand over to a preview. */
+const TERMINAL_EVENTS = new Set<string>(["done", "error", "unsupported", "html", "server_ready"]);
 
 /* ── Run event types ────────────────────────────────────────────────────── */
 
@@ -146,8 +151,7 @@ export async function* streamRun(
     return;
   }
 
-  const reader = res.body?.getReader();
-  if (!reader) {
+  if (!res.body) {
     yield {
       type: "error",
       category: "network",
@@ -159,32 +163,20 @@ export async function* streamRun(
     return;
   }
 
-  const dec = new TextDecoder();
-  let buf = "";
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-
-      // SSE events are separated by double newlines
-      const parts = buf.split("\n\n");
-      buf = parts.pop() ?? "";
-
-      for (const part of parts) {
-        const line = part.trim();
-        if (!line.startsWith("data:")) continue;
-        const json = line.slice("data:".length).trim();
-        if (!json) continue;
-        try {
-          const event = JSON.parse(json) as RunEvent;
-          yield event;
-        } catch { /* malformed — skip */ }
-      }
-    }
-  } finally {
-    reader.cancel();
+  let finished = false;
+  for await (const event of readSSE<RunEvent>(res.body)) {
+    if (TERMINAL_EVENTS.has(event.type)) finished = true;
+    yield event;
+  }
+  if (!finished && !signal?.aborted) {
+    yield {
+      type: "error",
+      category: "network",
+      message: i18n.t("appBuilder:runInterrupted.message"),
+      fix: [i18n.t("appBuilder:runInterrupted.fix")],
+      severity: "high",
+      recoverable: true,
+    } satisfies RunEventError;
   }
 }
 

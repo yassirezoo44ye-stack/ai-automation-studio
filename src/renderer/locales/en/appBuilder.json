@@ -204,5 +204,9 @@
     "tooLong": "Requests can contain up to {{max}} characters. Shorten it while keeping the essential requirements.",
     "characters": "{{count}} / {{max}} characters",
     "rejected": "The server rejected planning ({{status}}). Check the inputs or account access and retry; your draft is preserved."
+  },
+  "runInterrupted": {
+    "message": "The run stopped before a result or preview appeared.",
+    "fix": "Check whether the project is still running, then run it again."
   }
 }
