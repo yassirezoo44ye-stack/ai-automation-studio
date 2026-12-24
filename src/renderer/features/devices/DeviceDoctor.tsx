@@ -4,6 +4,8 @@ import { useAppContext } from "../../contexts/app";
 import { handOffToAssistant, peekAssistantHandoff } from "../../shared/utils/assistantHandoff";
 import { diagnosticPrompt } from "./phoneSkillPrompts";
 import { compareStorage, parseDoctorReport, type DoctorReport } from "./doctorReport";
+import { parseMonitorReport } from "./phoneHealth";
+import { PhoneHealthReview } from "./PhoneHealthReview";
 
 const card = { background: "var(--bg-elevated)", border: "1px solid var(--b1)", borderRadius: 12, padding: 16 };
 const uploadStyle = { maxWidth: "100%", color: "var(--t2)", marginTop: 6 };
@@ -17,18 +19,21 @@ export function DeviceDoctor() {
   const [handoffError, setHandoffError] = useState(false);
   const [current, setCurrent] = useState<DoctorReport | null>(null);
   const [before, setBefore] = useState<DoctorReport | null>(null);
+  const [history, setHistory] = useState<DoctorReport[]>([]);
   const [errors, setErrors] = useState<{ current?: string; before?: string }>({});
   const [pending, setPending] = useState<{ current?: boolean; before?: boolean }>({});
   const generations = useRef({ current: 0, before: 0 });
   const currentInput = useRef<HTMLInputElement>(null);
   const beforeInput = useRef<HTMLInputElement>(null);
-  const comparison = current && before ? compareStorage(before, current) : null;
+  const baseline = before ?? (history.length > 1 ? history[0] : null);
+  const comparison = current && baseline ? compareStorage(baseline, current) : null;
 
   const clear = () => {
     generations.current.current++;
     generations.current.before++;
     setCurrent(null);
     setBefore(null);
+    setHistory([]);
     setErrors({});
     setHandoffError(false);
     setPending({});
@@ -41,13 +46,23 @@ export function DeviceDoctor() {
     const generation = ++generations.current[target];
     const save = target === "current" ? setCurrent : setBefore;
     save(null);
+    if (target === "current") setHistory([]);
     setErrors(prev => ({ ...prev, [target]: undefined }));
     setPending(prev => ({ ...prev, [target]: !!file }));
     if (!file) return;
     try {
       if (file.size > MAX_REPORT_BYTES) throw new Error("oversized");
-      const report = parseDoctorReport(JSON.parse(await file.text()));
-      if (generation === generations.current[target]) save(report);
+      const raw: unknown = JSON.parse(await file.text());
+      if (target === "current" && raw && typeof raw === "object" && "schema" in raw && raw.schema === "flow.android.monitor.v1") {
+        const reports = parseMonitorReport(raw);
+        if (generation === generations.current[target]) {
+          setHistory(reports);
+          save(reports[reports.length - 1]);
+        }
+      } else {
+        const report = parseDoctorReport(raw);
+        if (generation === generations.current[target]) save(report);
+      }
     } catch {
       if (generation === generations.current[target]) setErrors(prev => ({ ...prev, [target]: "doctor.invalid" }));
     } finally {
@@ -57,7 +72,8 @@ export function DeviceDoctor() {
 
   function prepareAnalysis() {
     if (!current) return;
-    const prompt = diagnosticPrompt(current, i18n.language);
+    const previous = history.length > 1 ? history.slice(0, -1) : comparison && baseline ? [baseline] : [];
+    const prompt = diagnosticPrompt(current, i18n.language, previous);
     handOffToAssistant(prompt);
     if (peekAssistantHandoff() !== prompt) { setHandoffError(true); return; }
     setPage("ai");
@@ -79,6 +95,13 @@ export function DeviceDoctor() {
         <code dir="ltr" style={{ display: "block", overflowX: "auto", background: "var(--bg-input)", padding: 10 }}>
           python device-doctor.py --output flow-device-report.json
         </code>
+        <details>
+          <summary style={{ cursor: "pointer" }}>{t("health.monitor")}</summary>
+          <p style={{ fontSize: 13 }}>{t("health.monitorInstructions")}</p>
+          <code dir="ltr" style={{ display: "block", overflowX: "auto", background: "var(--bg-input)", padding: 10 }}>
+            python device-doctor.py --samples 3 --interval 15 --output flow-device-monitor.json
+          </code>
+        </details>
         <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))" }}>
           {(["current", "before"] as const).map(target => (
             <div key={target} style={{ minWidth: 0 }}>
@@ -114,10 +137,10 @@ export function DeviceDoctor() {
               <div>{t("doctor.capacity", { used: GiB(current.storage.used_bytes), free: GiB(current.storage.free_bytes), total: GiB(current.storage.total_bytes) })}</div>
               {current.storage.used_percent >= 90 && <p role="status">{t("doctor.storageWarning")}</p>}
             </div>
-            {before && (comparison ? (
+            {baseline && (comparison ? (
               <div style={card}>
                 <strong>{t("doctor.comparison")}</strong>
-                <p>{t("doctor.delta", { before: before.storage.used_percent, after: current.storage.used_percent,
+                <p>{t("doctor.delta", { before: baseline.storage.used_percent, after: current.storage.used_percent,
                   delta: (comparison.freeDeltaBytes >= 0 ? "+" : "") + GiB(comparison.freeDeltaBytes) })}</p>
               </div>
             ) : <p role="alert">{t("doctor.incomparable")}</p>)}
@@ -127,15 +150,16 @@ export function DeviceDoctor() {
               <div style={card}><strong>{t("doctor.cpu")}</strong><p>{current.cpu_percent != null ? `${current.cpu_percent}%` : unknown}</p></div>
               <div style={card}><strong>{t("doctor.thermal")}</strong><p>{current.thermal_status != null ? `${current.thermal_status}/6` : unknown}</p></div>
             </div>
+            <PhoneHealthReview samples={history.length ? history : [current]} baseline={before} />
             {current.unavailable.length > 0 && <p role="status" style={{ margin: 0 }}>{t("doctor.partial")}</p>}
             {current.apps && (
               <div style={card}>
                 <strong>{t("doctor.apps")}</strong>
                 <p style={{ fontSize: 13 }}>{t("doctor.cached")}</p>
                 {current.apps.inconsistent && <p role="alert" style={{ color: "#e74c3c" }}>{t("doctor.inconsistent")}</p>}
-                <ol style={{ paddingInlineStart: 22, marginBottom: 0 }}>
+                {history.length > 1 ? <p>{t("health.noPackageList")}</p> : <ol style={{ paddingInlineStart: 22, marginBottom: 0 }}>
                   {current.apps.top.map(item => <li key={item.package} style={{ overflowWrap: "anywhere", paddingBlock: 5 }}><bdi>{item.package}</bdi> — {GiB(item.data_bytes)} GiB</li>)}
-                </ol>
+                </ol>}
               </div>
             )}
           </section>
@@ -144,3 +168,4 @@ export function DeviceDoctor() {
     </details>
   );
 }
+
