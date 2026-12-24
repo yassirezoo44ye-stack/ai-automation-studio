@@ -496,7 +496,7 @@ class TestApiKeys(unittest.TestCase):
         from unittest.mock import patch
 
         with patch.object(ak, "_DEV_KEY_RAW", "flow_devtestkey0000"), \
-             patch("app.core.config.is_development", return_value=True):
+                patch.dict("os.environ", {"ENVIRONMENT": "development"}):
             rec = run(ak.lookup_key("flow_devtestkey0000"))
         self.assertIsNotNone(rec)
         self.assertEqual(rec.owner_id, "system")
@@ -504,19 +504,18 @@ class TestApiKeys(unittest.TestCase):
         self.assertIn("admin", rec.scopes)
 
     def test_dev_key_is_ignored_outside_development(self):
-        """The env dev key is admin-scoped; a stray AXON_DEV_API_KEY in
-        production must not authenticate."""
-        from unittest.mock import AsyncMock, patch
-
+        """The env-defined admin key must never authenticate in production
+        (or when ENVIRONMENT is unset, which means production)."""
         import app.core.api_keys as ak
+        from unittest.mock import AsyncMock, MagicMock, patch
 
-        pool = AsyncMock()
-        pool.fetchrow.return_value = None
-        with patch.object(ak, "_DEV_KEY_RAW", "flow_devtestkey0000"), \
-             patch("app.core.config.is_development", return_value=False), \
-             patch("app.core.db.get_pool", return_value=pool):
-            rec = run(ak.lookup_key("flow_devtestkey0000"))
-        self.assertIsNone(rec)
+        pool = MagicMock()
+        pool.fetchrow = AsyncMock(return_value=None)
+        for env in ({"ENVIRONMENT": "production"}, {"ENVIRONMENT": "staging"}):
+            with patch.object(ak, "_DEV_KEY_RAW", "flow_devtestkey0000"), \
+                    patch.dict("os.environ", env), \
+                    patch("app.core.db.get_pool", return_value=pool):
+                self.assertIsNone(run(ak.lookup_key("flow_devtestkey0000")))
 
     def test_epoch_datetime_round_trip(self):
         import time

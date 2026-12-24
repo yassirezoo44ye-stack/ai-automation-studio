@@ -117,20 +117,6 @@
     "copyFallback": "Copy failed — select the key above and press Ctrl+C.",
     "keyId": "Key ID"
   },
-  "account": {
-    "signedInAs": "Signed in as",
-    "privacy": "Privacy policy",
-    "terms": "Terms of use",
-    "deleteHeading": "Delete account",
-    "deleteWarning": "This permanently deletes your account and the data linked to it. It cannot be undone.",
-    "confirmEmail": "Type your account email to confirm",
-    "password": "Password",
-    "passwordHint": "Leave empty if you sign in with Google, GitHub or Microsoft.",
-    "deleteButton": "Delete my account permanently",
-    "deleting": "Deleting…",
-    "wrongPassword": "The password is incorrect.",
-    "deleteFailed": "The account could not be deleted. Try again."
-  },
   "about": {
     "tagline": "AI Automation Studio · v3.0.0",
     "poweredBy": "Powered by Claude",
@@ -142,6 +128,23 @@
     "runtime": "Runtime",
     "license": "License",
     "copyright": "© {{year}} Flow AI. All rights reserved."
+  },
+  "account": {
+    "exportTitle": "Your data",
+    "exportBody": "Download a copy of the personal data Flow holds about you, as a JSON file. Passwords and access tokens are never included.",
+    "exportButton": "Download my data",
+    "exporting": "Preparing…",
+    "exportFailed": "Could not prepare your data. Please try again.",
+    "deleteTitle": "Delete account",
+    "deleteBody": "This permanently deletes your account, your content, and any organization where you are the only member, and cancels their paid subscriptions immediately. It cannot be undone. Download your data first if you want a copy.",
+    "deleteButton": "Delete my account",
+    "typeEmail": "Type your e-mail ({{email}}) to confirm",
+    "password": "Password",
+    "deleteConfirm": "Delete permanently",
+    "deleting": "Deleting…",
+    "cancel": "Cancel",
+    "deleteFailed": "Your account was not deleted. Please try again.",
+    "transferFirst": "You are the only owner of: {{orgs}}. Make another member an owner, or remove the other members, then try again."
   },
   "saveError": "Could not save preferences in this browser. Please try again."
 }

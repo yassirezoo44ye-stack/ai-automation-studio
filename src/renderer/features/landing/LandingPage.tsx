@@ -12,6 +12,7 @@ import { useLangContext } from "../../contexts/lang";
 import { captureUtm, trackEvent } from "../../lib/utm";
 import { BarrelButton } from "../../shared/ui/BarrelButton";
 import "./landing.css";
+import { LegalLinks } from "../legal/LegalPage";
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
@@ -841,11 +842,8 @@ function Footer() {
             <div className="lp-footer__tagline">{t("footer.tagline")}</div>
           </div>
         </div>
-        <nav className="lp-footer__links" aria-label={t("footer.legal")}>
-          <a href="/privacy">{t("footer.privacy")}</a>
-          <a href="/terms">{t("footer.terms")}</a>
-        </nav>
         <div className="lp-footer__copy">
+          <LegalLinks className="lp-footer__legal" />
           {t("footer.copyright", { year: new Date().getFullYear() })}
         </div>
       </div>

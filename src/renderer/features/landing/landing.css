@@ -1072,16 +1072,9 @@
   font-size: 12px;
   color: var(--t5);
 }
-.lp-footer__links {
-  display: flex;
-  gap: 16px;
-  font-size: 13px;
+.lp-footer__legal {
+  margin-bottom: 6px;
 }
-.lp-footer__links a {
-  color: var(--t3);
-  text-decoration: none;
-}
-.lp-footer__links a:hover { color: var(--t1); text-decoration: underline; }
 
 /* ── Section center variant ───────────────────────────────────── */
 .lp-section--center {

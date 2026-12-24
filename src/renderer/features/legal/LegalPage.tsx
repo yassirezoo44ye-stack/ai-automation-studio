@@ -1,44 +1,61 @@
-import { useTranslation } from "react-i18next";
-import { LEGAL_UPDATED, legalText, type LegalDoc } from "./legalContent";
+import { useEffect } from "react";
+import { useLangContext } from "../../contexts/lang";
+import { LEGAL_DOCS, LEGAL_PATHS, LEGAL_VERSION, type LegalDocId } from "./content";
 import "./legal.css";
 
-const OPERATOR = (import.meta.env.VITE_LEGAL_OPERATOR_NAME ?? "").trim();
-const CONTACT = (import.meta.env.VITE_LEGAL_CONTACT_EMAIL ?? "").trim();
+const UI = {
+  en: { updated: "Last updated", back: "Back to Flow", other: "Other policies", lang: "العربية" },
+  ar: { updated: "آخر تحديث", back: "العودة إلى Flow", other: "سياسات أخرى", lang: "English" },
+} as const;
 
-/** Public privacy policy / terms page, reachable signed in or out. */
-export function LegalPage({ doc }: { doc: LegalDoc }) {
-  const { i18n } = useTranslation();
-  const ar = (i18n?.language ?? "en").startsWith("ar");
-  const text = legalText(doc, ar ? "ar" : "en");
-  const other: LegalDoc = doc === "privacy" ? "terms" : "privacy";
-  const otherTitle = legalText(other, ar ? "ar" : "en").title;
+/** Public, standalone page: works signed in or out, so it can be linked from
+ *  sign-up, checkout, OAuth consent screens and app-store listings. */
+export function LegalPage({ doc }: { doc: LegalDocId }) {
+  const { lang, toggleLang } = useLangContext();
+  const content = LEGAL_DOCS[lang][doc];
+  const ui = UI[lang];
+
+  useEffect(() => {
+    document.title = `${content.title} · Flow`;
+  }, [content.title]);
 
   return (
-    <main className="legal-page" dir={ar ? "rtl" : "ltr"} lang={ar ? "ar" : "en"}>
-      <article className="legal-page__body">
-        <a className="legal-page__back" href="/">{ar ? "→ العودة إلى Flow" : "← Back to Flow"}</a>
-        <h1>{text.title}</h1>
-        <p className="legal-page__updated">
-          {ar ? "آخر تحديث: " : "Last updated: "}<time dateTime={LEGAL_UPDATED}>{LEGAL_UPDATED}</time>
-        </p>
-        <p>{text.intro}</p>
-        {text.sections.map(section => (
+    <div className="legal-page">
+      <header className="legal-page__bar">
+        <a href="/" className="legal-page__home">{ui.back}</a>
+        <button type="button" className="legal-page__lang" onClick={toggleLang}>{ui.lang}</button>
+      </header>
+      <main className="legal-page__body">
+        <h1>{content.title}</h1>
+        <p className="legal-page__meta">{ui.updated}: {LEGAL_VERSION}</p>
+        <p>{content.intro}</p>
+        {content.sections.map(section => (
           <section key={section.heading}>
             <h2>{section.heading}</h2>
-            {section.body.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+            {section.paragraphs?.map(p => <p key={p}>{p}</p>)}
+            {section.bullets && (
+              <ul>{section.bullets.map(b => <li key={b}>{b}</li>)}</ul>
+            )}
           </section>
         ))}
-        <section>
-          <h2>{ar ? "التواصل" : "Contact"}</h2>
-          <p>
-            {OPERATOR && <>{ar ? "تُشغّل الخدمة بواسطة " : "Flow is operated by "}{OPERATOR}. </>}
-            {CONTACT
-              ? <>{ar ? "للأسئلة أو طلبات البيانات راسلنا على " : "For questions or data requests, email "}<a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</>
-              : (ar ? "للأسئلة أو طلبات البيانات استخدم الدعم من داخل حسابك." : "For questions or data requests, use support from inside your account.")}
-          </p>
-        </section>
-        <p className="legal-page__other"><a href={`/${other}`}>{otherTitle}</a></p>
-      </article>
-    </main>
+        <nav className="legal-page__other" aria-label={ui.other}>
+          {(Object.keys(LEGAL_PATHS) as LegalDocId[]).filter(id => id !== doc).map(id => (
+            <a key={id} href={LEGAL_PATHS[id]}>{LEGAL_DOCS[lang][id].title}</a>
+          ))}
+        </nav>
+      </main>
+    </div>
+  );
+}
+
+/** Small row of links to the three policies, for footers and settings. */
+export function LegalLinks({ className }: { className?: string }) {
+  const { lang } = useLangContext();
+  return (
+    <nav className={["legal-links", className].filter(Boolean).join(" ")} aria-label="Legal">
+      {(Object.keys(LEGAL_PATHS) as LegalDocId[]).map(id => (
+        <a key={id} href={LEGAL_PATHS[id]}>{LEGAL_DOCS[lang][id].title}</a>
+      ))}
+    </nav>
   );
 }
