@@ -19,6 +19,8 @@ import subprocess
 from abc import ABC, abstractmethod
 from typing import ClassVar
 
+from app.core.child_env import child_env
+
 log = logging.getLogger(__name__)
 
 
@@ -213,6 +215,7 @@ def _probe_exe(name: str) -> bool:
             [name, "--version"],
             capture_output=True,
             timeout=5,
+            env=child_env(),
         )
         ok = r.returncode == 0
         if not ok:

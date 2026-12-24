@@ -11,6 +11,7 @@ from typing import Any, Iterable
 
 import numpy as np
 
+from app.core.child_env import child_env
 from app.cinema.story import LIGHTING
 
 TRANSITION_SECONDS = 0.5
@@ -19,12 +20,12 @@ FPS = 24
 
 def _run(args: list[str], *, timeout: int = 300, stdin=None) -> subprocess.CompletedProcess:
     return subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], check=True,
-                          timeout=timeout, stdin=stdin)
+                          timeout=timeout, stdin=stdin, env=child_env())
 
 
 def probe(path: Path) -> dict[str, Any]:
     out = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json",
-                                   str(path)], timeout=30)
+                                   str(path)], timeout=30, env=child_env())
     return json.loads(out)
 
 
@@ -55,7 +56,7 @@ def encode_clip(frames: Iterable[np.ndarray], size: tuple[int, int], audio: Path
     args += (["-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2"]
              if audio else ["-an"])
     args.append(str(out))
-    proc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], stdin=subprocess.PIPE)
+    proc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], stdin=subprocess.PIPE, env=child_env())
     assert proc.stdin is not None
     try:
         for frame in frames:
@@ -155,7 +156,7 @@ def decode_check(path: Path) -> bool:
 
 def loudness(path: Path) -> dict[str, float | None]:
     proc = subprocess.run(["ffmpeg", "-nostdin", "-i", str(path), "-af", "volumedetect", "-vn", "-f", "null", "-"],
-                          capture_output=True, text=True, timeout=120)
+                          capture_output=True, text=True, timeout=120, env=child_env())
     mean = peak = None
     for line in proc.stderr.splitlines():
         if "mean_volume:" in line:
@@ -175,7 +176,7 @@ def sample_frames(path: Path, count: int, size: tuple[int, int]) -> list[np.ndar
         t = dur * (k + 0.5) / count
         raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t:.3f}", "-i", str(path),
                               "-frames:v", "1", "-vf", f"scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                             capture_output=True, timeout=60, check=True).stdout
+                             capture_output=True, timeout=60, check=True, env=child_env()).stdout
         if len(raw) == w * h * 3:
             frames.append(np.frombuffer(raw, np.uint8).reshape(h, w, 3))
     return frames

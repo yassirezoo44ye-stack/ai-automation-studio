@@ -16,6 +16,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from app.core.child_env import child_env
+
 
 AUDIO_FORMATS = "mp3,wav,mov,aac,ogg,flac,matroska,webm"
 VISUAL_FORMATS = "png_pipe,jpeg_pipe,image2,mov,matroska,webm"
@@ -41,7 +43,7 @@ def validate_visuals(paths):
                 "-protocol_whitelist", "file", "-format_whitelist", VISUAL_FORMATS,
                 "-threads", "2", "-i", str(path), "-map", "0:v:0",
                 "-frames:v", "1", "-f", "null", "-",
-            ], check=True, stderr=subprocess.PIPE, timeout=15)
+            ], check=True, stderr=subprocess.PIPE, timeout=15, env=child_env())
         except subprocess.SubprocessError:
             raise ShortsVisualError(f"Scene {index}: upload a readable PNG, JPEG, MP4 or WebM.") from None
 
@@ -51,7 +53,7 @@ def probe(path):
         "ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json",
         "-protocol_whitelist", "file", "-format_whitelist", AUDIO_FORMATS,
         str(path),
-    ], timeout=15))
+    ], timeout=15, env=child_env()))
 
 
 def timestamp(frame):
@@ -103,6 +105,7 @@ def render(storyboard, output):
             subprocess.run(
                 ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-filter_threads", "1", *args],
                 cwd=work, check=True, timeout=180,
+                env=child_env(),
             )
 
         playlist = []
@@ -151,12 +154,12 @@ def synthesize_piper(model: Path, config: Path, speech: str, wav: Path) -> None:
     raw = wav.with_suffix(".raw.wav")
     subprocess.run([
         sys.executable, "-m", "piper", "-m", str(model), "-c", str(config), "-f", str(raw),
-    ], input=speech, text=True, encoding="utf-8", check=True, timeout=120)
+    ], input=speech, text=True, encoding="utf-8", check=True, timeout=120, env=child_env())
     subprocess.run([
         "ffmpeg", "-nostdin", "-v", "error", "-i", str(raw),
         "-af", "loudnorm=I=-17:TP=-2:LRA=7,apad=pad_dur=0.30",
         "-ar", "48000", "-ac", "1", str(wav),
-    ], check=True, timeout=30)
+    ], check=True, timeout=30, env=child_env())
 
 
 def render_with_piper(storyboard: Path, output: Path, model: Path) -> None:

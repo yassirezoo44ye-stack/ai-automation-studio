@@ -17,6 +17,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 
 from app.core.auth import extract_auth_credentials, verify_token
+from app.core.child_env import protect_server_process
 from app.core.api_keys import extract_raw_api_key, has_api_key_header, validate_api_key
 from app.integrations.social.oauth_handoff import is_public_social_oauth_request
 from app.routers.integrations_oauth import is_public_integration_request
@@ -97,6 +98,8 @@ stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Before anything can start a child process that runs project code.
+    protect_server_process()
     # Pool sizing is env-tunable so multiple instances can share a Postgres
     # connection budget (e.g. Render starter Postgres allows ~97 connections:
     # DB_POOL_MAX per instance × instance count must stay below that).

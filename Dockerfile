@@ -83,5 +83,6 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:${PORT:-8000}/health')" \
     || exit 1
 
-# Use uvicorn directly (better signal handling than python main.py).
-CMD ["sh", "-c", "uvicorn app_main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# Use uvicorn directly (better signal handling than python main.py). `exec`
+# replaces the shell, so no second process keeps the server's environment.
+CMD ["sh", "-c", "exec uvicorn app_main:app --host 0.0.0.0 --port ${PORT:-8000}"]

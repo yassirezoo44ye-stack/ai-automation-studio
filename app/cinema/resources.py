@@ -15,6 +15,8 @@ from dataclasses import asdict, dataclass, field
 from importlib.util import find_spec
 from typing import Any, Iterator
 
+from app.core.child_env import child_env
+
 
 @dataclass
 class HostResources:
@@ -74,6 +76,7 @@ def _nvidia_gpus() -> list[dict[str, Any]]:
         out = subprocess.run(
             ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=10, check=True,
+            env=child_env(),
         ).stdout
     except (subprocess.SubprocessError, OSError):
         return []

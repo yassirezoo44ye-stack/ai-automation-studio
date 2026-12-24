@@ -13,6 +13,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.core.child_env import child_env
+
 log = logging.getLogger(__name__)
 
 
@@ -124,7 +126,7 @@ class WorkspaceValidator:
     def _check_node_version(self, report: ValidationReport) -> None:
         try:
             r = subprocess.run(
-                ["node", "--version"], capture_output=True, timeout=5
+                ["node", "--version"], capture_output=True, timeout=5, env=child_env()
             )
             if r.returncode == 0:
                 ver = r.stdout.decode().strip()
