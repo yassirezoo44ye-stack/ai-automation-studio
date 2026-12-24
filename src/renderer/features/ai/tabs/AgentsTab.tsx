@@ -220,7 +220,7 @@ export function AgentsTab({ agents, loading, onRefresh, onChatWith }: AgentsTabP
                   <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border)", display: "flex", gap: 16, alignItems: "center" }}>
                     <span style={{ fontSize: 11, color: "var(--t4)" }}>{t("agentsTab.card.messageCount", { count: a.message_count ?? 0 })}</span>
                     <span style={{ fontSize: 11, color: "var(--t4)" }}>{relTime(a.created_at)}</span>
-                    <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 5 }}>
+                    <div style={{ marginInlineStart: "auto", display: "flex", alignItems: "center", gap: 5 }}>
                       <div style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--green)" }} />
                       <span style={{ fontSize: 11, color: "var(--green)" }}>{t("agentsTab.card.ready")}</span>
                     </div>

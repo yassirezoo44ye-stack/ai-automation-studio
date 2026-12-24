@@ -230,7 +230,7 @@ function RuntimeConsole({
         <div style={{ flex: 1, minWidth: 100, position: "relative" }}>
           <svg
             width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-            style={{ position: "absolute", left: 7, top: "50%", transform: "translateY(-50%)", color: "var(--t5)", pointerEvents: "none" }}
+            style={{ position: "absolute", insetInlineStart: 7, top: "50%", transform: "translateY(-50%)", color: "var(--t5)", pointerEvents: "none" }}
           >
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
@@ -240,7 +240,7 @@ function RuntimeConsole({
             onChange={e => setSearch(e.target.value)}
             placeholder="Search logs…"
             style={{
-              width: "100%", paddingLeft: 24, paddingRight: 8, paddingBlock: 3,
+              width: "100%", paddingInlineStart: 24, paddingInlineEnd: 8, paddingBlock: 3,
               fontSize: 11, borderRadius: 6, border: "1px solid var(--b1)",
               background: "var(--bg-base)", color: "var(--t1)", outline: "none",
               boxSizing: "border-box",
@@ -375,7 +375,7 @@ export function BottomTabBar({
             {/* Time */}
             <span style={{ fontSize: 10, fontFamily: "monospace", color: "var(--t5)", flexShrink: 0, paddingTop: 2, minWidth: 64 }}>
               {formatTs(ev.timestamp)}
-              {startTs > 0 && <span style={{ color: "var(--t5)", marginLeft: 4 }}>
+              {startTs > 0 && <span style={{ color: "var(--t5)", marginInlineStart: 4 }}>
                 +{elapsedSince(startTs, ev.timestamp)}
               </span>}
             </span>

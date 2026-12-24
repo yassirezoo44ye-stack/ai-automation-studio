@@ -83,7 +83,9 @@ export function LeadFollowupCard({ orgId }: { orgId: string | null }) {
           setEmailBody(t("followUpSetup.defaultBody"));
         }
       })
-      .catch(() => setDef(null));
+      // Unknown is not "not set up": keep the card hidden rather than offer a
+      // blank form that would overwrite an existing follow-up.
+      .catch(() => setDef(undefined));
   }, [orgId, t]);
 
   async function handleSave(e: React.FormEvent) {
@@ -145,7 +147,7 @@ export function LeadFollowupCard({ orgId }: { orgId: string | null }) {
       style={{
         padding: "14px 18px",
         marginBottom: 16,
-        borderLeft: `3px solid ${isActive ? C.green : C.amber}`,
+        borderInlineStart: `3px solid ${isActive ? C.green : C.amber}`,
       }}
     >
       {/* Header row */}

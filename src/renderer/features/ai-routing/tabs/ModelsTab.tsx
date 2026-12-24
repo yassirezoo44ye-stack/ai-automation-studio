@@ -66,7 +66,7 @@ export function ModelsTab() {
     <GlassCard lift={false}>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
         <thead>
-          <tr style={{ textAlign: "left", color: "var(--t4)", fontSize: 11, textTransform: "uppercase" }}>
+          <tr style={{ textAlign: "start", color: "var(--t4)", fontSize: 11, textTransform: "uppercase" }}>
             <th style={{ padding: "0 10px 10px 0" }}>{t("modelsTab.columns.model")}</th>
             <th style={{ padding: "0 10px 10px" }}>{t("modelsTab.columns.provider")}</th>
             <th style={{ padding: "0 10px 10px" }}>{t("modelsTab.columns.context")}</th>

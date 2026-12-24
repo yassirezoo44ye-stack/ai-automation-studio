@@ -769,7 +769,7 @@ function AgentOSWorkspace({ scope }: { scope: string }) {
       <div style={S.header}>
         <div style={S.headerTop}>
           <div style={S.title}>{t("title")}</div>
-          <GoldButton variant="ghost" onClick={refresh} style={{ marginLeft: "auto", padding: "5px 12px", fontSize: 12 }}>
+          <GoldButton variant="ghost" onClick={refresh} style={{ marginInlineStart: "auto", padding: "5px 12px", fontSize: 12 }}>
             {t("refresh")}
           </GoldButton>
         </div>

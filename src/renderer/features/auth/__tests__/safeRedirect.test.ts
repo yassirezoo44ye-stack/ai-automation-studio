@@ -31,6 +31,13 @@ describe("initialAuthView", () => {
     expect(initialAuthView("/reset-password")).toBe("login");
     expect(initialAuthView("/oauth-callback")).toBe("login");
   });
+
+  it("opens the matching form on /login and /register", () => {
+    expect(initialAuthView("/login")).toBe("login");
+    expect(initialAuthView("/login/")).toBe("login");
+    expect(initialAuthView("/register")).toBe("register");
+    expect(initialAuthView("/login-help")).toBe("landing");
+  });
   it("keeps the landing page for everything else", () => {
     expect(initialAuthView("/")).toBe("landing");
     expect(initialAuthView("/project/x/design")).toBe("landing");

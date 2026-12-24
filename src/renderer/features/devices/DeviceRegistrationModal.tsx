@@ -117,7 +117,7 @@ export function DeviceRegistrationModal({ onClose }: Props) {
         {/* Step 1: Instructions */}
         {!token && (
           <div style={{ marginBottom: 22 }}>
-            <ol style={{ margin: 0, paddingLeft: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 12 }}>
+            <ol style={{ margin: 0, paddingInlineStart: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 12 }}>
               {[
                 t("modal.step1"),
                 t("modal.step2"),
@@ -342,7 +342,7 @@ const closeBtnStyle: React.CSSProperties = {
   color: "var(--t5)", cursor: "pointer",
   padding: 6, borderRadius: 7, lineHeight: 1,
   display: "flex", alignItems: "center",
-  flexShrink: 0, marginLeft: 12,
+  flexShrink: 0, marginInlineStart: 12,
 };
 
 const primaryBtnStyle: React.CSSProperties = {

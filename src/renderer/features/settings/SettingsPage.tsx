@@ -313,7 +313,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, padding: "3px 0" }}>
       <span style={{ color: "var(--t4)", fontWeight: 500 }}>{label}</span>
-      <span style={{ color: "var(--t2)", fontWeight: 500, textAlign: "right" as const }}>{value}</span>
+      <span style={{ color: "var(--t2)", fontWeight: 500, textAlign: "end" as const }}>{value}</span>
     </div>
   );
 }

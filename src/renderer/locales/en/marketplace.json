@@ -62,7 +62,8 @@
     "loading": "Loading dependencies…",
     "empty": "This listing has no dependencies.",
     "optional": "OPTIONAL",
-    "required": "REQUIRED"
+    "required": "REQUIRED",
+    "loadFailed": "Dependencies could not be loaded."
   },
   "publisher": {
     "loading": "Loading publisher…",
@@ -79,7 +80,8 @@
     "empty": "No reviews yet — be the first.",
     "toastSubmitted": "Review submitted",
     "toastSignIn": "Sign in to leave a review",
-    "toastFailed": "Review submission failed"
+    "toastFailed": "Review submission failed",
+    "loadFailed": "Reviews could not be loaded."
   },
   "versions": {
     "loading": "Loading versions…",
@@ -89,6 +91,7 @@
     "toastRolledBack": "Rolled back to v{{version}}",
     "toastRollbackFailed": "Rollback failed",
     "showChangelog": "Show structured changelog",
-    "noChangelogEntries": "No structured changelog entries for this version."
+    "noChangelogEntries": "No structured changelog entries for this version.",
+    "loadFailed": "Version history could not be loaded."
   }
 }

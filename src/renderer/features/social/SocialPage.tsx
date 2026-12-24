@@ -164,7 +164,7 @@ function YouTubePage({ toast }: { toast: (m: string, k?: "ok"|"err"|"info") => v
             <div style={{ fontSize: 11, color: "var(--t5)", marginBottom: 8, fontWeight: 600 }}>{t("youtube.quickQuestions")}</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               {quickQ.map(q => (
-                <GoldButton key={q} variant="ghost" onClick={() => askQuestion(q)} style={{ fontSize: 12, textAlign: "left" as const, padding: "8px 12px" }}>
+                <GoldButton key={q} variant="ghost" onClick={() => askQuestion(q)} style={{ fontSize: 12, textAlign: "start" as const, padding: "8px 12px" }}>
                   {q}
                 </GoldButton>
               ))}

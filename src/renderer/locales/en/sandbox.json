@@ -52,7 +52,8 @@
     "backend": "Backend",
     "status": "Status",
     "cpuSeconds": "CPU seconds used",
-    "peakMemory": "Peak memory (MB)"
+    "peakMemory": "Peak memory (MB)",
+    "loadFailed": "Resource usage could not be loaded."
   },
   "logsTab": {
     "loading": "Loading logs…",

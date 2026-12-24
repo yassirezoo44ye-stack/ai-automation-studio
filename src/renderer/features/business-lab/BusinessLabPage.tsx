@@ -352,7 +352,7 @@ export function BusinessLabPage() {
     }}>
       {/* ── Sidebar: plan list ── */}
       <div className="business-lab-sidebar" style={{
-        width: 260, flexShrink: 0, borderRight: "1px solid var(--b1,#e5e7eb)",
+        width: 260, flexShrink: 0, borderInlineEnd: "1px solid var(--b1,#e5e7eb)",
         display: "flex", flexDirection: "column", background: "var(--bg-card,#fff)",
         overflowY: "auto",
       }}>
@@ -389,8 +389,8 @@ export function BusinessLabPage() {
               style={{
               padding: "10px 14px", cursor: "pointer",
               background: selected === p.id ? "var(--accent-dim)" : "transparent",
-              borderRight: selected === p.id ? "3px solid var(--accent,#8b5cf6)" : "3px solid transparent",
-              marginRight: -1,
+              borderInlineEnd: selected === p.id ? "3px solid var(--accent,#8b5cf6)" : "3px solid transparent",
+              marginInlineEnd: -1,
             }}>
               <div style={{ fontSize: 12, fontWeight: 600, color: "var(--t1,#111)", marginBottom: 3 }}>
                 {p.title || p.idea_raw.slice(0, 40) + "…"}
@@ -455,7 +455,7 @@ export function BusinessLabPage() {
                 </button>
               ))}
 
-              <div style={{ marginLeft: "auto", display: "flex", gap: 6, paddingBottom: 4 }}>
+              <div style={{ marginInlineStart: "auto", display: "flex", gap: 6, paddingBottom: 4 }}>
                 {detail?.plan.status === "GENERATING" && (
                   <button onClick={handleCancel} style={{
                     padding: "4px 10px", borderRadius: 6, border: "1px solid var(--b2,#e5e7eb)",
@@ -568,7 +568,7 @@ export function BusinessLabPage() {
                                 {String(f.value).slice(0, 120)}
                               </div>
                             </div>
-                            <div style={{ textAlign: "right", flexShrink: 0 }}>
+                            <div style={{ textAlign: "end", flexShrink: 0 }}>
                               <div style={{ fontSize: 10, color: "var(--t5,#9ca3af)" }}>{f.source_type}</div>
                               <div style={{ fontSize: 10, color: "var(--t5,#9ca3af)" }}>
                                 {Math.round(f.confidence * 100)}% ثقة

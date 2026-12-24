@@ -23,7 +23,7 @@ export function FilesTab({ files, activeFile, onSelect }: FilesTabProps) {
     <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
       {/* File tree */}
       <nav
-        style={{ width: 220, borderRight: "1px solid var(--border)", overflowY: "auto", background: "var(--bg-panel)", flexShrink: 0 }}
+        style={{ width: 220, borderInlineEnd: "1px solid var(--border)", overflowY: "auto", background: "var(--bg-panel)", flexShrink: 0 }}
         aria-label={t("filesTab.treeAriaLabel")}
       >
         {files.length === 0 && (
@@ -44,7 +44,7 @@ export function FilesTab({ files, activeFile, onSelect }: FilesTabProps) {
                 ...TREE_ITEM,
                 color:       active ? "var(--t1)" : "var(--t3)",
                 background:  active ? "var(--accent-dim)" : "transparent",
-                borderLeft:  active ? "2px solid var(--accent)" : "2px solid transparent",
+                borderInlineStart:  active ? "2px solid var(--accent)" : "2px solid transparent",
               }}
               aria-current={active ? "true" : undefined}
               title={f.path}

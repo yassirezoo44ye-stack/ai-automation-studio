@@ -142,7 +142,7 @@ export function AlertsTracesTab() {
               >
                 <span style={{ fontSize: 12, fontWeight: 600, color: "var(--t1)", minWidth: 160 }}>{t.name}</span>
                 <span style={{ fontSize: 11, color: "var(--t4)" }}>{t.service}</span>
-                <span style={{ fontSize: 11, color: "var(--t4)", marginLeft: "auto" }}>{t.duration_ms.toFixed(1)}ms</span>
+                <span style={{ fontSize: 11, color: "var(--t4)", marginInlineStart: "auto" }}>{t.duration_ms.toFixed(1)}ms</span>
                 {t.error && <span style={{ fontSize: 11, color: "var(--red)" }}>{t.error}</span>}
               </GlassCard>
             ))}

@@ -10,6 +10,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, parseJSON } from "../../../shared/utils/api";
 import { useToast } from "../../../contexts/toast";
+import { ErrorState } from "../../../shared/ui/StateViews";
 
 interface VersionEntry { id: string; version: string; changelog: string | null; created_at: string | number }
 interface ChangelogEntry { id: string; change_type: string; description: string; sort_order: number }
@@ -27,12 +28,14 @@ export function VersionsTab({ listingId, currentVersion, canManage, onRolledBack
   const { t } = useTranslation("marketplace");
   const toast = useToast();
   const [versions, setVersions] = useState<VersionEntry[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [changelogs, setChangelogs] = useState<Record<string, ChangelogEntry[]>>({});
   const [rollingBack, setRollingBack] = useState<string | null>(null);
 
   // Reset while switching listings — render-time state adjustment.
   const [prevListingId, setPrevListingId] = useState(listingId);
-  if (prevListingId !== listingId) { setPrevListingId(listingId); setVersions(null); }
+  if (prevListingId !== listingId) { setPrevListingId(listingId); setVersions(null); setLoadError(false); }
 
   useEffect(() => {
     let alive = true;
@@ -42,10 +45,10 @@ export function VersionsTab({ listingId, currentVersion, canManage, onRolledBack
         if (!r.ok) throw new Error();
         const d = await parseJSON<VersionEntry[]>(r, "versions");
         if (alive) setVersions(d);
-      } catch { if (alive) setVersions([]); }
+      } catch { if (alive) setLoadError(true); }
     })();
     return () => { alive = false; };
-  }, [listingId]);
+  }, [listingId, attempt]);
 
   const loadChangelog = useCallback(async (version: string) => {
     if (changelogs[version]) return;
@@ -74,6 +77,7 @@ export function VersionsTab({ listingId, currentVersion, canManage, onRolledBack
     }
   };
 
+  if (loadError) return <ErrorState compact message={t("versions.loadFailed")} onRetry={() => { setLoadError(false); setAttempt(n => n + 1); }} />;
   if (versions === null) return <div style={{ fontSize: 12, color: "var(--t4)" }}>{t("versions.loading")}</div>;
   if (versions.length === 0) return <div style={{ fontSize: 12, color: "var(--t4)" }}>{t("versions.empty")}</div>;
 
@@ -112,7 +116,7 @@ export function VersionsTab({ listingId, currentVersion, canManage, onRolledBack
             {changelogs[v.version] ? null : t("versions.showChangelog")}
           </button>
           {changelogs[v.version] && changelogs[v.version].length > 0 && (
-            <ul style={{ margin: "6px 0 0", paddingLeft: 16 }}>
+            <ul style={{ margin: "6px 0 0", paddingInlineStart: 16 }}>
               {changelogs[v.version].map(c => (
                 <li key={c.id} style={{ fontSize: 11, color: "var(--t3)" }}>
                   <span style={{ color: CHANGE_COLOR[c.change_type] ?? "var(--t4)", fontWeight: 700, textTransform: "uppercase", fontSize: 10 }}>

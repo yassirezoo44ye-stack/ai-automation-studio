@@ -1551,7 +1551,7 @@ function AppBuilderWorkspace({ draftScope }: { draftScope: string | null }) {
                 : t("done.buildComplete")}
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, marginLeft: 8 }}>
+          <div style={{ display: "flex", gap: 8, marginInlineStart: 8 }}>
             <button style={{
               padding: "7px 14px", borderRadius: 8, border: "1px solid var(--b1)",
               background: "transparent", color: "var(--t2)", fontSize: 12, cursor: "pointer",

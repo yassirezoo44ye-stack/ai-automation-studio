@@ -10,6 +10,7 @@ import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, parseJSON } from "../../../shared/utils/api";
 import { GlassCard } from "../../../shared/ui/gold";
+import { ErrorState } from "../../../shared/ui/StateViews";
 
 interface ResourceUsage {
   worker_id: string;
@@ -22,10 +23,12 @@ interface ResourceUsage {
 export function ResourceUsageTab({ workerId }: { workerId: string }) {
   const { t } = useTranslation("sandbox");
   const [usage, setUsage] = useState<ResourceUsage | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   // Reset while switching workers — render-time state adjustment.
   const [prevWorkerId, setPrevWorkerId] = useState(workerId);
-  if (prevWorkerId !== workerId) { setPrevWorkerId(workerId); setUsage(null); }
+  if (prevWorkerId !== workerId) { setPrevWorkerId(workerId); setUsage(null); setLoadError(false); }
 
   useEffect(() => {
     let alive = true;
@@ -35,10 +38,14 @@ export function ResourceUsageTab({ workerId }: { workerId: string }) {
         if (!r.ok) throw new Error();
         const d = await parseJSON<ResourceUsage>(r, "resource usage");
         if (alive) setUsage(d);
-      } catch { /* leave null -> shows loading state indefinitely on error, acceptable for a read-only stat panel */ }
+      } catch { if (alive) setLoadError(true); }
     })();
     return () => { alive = false; };
-  }, [workerId]);
+  }, [workerId, attempt]);
+
+  if (loadError) {
+    return <ErrorState compact message={t("resourceUsage.loadFailed")} onRetry={() => { setLoadError(false); setAttempt(n => n + 1); }} />;
+  }
 
   if (usage === null) {
     return <div style={{ fontSize: 12, color: "var(--t4)" }}>{t("resourceUsage.loading")}</div>;

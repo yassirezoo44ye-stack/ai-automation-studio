@@ -24,14 +24,16 @@ export function AssetsPanel({ onInsert }: Props) {
   const [tab,      setTab]      = useState<AssetType | "all">("all");
   const [query,    setQuery]    = useState("");
   const [loading,  setLoading]  = useState(false);
+  const [failed,   setFailed]   = useState<"load" | "action" | null>(null);
 
   useEffect(() => {
     let active = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
+    setFailed(null);
     listAssets(tab === "all" ? undefined : tab)
       .then(all => { if (active) setAssets(all); })
-      .catch(() => { /* ignore */ })
+      .catch(() => { if (active) setFailed("load"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [tab]);
@@ -39,16 +41,22 @@ export function AssetsPanel({ onInsert }: Props) {
   const handleUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
-    for (const file of files) {
-      const asset = await saveAsset(file, inferAssetType(file));
-      setAssets(prev => [asset, ...prev]);
-    }
+    setFailed(null);
+    try {
+      for (const file of files) {
+        const asset = await saveAsset(file, inferAssetType(file));
+        setAssets(prev => [asset, ...prev]);
+      }
+    } catch { setFailed("action"); }
     e.target.value = "";
   }, []);
 
   const handleDelete = useCallback(async (id: string) => {
-    await deleteAsset(id);
-    setAssets(prev => prev.filter(a => a.id !== id));
+    setFailed(null);
+    try {
+      await deleteAsset(id);
+      setAssets(prev => prev.filter(a => a.id !== id));
+    } catch { setFailed("action"); }
   }, []);
 
   const handleFav = useCallback(async (id: string) => {
@@ -96,7 +104,10 @@ export function AssetsPanel({ onInsert }: Props) {
       />
 
       {loading && <p className={styles.status}>{t("assetsPanel.loading")}</p>}
-      {!loading && filtered.length === 0 && (
+      {!loading && failed && (
+        <p className={styles.status} role="alert">{t(failed === "load" ? "assetsPanel.loadFailed" : "assetsPanel.actionFailed")}</p>
+      )}
+      {!loading && failed !== "load" && filtered.length === 0 && (
         <p className={styles.status}>{t("assetsPanel.empty")}</p>
       )}
 

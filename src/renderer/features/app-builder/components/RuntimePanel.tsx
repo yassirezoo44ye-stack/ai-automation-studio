@@ -357,8 +357,8 @@ export function RuntimePanel({
   return (
     <div style={{
       flex: 1, display: "flex", flexDirection: "column",
-      borderLeft: "1px solid var(--b1)",
-      borderRight: "1px solid var(--b1)",
+      borderInlineStart: "1px solid var(--b1)",
+      borderInlineEnd: "1px solid var(--b1)",
       background: "var(--bg-base)",
       overflow: "hidden",
       position: "relative",

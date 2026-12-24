@@ -128,7 +128,7 @@ function ListingCard({ item, onInstall, onUninstall, onToggleDetails, installing
         <span style={{ fontSize: 20 }}>{meta.icon}</span>
         {item.visibility !== "public" && (
           <span style={{
-            position: "absolute", top: 10, right: 10,
+            position: "absolute", top: 10, insetInlineEnd: 10,
             fontSize: 10, fontWeight: 700, letterSpacing: "0.6px",
             background: "var(--bg-elevated)", color: "var(--t3)",
             padding: "2px 8px", borderRadius: 99,
@@ -442,7 +442,7 @@ export function MarketplacePage() {
                          background: "var(--accent-dim)", color: "var(--accent-2)", border: "1px solid var(--accent-border)" }}>
             {t("header.itemCount", { count: listings.length })}
           </span>
-          <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+          <div style={{ marginInlineStart: "auto", display: "flex", gap: 6 }}>
             {SORT_OPTIONS.map(([id, label]) => (
               <button key={id} onClick={() => setSortBy(id)} style={{
                 padding: "6px 12px", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 12, fontWeight: 500,
@@ -457,7 +457,7 @@ export function MarketplacePage() {
         {/* Search — a prominent, pill-shaped bar leads the gallery, Canva-style */}
         <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-            style={{ position: "absolute", left: 18, color: "var(--t4)", pointerEvents: "none" }}>
+            style={{ position: "absolute", insetInlineStart: 18, color: "var(--t4)", pointerEvents: "none" }}>
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
           <input
@@ -465,7 +465,7 @@ export function MarketplacePage() {
             onChange={e => handleSearch(e.target.value)}
             placeholder={t("header.searchPlaceholder")}
             style={{
-              width: "100%", padding: "13px 18px 13px 46px", fontSize: 15,
+              width: "100%", paddingBlock: 13, paddingInline: "46px 18px", fontSize: 15,
               background: "var(--bg-base)", border: "1px solid var(--border)",
               borderRadius: "var(--r-full)", color: "var(--t1)", outline: "none", boxSizing: "border-box",
               fontFamily: "inherit", transition: "border-color .15s, box-shadow .15s",
@@ -473,7 +473,7 @@ export function MarketplacePage() {
           />
           {search && (
             <button onClick={() => { setSearch(""); void load("", category); }} style={{
-              position: "absolute", right: 14, background: "none", border: "none",
+              position: "absolute", insetInlineEnd: 14, background: "none", border: "none",
               cursor: "pointer", color: "var(--t4)", padding: 4, fontSize: 16, lineHeight: 1,
             }}>×</button>
           )}

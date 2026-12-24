@@ -359,9 +359,9 @@ export function AutomationPage() {
                 }}>{label}</button>
               ))}
             </div>
-            <div style={{ position: "relative", display: "flex", alignItems: "center", flex: 1, maxWidth: 220, marginLeft: "auto" }}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ position: "absolute", left: 10, color: "var(--t4)", pointerEvents: "none" }}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("toolbar.searchPlaceholder")} style={{ ...S.textInput, paddingLeft: 30, fontSize: 12 }} />
+            <div style={{ position: "relative", display: "flex", alignItems: "center", flex: 1, maxWidth: 220, marginInlineStart: "auto" }}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ position: "absolute", insetInlineStart: 10, color: "var(--t4)", pointerEvents: "none" }}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("toolbar.searchPlaceholder")} style={{ ...S.textInput, paddingInlineStart: 30, fontSize: 12 }} />
             </div>
           </div>
 

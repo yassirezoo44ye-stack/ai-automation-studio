@@ -88,7 +88,9 @@
     "insertTitle": "إدراج",
     "favourite": "إضافة إلى المفضلة",
     "removeFavourite": "إزالة من المفضلة",
-    "delete": "حذف"
+    "delete": "حذف",
+    "loadFailed": "تعذّر تحميل ملفاتك. أعد فتح اللوحة للمحاولة مجددًا.",
+    "actionFailed": "لم يُحفظ التغيير. حاول مرة أخرى."
   },
   "pagesPanel": {
     "title": "الصفحات ({{count}})",

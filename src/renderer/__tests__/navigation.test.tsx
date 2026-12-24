@@ -110,6 +110,12 @@ describe("navigation", () => {
     currentOrg = null;
   });
 
+  it("lands on Home, not the app builder, after signing in on /login or /register", async () => {
+    window.history.replaceState(null, "", "/login");
+    renderApp();
+    await waitFor(() => expect(window.location.pathname).toBe("/home"));
+  });
+
   it.each([
     ["/home", "HOME"], ["/ai", "AI"], ["/dev", "DEV"], ["/design", "DESIGN"],
     ["/automation", "AUTOMATION"], ["/social", "SOCIAL"], ["/settings", "SETTINGS"],

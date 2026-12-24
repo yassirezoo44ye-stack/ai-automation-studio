@@ -626,6 +626,8 @@ input:focus, textarea:focus, select:focus {
   display: flex; align-items: center; gap: 4px;
 }
 .copy-btn:hover { background: var(--accent-dim); color: var(--ta); border-color: var(--ba); }
+.copy-btn:focus-visible { opacity: 1; }
+.copy-btn--inline { position: static; opacity: 1; flex-shrink: 0; background: var(--bg-input); }
 .copy-btn.copied { color: var(--green); border-color: rgba(22,163,74,0.3); background: var(--green-dim); opacity: 1; }
 
 /* ── Empty state ─────────────────────────────────────────────────── */
@@ -2469,10 +2471,13 @@ button, [role="button"], input, textarea, select, a,
   border-bottom: 1px solid var(--b1);
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: thin;
+  /* Swipe or Tab moves the row; a visible bar covered the active underline. */
+  scrollbar-width: none;
   flex-shrink: 0;
 }
+.section-tabs::-webkit-scrollbar { display: none; }
 .section-tabs__tab {
+  flex-shrink: 0;
   font: inherit;
   font-size: 14px;
   white-space: nowrap;

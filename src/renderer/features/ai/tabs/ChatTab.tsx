@@ -804,7 +804,7 @@ const MessageRow = memo(function MessageRow({
             fontSize: 15, lineHeight: 1.75, color: "var(--t1)",
             background: "linear-gradient(135deg, var(--accent-dim), var(--accent-glow))",
             border: "1px solid var(--accent-border)",
-            borderRadius: 16, borderTopRightRadius: 4, padding: "12px 18px",
+            borderRadius: 16, borderStartEndRadius: 4, padding: "12px 18px",
             boxShadow: "0 2px 16px var(--accent-dim)", display: "inline-block",
           }}>{msg.content}</div>
         ) : !msg.content.trim() ? (

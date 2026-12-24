@@ -123,10 +123,10 @@ function TimelineView({ run, now }: { run: Run; now: number }) {
       <div style={{ fontSize: 11, fontWeight: 700, color: "var(--t4)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 12 }}>
         Execution Timeline
       </div>
-      <div style={{ position: "relative", paddingLeft: 20 }}>
+      <div style={{ position: "relative", paddingInlineStart: 20 }}>
         {/* Connecting line */}
         <div style={{
-          position: "absolute", left: 7, top: 8, bottom: 8,
+          position: "absolute", insetInlineStart: 7, top: 8, bottom: 8,
           width: 1.5, background: "var(--b2)",
         }} />
         {steps.map((step, i) => {
@@ -196,7 +196,7 @@ function RunDetail({ run, now, onClose }: { run: Run; now: number; onClose: () =
   const statusLabel = t(`status.${run.status}`, { defaultValue: run.status });
   return (
     <div style={{
-      width: 360, flexShrink: 0, borderLeft: "1px solid var(--b1)",
+      width: 360, flexShrink: 0, borderInlineStart: "1px solid var(--b1)",
       background: "var(--bg-surface)", display: "flex", flexDirection: "column",
       overflow: "hidden",
     }}>
@@ -362,7 +362,7 @@ export function RunsPage() {
       }}>
         <div>
           <span style={{ fontSize: 15, fontWeight: 600, color: "var(--t1)" }}>{t("header.title")}</span>
-          {stats && <span style={{ fontSize: 12, color: "var(--t4)", marginLeft: 10 }}>{t("header.total", { count: stats.total })}</span>}
+          {stats && <span style={{ fontSize: 12, color: "var(--t4)", marginInlineStart: 10 }}>{t("header.total", { count: stats.total })}</span>}
         </div>
         <button
           onClick={() => void load()}
@@ -411,7 +411,7 @@ export function RunsPage() {
               }}>
                 {tab.label}
                 {tab.id !== "all" && (
-                  <span style={{ marginLeft: 5, fontSize: 10, opacity: 0.7 }}>
+                  <span style={{ marginInlineStart: 5, fontSize: 10, opacity: 0.7 }}>
                     {runs.filter(r => r.status === tab.id).length}
                   </span>
                 )}
@@ -446,7 +446,7 @@ export function RunsPage() {
                   <thead>
                     <tr style={{ borderBottom: "1px solid var(--b1)", background: "var(--bg-card)" }}>
                       {[t("table.id"), t("table.type"), t("table.status"), t("table.progress"), t("table.duration"), t("table.started"), ""].map((h, idx) => (
-                        <th key={idx} style={{ padding: "10px 14px", fontSize: 11, fontWeight: 600, color: "var(--t4)", textAlign: "left", textTransform: "uppercase", letterSpacing: "0.05em" }}>{h}</th>
+                        <th key={idx} style={{ padding: "10px 14px", fontSize: 11, fontWeight: 600, color: "var(--t4)", textAlign: "start", textTransform: "uppercase", letterSpacing: "0.05em" }}>{h}</th>
                       ))}
                     </tr>
                   </thead>

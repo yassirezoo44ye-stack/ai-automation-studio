@@ -88,7 +88,9 @@
     "insertTitle": "Insert",
     "favourite": "Favourite",
     "removeFavourite": "Remove favourite",
-    "delete": "Delete"
+    "delete": "Delete",
+    "loadFailed": "Your files could not be loaded. Reopen this panel to try again.",
+    "actionFailed": "That change was not saved. Try again."
   },
   "pagesPanel": {
     "title": "Pages ({{count}})",

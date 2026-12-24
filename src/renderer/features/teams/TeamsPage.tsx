@@ -378,7 +378,7 @@ function TeamsWorkspace() {
                   )}
 
                   {isOpen && (
-                    <div style={{ marginTop: 10, marginLeft: 4, paddingLeft: 12, borderLeft: "2px solid var(--border)" }}>
+                    <div style={{ marginTop: 10, marginInlineStart: 4, paddingInlineStart: 12, borderInlineStart: "2px solid var(--border)" }}>
                       {teamMembersLoading[team.id] || (!teamMembers[team.id] && !teamMembersError[team.id]) ? (
                         <div className="skeleton" style={{ height: 32, borderRadius: 8 }} />
                       ) : teamMembersError[team.id] ? (
