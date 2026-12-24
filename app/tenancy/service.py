@@ -309,11 +309,11 @@ class TenancyService:
         actor_role = await self.get_member_role(org_id, actor_id)
         if actor_role not in ("owner", "admin", "manager"):
             raise TenancyError("insufficient permissions to invite", 403)
-        # Same rule as change_member_role: an invitation must not hand out a
-        # role above the inviter's own (a manager could otherwise invite a
-        # second account of theirs as admin).
-        if ROLE_RANK[role] < ROLE_RANK[actor_role]:
-            raise TenancyError("cannot invite with a role above your own", 403)
+        if actor_role != "owner" and ROLE_RANK[role] <= ROLE_RANK[actor_role]:
+            # Accepting an invitation sets the member's role, so an invite at
+            # or above the inviter's own rank (e.g. a manager inviting their
+            # own address as admin) would be a self-promotion.
+            raise TenancyError("you can only invite with a role below your own", 403)
         await self._check_seat_capacity(org_id)
         token = secrets.token_urlsafe(32)
         async with self._pool.acquire() as conn:

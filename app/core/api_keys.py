@@ -321,6 +321,19 @@ async def validate_api_key(raw: str) -> ApiKeyRecord:
     return rec
 
 
+async def validate_presented_key(request: Request) -> bool:
+    """Non-raising check: does the request carry a real, active, unexpired key?
+    Lookup failures count as "no" (fail closed)."""
+    try:
+        await validate_api_key(extract_raw_api_key(request))
+    except HTTPException:
+        return False
+    except Exception:
+        log.warning("api key lookup failed", exc_info=True)
+        return False
+    return True
+
+
 # ── FastAPI dependency ────────────────────────────────────────────────────────
 
 def require_api_key(scopes: list[str] | None = None):
