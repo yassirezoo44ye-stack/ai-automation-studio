@@ -225,6 +225,7 @@
     "starting": "Starting Flow…",
     "connectionError": "Connection error",
     "serverError": "Server error ({{status}}). Please try again.",
+    "tooMany": "Too many requests right now. Wait a moment, then try again.",
     "retry": "Retry"
   }
 }

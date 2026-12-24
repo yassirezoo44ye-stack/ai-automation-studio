@@ -61,6 +61,8 @@ import saasFactoryEn from "./locales/en/saas-factory.json";
 import saasFactoryAr from "./locales/ar/saas-factory.json";
 import videoStudioEn from "./locales/en/videoStudio.json";
 import videoStudioAr from "./locales/ar/videoStudio.json";
+import businessLabEn from "./locales/en/businessLab.json";
+import businessLabAr from "./locales/ar/businessLab.json";
 
 void i18next.use(initReactI18next).init({
   resources: {
@@ -77,6 +79,7 @@ void i18next.use(initReactI18next).init({
       leads: leadsEn,
       "saas-factory": saasFactoryEn,
       videoStudio: videoStudioEn,
+      businessLab: businessLabEn,
     },
     ar: {
       common: commonAr, home: homeAr, settings: settingsAr, auth: authAr, social: socialAr,
@@ -91,6 +94,7 @@ void i18next.use(initReactI18next).init({
       leads: leadsAr,
       "saas-factory": saasFactoryAr,
       videoStudio: videoStudioAr,
+      businessLab: businessLabAr,
     },
   },
   lng: "en",
@@ -100,7 +104,7 @@ void i18next.use(initReactI18next).init({
     "common", "home", "settings", "auth", "social", "organizations", "sandbox", "plugins",
     "automation", "marketplace", "aiRouting", "observability", "ai", "designStudio", "teams", "billing", "agentos", "dev",
     "appBuilder", "runs", "integrations", "trainingStudio", "landing", "devices",
-    "careers", "discover", "feed", "leads", "saas-factory", "videoStudio",
+    "careers", "discover", "feed", "leads", "saas-factory", "videoStudio", "businessLab",
   ],
   interpolation: { escapeValue: false },
   returnEmptyString: false,
