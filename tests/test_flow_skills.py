@@ -12,7 +12,9 @@ from tests.test_ai_gateway_migration_agents_design_tasks import _fake_pool, _Str
 
 
 def test_catalog_and_traversal_rejection():
-    assert len(skills.skill_catalog()) == 9
+    assert len(skills.skill_catalog()) == 10
+    assert "flow-arabic-pronunciation" in {entry["id"] for entry in skills.skill_catalog()}
+    assert "بانتظار مراجعة صوتية" in skills.compose_skill_system(None, ["flow-arabic-pronunciation"])
     assert all(s['title'] and s['description'] for s in skills.skill_catalog())
     for bad in ['../README', '/etc/passwd', 'unknown']:
         with pytest.raises(ValueError):
