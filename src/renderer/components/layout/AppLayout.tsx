@@ -185,12 +185,18 @@ function SectionTabs() {
   const { t } = useTranslation("common");
   const { page, setPage } = useAppContext();
   const section = sectionOf(page);
+  const activeTab = useRef<HTMLButtonElement>(null);
+  // On narrow screens the row scrolls, so bring the current page's tab into view.
+  useEffect(() => {
+    activeTab.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [page]);
   if (!section || section.pages.length < 2) return null;
   return (
     <nav className="section-tabs" aria-label={t(`sidebar.${section.labelKey}`)}>
       {section.pages.map(item => (
         <button
           key={item.id}
+          ref={item.id === page ? activeTab : undefined}
           type="button"
           className={`section-tabs__tab ${item.id === page ? "section-tabs__tab--active" : ""}`}
           aria-current={item.id === page ? "page" : undefined}

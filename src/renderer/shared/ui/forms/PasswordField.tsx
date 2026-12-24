@@ -24,7 +24,7 @@ export const PasswordField = memo(function PasswordField({
           name={name}
           type={visible ? "text" : "password"}
           className="g-input"
-          style={{ paddingRight: 40 }}
+          style={{ paddingInlineEnd: 40 }}
           value={value}
           onChange={e => onChange({ target: { value: e.target.value } })}
           onBlur={onBlur}

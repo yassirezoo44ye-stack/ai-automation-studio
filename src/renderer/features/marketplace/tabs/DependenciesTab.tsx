@@ -5,6 +5,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, parseJSON } from "../../../shared/utils/api";
+import { ErrorState } from "../../../shared/ui/StateViews";
 
 interface Dependency {
   id: string;
@@ -17,9 +18,11 @@ interface Dependency {
 export function DependenciesTab({ listingId }: { listingId: string }) {
   const { t } = useTranslation("marketplace");
   const [deps, setDeps] = useState<Dependency[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // Reset while switching listings — render-time state adjustment.
   const [prevListingId, setPrevListingId] = useState(listingId);
-  if (prevListingId !== listingId) { setPrevListingId(listingId); setDeps(null); }
+  if (prevListingId !== listingId) { setPrevListingId(listingId); setDeps(null); setLoadError(false); }
 
   useEffect(() => {
     let alive = true;
@@ -29,11 +32,12 @@ export function DependenciesTab({ listingId }: { listingId: string }) {
         if (!r.ok) throw new Error();
         const d = await parseJSON<Dependency[]>(r, "dependencies");
         if (alive) setDeps(d);
-      } catch { if (alive) setDeps([]); }
+      } catch { if (alive) setLoadError(true); }
     })();
     return () => { alive = false; };
-  }, [listingId]);
+  }, [listingId, attempt]);
 
+  if (loadError) return <ErrorState compact message={t("dependencies.loadFailed")} onRetry={() => { setLoadError(false); setAttempt(n => n + 1); }} />;
   if (deps === null) return <div style={{ fontSize: 12, color: "var(--t4)" }}>{t("dependencies.loading")}</div>;
   if (deps.length === 0) return <div style={{ fontSize: 12, color: "var(--t4)" }}>{t("dependencies.empty")}</div>;
 

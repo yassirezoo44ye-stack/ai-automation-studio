@@ -94,7 +94,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
               {plan.description}
             </div>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, marginLeft: 16, flexShrink: 0 }}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, marginInlineStart: 16, flexShrink: 0 }}>
             <span style={{
               fontSize: 10, fontWeight: 700, padding: "3px 10px", borderRadius: 99,
               background: `${COMPLEXITY_COLOR[plan.complexity ?? "moderate"]}18`,
@@ -138,7 +138,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
               {plan.name}
             </div>
             {sections.map((s, si) => (
-              <div key={s.label} style={{ marginLeft: 8 }}>
+              <div key={s.label} style={{ marginInlineStart: 8 }}>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 3 }}>
                   <span style={{ color: "var(--t5)", minWidth: 20, flexShrink: 0 }}>
                     {si === sections.length - 1 ? "└──" : "├──"}
@@ -146,7 +146,7 @@ export function BuildPlanPanel({ plan, prompt, onApprove, onModify, onCancel, is
                   <span style={{ color: s.color, fontWeight: 600 }}>{s.icon} {s.label}</span>
                 </div>
                 {s.items.map((item, ii) => (
-                  <div key={ii} style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 2, marginLeft: 28 }}>
+                  <div key={ii} style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 2, marginInlineStart: 28 }}>
                     <span style={{ color: "var(--t5)", minWidth: 20, flexShrink: 0 }}>
                       {ii === s.items.length - 1 ? "└─" : "├─"}
                     </span>

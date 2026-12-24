@@ -9,6 +9,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, parseJSON } from "../../../shared/utils/api";
 import { useToast } from "../../../contexts/toast";
+import { ErrorState } from "../../../shared/ui/StateViews";
 
 interface Review {
   id: string;
@@ -23,6 +24,7 @@ export function ReviewsTab({ listingId }: { listingId: string }) {
   const { t } = useTranslation("marketplace");
   const toast = useToast();
   const [reviews, setReviews] = useState<Review[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -33,14 +35,15 @@ export function ReviewsTab({ listingId }: { listingId: string }) {
       if (!r.ok) throw new Error();
       const d = await parseJSON<Review[]>(r, "reviews");
       setReviews(d);
+      setLoadError(false);
     } catch {
-      setReviews([]);
+      setLoadError(true);
     }
   }, [listingId]);
 
   // Reset while switching listings — render-time state adjustment.
   const [prevListingId, setPrevListingId] = useState(listingId);
-  if (prevListingId !== listingId) { setPrevListingId(listingId); setReviews(null); }
+  if (prevListingId !== listingId) { setPrevListingId(listingId); setReviews(null); setLoadError(false); }
 
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
@@ -100,7 +103,9 @@ export function ReviewsTab({ listingId }: { listingId: string }) {
         </button>
       </div>
 
-      {reviews === null ? (
+      {loadError ? (
+        <ErrorState compact message={t("reviews.loadFailed")} onRetry={() => void load()} />
+      ) : reviews === null ? (
         <div style={{ fontSize: 12, color: "var(--t4)" }}>{t("reviews.loading")}</div>
       ) : reviews.length === 0 ? (
         <div style={{ fontSize: 12, color: "var(--t4)" }}>{t("reviews.empty")}</div>

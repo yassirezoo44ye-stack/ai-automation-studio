@@ -33,6 +33,8 @@ interface OrgContextType {
   currentOrgId: string | null;
   currentOrg: Org | null;
   loading: boolean;
+  /** The last load failed, so an empty `orgs` does not mean "no organizations". */
+  loadError: boolean;
   setCurrentOrgId: (id: string | null) => void;
   refreshOrgs: () => Promise<void>;
   createOrg: (name: string, kind?: Org["kind"]) => Promise<Org>;
@@ -56,6 +58,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     () => localStorage.getItem(CURRENT_ORG_KEY),
   );
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const setCurrentOrgId = useCallback((id: string | null) => {
     setCurrentOrgIdState(id);
@@ -65,12 +68,13 @@ export function OrgProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshOrgs = useCallback(async () => {
-    if (!user) { setOrgs([]); setLoading(false); return; }
+    if (!user) { setOrgs([]); setLoadError(false); setLoading(false); return; }
     setLoading(true);
     try {
       const r = await apiFetch("/api/orgs");
       const d = await parseJSON<{ organizations: Org[] }>(r, "/api/orgs");
       setOrgs(d.organizations);
+      setLoadError(false);
       // Auto-select: keep current if still valid, else first org, else clear.
       setCurrentOrgIdState(prev => {
         const stillValid = prev && d.organizations.some(o => o.id === prev);
@@ -81,6 +85,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
       });
     } catch {
       setOrgs([]);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -105,7 +110,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
   const currentOrg = orgs.find(o => o.id === currentOrgId) ?? null;
 
   return (
-    <OrgContext.Provider value={{ orgs, currentOrgId, currentOrg, loading, setCurrentOrgId, refreshOrgs, createOrg }}>
+    <OrgContext.Provider value={{ orgs, currentOrgId, currentOrg, loading, loadError, setCurrentOrgId, refreshOrgs, createOrg }}>
       {children}
     </OrgContext.Provider>
   );

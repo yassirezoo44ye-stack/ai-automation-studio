@@ -373,7 +373,7 @@ function SessionCard({
       </div>
       <div style={{ fontSize: 12, color: "var(--t4)" }}>
         {primaryDevice?.name && (
-          <span style={{ marginRight: 10 }}>↗ {primaryDevice.name}</span>
+          <span style={{ marginInlineEnd: 10 }}>↗ {primaryDevice.name}</span>
         )}
         <span style={{ color: "var(--t5)" }}>
           {t("session.memberCount", { count: session.members.length })}

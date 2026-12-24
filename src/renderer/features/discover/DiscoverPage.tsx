@@ -108,7 +108,7 @@ function DetailPanel({ creation: c, orgId, onClose, onAction, isMine }: DetailPa
         position: "relative", zIndex: 1,
         width: 380, maxWidth: "100vw",
         background: "var(--bg-surface)",
-        borderLeft: "1px solid var(--b1)",
+        borderInlineStart: "1px solid var(--b1)",
         padding: "24px 20px",
         overflowY: "auto",
         display: "flex", flexDirection: "column", gap: 16,

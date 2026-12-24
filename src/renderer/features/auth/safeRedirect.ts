@@ -73,9 +73,12 @@ export const OAUTH_ERROR_MESSAGES: Record<OAuthErrorCode, string> = {
  * Guests who arrive on an auth link must see the auth form immediately, not
  * the marketing page: /reset-password?token=… opens the reset form (AuthPage
  * picks the "reset" tab from the URL) and an /oauth-callback failure opens the
- * sign-in form with the reason (AuthContext has already parsed it).
+ * sign-in form with the reason (AuthContext has already parsed it). /login and
+ * /register open their own form, so both can be linked from emails and pages.
  */
-export function initialAuthView(pathname: string): "landing" | "login" {
-  if (pathname === "/reset-password" || pathname === "/oauth-callback") return "login";
+export function initialAuthView(pathname: string): "landing" | "login" | "register" {
+  const path = pathname.replace(/\/+$/, "");
+  if (path === "/register") return "register";
+  if (path === "/login" || path === "/reset-password" || path === "/oauth-callback") return "login";
   return "landing";
 }

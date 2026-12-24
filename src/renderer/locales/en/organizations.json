@@ -21,7 +21,9 @@
   "orgCard": {
     "meta": "{{kindLabel}} · {{plan}} plan",
     "metaWithRole": "{{kindLabel}} · {{plan}} plan · {{role}}",
-    "active": "ACTIVE"
+    "active": "ACTIVE",
+    "id": "Organization ID",
+    "copyId": "Copy organization ID"
   },
   "activity": {
     "title": "Recent Activity",
@@ -34,5 +36,6 @@
   "toast": {
     "created": "Organization \"{{name}}\" created",
     "createFailed": "Failed to create organization: {{message}}"
-  }
+  },
+  "loadError": "Your organizations could not be loaded."
 }

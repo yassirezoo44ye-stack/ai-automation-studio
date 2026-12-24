@@ -131,7 +131,7 @@ afterEach(() => { vi.restoreAllMocks(); window.history.replaceState(null, "", "/
 describe("Notification destination scopes", () => {
   function organizationContext(known: boolean) {
     const org = { id: "org1", name: "Linked workspace", slug: "linked", kind: "organization" as const, plan: "free", created_at: "2026-11-19" };
-    return { orgs: known ? [org] : [], currentOrgId: "other", currentOrg: null, loading: false,
+    return { orgs: known ? [org] : [], currentOrgId: "other", currentOrg: null, loading: false, loadError: false,
       setCurrentOrgId: vi.fn(), refreshOrgs: vi.fn(async () => {}), createOrg: vi.fn(async () => org) };
   }
 

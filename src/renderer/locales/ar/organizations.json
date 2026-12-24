@@ -21,7 +21,9 @@
   "orgCard": {
     "meta": "{{kindLabel}} · خطة {{plan}}",
     "metaWithRole": "{{kindLabel}} · خطة {{plan}} · {{role}}",
-    "active": "نشطة"
+    "active": "نشطة",
+    "id": "رقم المؤسسة",
+    "copyId": "نسخ رقم المؤسسة"
   },
   "activity": {
     "title": "النشاط الأخير",
@@ -34,5 +36,6 @@
   "toast": {
     "created": "تم إنشاء مؤسسة \"{{name}}\"",
     "createFailed": "فشل إنشاء المؤسسة: {{message}}"
-  }
+  },
+  "loadError": "تعذّر تحميل مؤسساتك."
 }

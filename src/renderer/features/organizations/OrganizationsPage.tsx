@@ -10,7 +10,8 @@ import { useToast } from "../../contexts/toast";
 import { useOrg } from "../../contexts/OrgContext";
 import { S } from "../../styles/theme";
 import { GoldButton, GlassCard } from "../../shared/ui/gold";
-import { EmptyState } from "../../shared/ui/EmptyState";
+import { EmptyState, ErrorState } from "../../shared/ui/StateViews";
+import { CopyButton } from "../../shared/ui/CopyButton";
 
 interface ActivityEntry {
   action: string; resource: string | null; resource_id: string | null;
@@ -24,7 +25,7 @@ const KIND_ICON: Record<string, string> = {
 export function OrganizationsPage() {
   const { t } = useTranslation("organizations");
   const toast = useToast();
-  const { orgs, currentOrgId, setCurrentOrgId, refreshOrgs, createOrg, loading } = useOrg();
+  const { orgs, currentOrgId, setCurrentOrgId, refreshOrgs, createOrg, loading, loadError } = useOrg();
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -95,6 +96,8 @@ export function OrganizationsPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {[1, 2].map(i => <div key={i} className="skeleton" style={{ height: 72, borderRadius: 12 }} />)}
           </div>
+        ) : loadError ? (
+          <ErrorState message={t("loadError")} onRetry={() => void refreshOrgs()} />
         ) : orgs.length === 0 ? (
           <EmptyState
             icon={<span style={{ fontSize: 40 }}>🏢</span>}
@@ -140,6 +143,13 @@ export function OrganizationsPage() {
                       </span>
                     )}
                   </div>
+                  {active && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 11, color: "var(--t4)" }}>
+                      <span style={{ flexShrink: 0 }}>{t("orgCard.id")}</span>
+                      <code dir="ltr" title={org.id} style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{org.id}</code>
+                      <CopyButton text={org.id} label={t("orgCard.copyId")} inline />
+                    </div>
+                  )}
                 </GlassCard>
               );
             })}
@@ -171,7 +181,7 @@ export function OrganizationsPage() {
               <div key={i} style={{ padding: "10px 4px", borderTop: i > 0 ? "1px solid var(--border)" : "none", display: "flex", gap: 10, alignItems: "center" }}>
                 <span style={{ fontSize: 12, fontWeight: 600, color: "var(--t1)" }}>{a.action}</span>
                 {a.resource && <span style={{ fontSize: 11, color: "var(--t4)" }}>{a.resource}</span>}
-                <span style={{ fontSize: 11, color: "var(--t5)", marginLeft: "auto" }}>
+                <span style={{ fontSize: 11, color: "var(--t5)", marginInlineStart: "auto" }}>
                   {new Date(a.created_at).toLocaleString()}
                 </span>
               </div>

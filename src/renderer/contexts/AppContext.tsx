@@ -32,6 +32,8 @@ type ParsedRoute = { page: Page; projectId: string | null; freshProject: boolean
 const FRESH_PROJECT_PAGES = new Set<Page>(["app-builder", "business-lab", "saas-factory", "design", "automation"]);
 const NEW_PROJECT_PARAM = "new";
 
+const AUTH_PATH = /^\/(login|register)\/?$/;
+
 function parseCurrentPath(): ParsedRoute {
   const path = window.location.pathname;
   // /project/:projectId/:workspace
@@ -48,7 +50,9 @@ function parseCurrentPath(): ParsedRoute {
   }
   // Strip /feed/:id suffix — feed page handles its own ID state
   const base = path.startsWith("/feed/") ? "/feed" : path;
-  const page = PATH_TO_PAGE[base] ?? "app-builder";
+  // Signing in on /login or /register must land on Home, not on the
+  // unknown-path fallback below.
+  const page = AUTH_PATH.test(base) ? "home" : PATH_TO_PAGE[base] ?? "app-builder";
   const freshProject = FRESH_PROJECT_PAGES.has(page) && new URLSearchParams(window.location.search).get(NEW_PROJECT_PARAM) === "1";
   return { page, projectId: null, freshProject };
 }

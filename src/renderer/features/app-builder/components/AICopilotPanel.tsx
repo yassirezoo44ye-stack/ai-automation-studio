@@ -161,7 +161,7 @@ export function AICopilotPanel({
   return (
     <div className="ab-copilot" style={{
       width: 300, flexShrink: 0,
-      borderLeft: "1px solid var(--b1)",
+      borderInlineStart: "1px solid var(--b1)",
       background: "var(--bg-surface)",
       display: "flex", flexDirection: "column",
       overflow: "hidden",
@@ -244,7 +244,7 @@ export function AICopilotPanel({
                     key={s}
                     onClick={() => setInput(s)}
                     style={{
-                      width: "100%", textAlign: "left", padding: "8px 10px",
+                      width: "100%", textAlign: "start", padding: "8px 10px",
                       borderRadius: 8, border: "1px solid var(--b1)",
                       background: "var(--bg-card)", color: "var(--t3)",
                       fontSize: 11, cursor: "pointer", marginBottom: 5,
@@ -261,7 +261,7 @@ export function AICopilotPanel({
               <div style={{
                 padding: "10px 12px", borderRadius: 8, fontSize: 12, color: "var(--red)",
                 background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)",
-                lineHeight: 1.5, textAlign: "left",
+                lineHeight: 1.5, textAlign: "start",
               }}>
                 <div style={{ fontWeight: 700, marginBottom: 4 }}>Current error:</div>
                 {buildError}

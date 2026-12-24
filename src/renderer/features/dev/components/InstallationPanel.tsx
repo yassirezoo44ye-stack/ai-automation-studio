@@ -233,7 +233,7 @@ export function InstallationPanel({
           {t("installationPanel.successBadge")}
         </span>
         <span style={{
-          marginLeft: "auto", fontSize: 11, fontWeight: 600,
+          marginInlineStart: "auto", fontSize: 11, fontWeight: 600,
           padding: "3px 10px", borderRadius: 99,
           background: "rgba(108,142,247,.12)", color: "#8fa8f8",
           border: "1px solid rgba(108,142,247,.28)",
