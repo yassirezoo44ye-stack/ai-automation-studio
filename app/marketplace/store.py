@@ -424,44 +424,34 @@ class JsonMarketplaceStore:
         return len(self._store)
 
 
-# ── Seed data (applied once, whichever backend is active) ────────────────────
+# ── Retired sample listings ──────────────────────────────────────────────────
 
-def seed_items() -> list[dict[str, Any]]:
-    now = time.time()
-    return [
-        {
-            "id": "listing-001", "name": "Python Code Reviewer", "type": "agent",
-            "description": "Automated code review agent with security scanning and style suggestions.",
-            "author": "axiom-labs", "version": "1.2.0", "pricing": "free", "price_usd": 0.0,
-            "tags": ["python", "code-review", "security"], "metadata": {},
-            "installs": 1420, "rating": 4.7, "rating_count": 38, "verified": True,
-            "created_at": now - 86400 * 10, "updated_at": now - 86400 * 2,
-        },
-        {
-            "id": "listing-002", "name": "Glassmorphism Theme Pack", "type": "theme",
-            "description": "12 polished glassmorphism UI themes for the axiomUI platform.",
-            "author": "designforge", "version": "2.0.1", "pricing": "one_time", "price_usd": 9.99,
-            "tags": ["theme", "glassmorphism", "dark"], "metadata": {},
-            "installs": 863, "rating": 4.9, "rating_count": 21, "verified": True,
-            "created_at": now - 86400 * 30, "updated_at": now - 86400 * 5,
-        },
-        {
-            "id": "listing-003", "name": "CI/CD Workflow Bundle", "type": "workflow",
-            "description": "Complete GitHub Actions + Docker deployment workflow template bundle.",
-            "author": "devops-guild", "version": "1.0.0", "pricing": "free", "price_usd": 0.0,
-            "tags": ["cicd", "docker", "github-actions", "devops"], "metadata": {},
-            "installs": 2105, "rating": 4.5, "rating_count": 62, "verified": True,
-            "created_at": now - 86400 * 45, "updated_at": now - 86400 * 1,
-        },
-        {
-            "id": "listing-004", "name": "Arabic NLU Prompt Pack", "type": "prompt_pack",
-            "description": "200+ optimized prompts for Arabic language understanding across 6 dialects.",
-            "author": "nlp-collective", "version": "1.1.0", "pricing": "subscription", "price_usd": 4.99,
-            "tags": ["arabic", "nlp", "prompts", "multilingual"], "metadata": {},
-            "installs": 312, "rating": 4.8, "rating_count": 15, "verified": False,
-            "created_at": now - 86400 * 7, "updated_at": now - 86400 * 1,
-        },
-    ]
+# Earlier versions filled an empty marketplace with these four invented products,
+# including made-up installs, ratings and prices. They are hidden on startup and
+# never created again. Matching the author as well as the id, and requiring no
+# owner, keeps a listing published by a user out of reach.
+_SAMPLE_LISTINGS: dict[str, str] = {
+    "listing-001": "axiom-labs",
+    "listing-002": "designforge",
+    "listing-003": "devops-guild",
+    "listing-004": "nlp-collective",
+}
+
+
+async def retire_sample_listings(store: PgMarketplaceStore | JsonMarketplaceStore) -> int:
+    """Hide the sample listings (a soft delete on PostgreSQL). Safe to repeat."""
+    retired = 0
+    for item_id, author in _SAMPLE_LISTINGS.items():
+        item = await store.get_item(item_id)
+        if (
+            item is not None
+            and item.get("author") == author
+            and not item.get("owner_organization_id")
+            and not item.get("created_by")
+            and await store.delete_item(item_id)
+        ):
+            retired += 1
+    return retired
 
 
 # ── Singleton wiring ──────────────────────────────────────────────────────────
@@ -470,14 +460,13 @@ _store: PgMarketplaceStore | JsonMarketplaceStore | None = None
 
 
 async def init_marketplace_store(pool: asyncpg.Pool | None) -> None:
-    """Called from the lifespan: pick backend, create schema, seed if empty."""
+    """Called from the lifespan: pick backend, create schema, hide old samples."""
     global _store
     _store = PgMarketplaceStore(pool) if pool is not None else JsonMarketplaceStore()
     await _store.init()
-    if await _store.count() == 0:
-        for item in seed_items():
-            await _store.upsert_item(item)
-        log.info("marketplace seeded (%s backend)", _store.backend)
+    retired = await retire_sample_listings(_store)
+    if retired:
+        log.info("marketplace: retired %d sample listing(s)", retired)
 
 
 def get_marketplace_store() -> PgMarketplaceStore | JsonMarketplaceStore:
