@@ -45,6 +45,7 @@ import time
 from pathlib import Path
 from collections.abc import AsyncIterator
 
+from app.core.child_env import child_env
 from app.execution import process_mgr
 from app.runtime import process as rt_process
 
@@ -732,7 +733,7 @@ class PhaseRunner:
 def _run_ver(cmd: list[str]) -> str:
     """Run a --version command and return the trimmed output, or ''."""
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=5)
+        r = subprocess.run(cmd, capture_output=True, timeout=5, env=child_env())
         return r.stdout.decode().strip() if r.returncode == 0 else ""
     except Exception:
         return ""
@@ -740,14 +741,15 @@ def _run_ver(cmd: list[str]) -> str:
 
 def _npm_env() -> dict:
     """
-    Full environment with npm/pnpm cache dirs forced to the platform temp dir.
+    Allowlisted environment (no server secrets) with npm/pnpm cache dirs
+    forced to the platform temp dir.
 
     Uses direct assignment (not setdefault) — always overrides any existing
     broken values in os.environ.  Sets both lowercase and uppercase forms
     for cross-version npm compatibility.  Uses tempfile.gettempdir() instead
     of hardcoding '/tmp' for Windows compatibility.
     """
-    env = dict(os.environ)
+    env = child_env()
     env["npm_config_cache"]    = _NPM_CACHE
     env["npm_config_logs_dir"] = _NPM_LOGS
     env["NPM_CONFIG_CACHE"]    = _NPM_CACHE

@@ -21,6 +21,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.core.child_env import child_env
+
 
 # ── SystemProbe (Phase 1 full diagnostic) ─────────────────────────────────────
 
@@ -374,7 +376,7 @@ def _is_writable(path: str) -> bool:
 
 def _run_ver(cmd: list[str]) -> str | None:
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=5)
+        r = subprocess.run(cmd, capture_output=True, timeout=5, env=child_env())
         if r.returncode == 0:
             return r.stdout.decode().strip()
     except Exception:
@@ -418,6 +420,7 @@ def _read_memory_free_mb() -> int | None:
     try:
         r = subprocess.run(
             ["sysctl", "-n", "hw.memsize"], capture_output=True, timeout=3,
+            env=child_env(),
         )
         if r.returncode == 0:
             return int(r.stdout.strip()) * 40 // 100 // 1024 // 1024
@@ -428,6 +431,7 @@ def _read_memory_free_mb() -> int | None:
         r = subprocess.run(
             ["wmic", "OS", "get", "FreePhysicalMemory", "/Value"],
             capture_output=True, timeout=3,
+            env=child_env(),
         )
         if r.returncode == 0:
             for line in r.stdout.decode().splitlines():

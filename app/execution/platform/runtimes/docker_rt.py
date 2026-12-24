@@ -26,6 +26,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from app.core.child_env import docker_cli_env
 from app.execution.platform.errors import install_failed, port_exhausted, unsupported_runtime
 from app.execution.platform.events import (
     ExecutionFailed,
@@ -261,6 +262,7 @@ async def _run_docker(cmd: list[str], cwd: Path, timeout: int) -> tuple[int, lis
                 cmd, cwd=str(cwd),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True,
+                env=docker_cli_env(),
             )
             try:
                 out, err = proc.communicate(timeout=timeout)

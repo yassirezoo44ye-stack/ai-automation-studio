@@ -14,6 +14,8 @@ import os
 import shutil
 from dataclasses import dataclass
 
+from app.core.child_env import child_env
+
 log = logging.getLogger(__name__)
 
 
@@ -65,6 +67,7 @@ async def _probe(name: str) -> RuntimeInfo:
             name, "--version",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=child_env(),
         )
         out, err = await asyncio.wait_for(proc.communicate(), timeout=3.0)
         version = (out or err).decode("utf-8", errors="replace").strip().split("\n")[0][:80]

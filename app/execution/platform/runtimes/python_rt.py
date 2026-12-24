@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from app.core.child_env import child_env
 from app.execution.platform.errors import (
     install_failed,
     internal,
@@ -98,7 +98,7 @@ class PythonRuntime(AbstractRuntime):
             raise python_missing()
 
         pip_cmd  = [py, "-m", "pip", "install", "-r", str(req), "--quiet"]
-        env      = {**os.environ, "PIP_NO_COLOR": "1"}
+        env      = child_env({"PIP_NO_COLOR": "1"})
 
         ctx.emit(InstallStarted(
             execution_id = ctx.execution_id,
@@ -188,6 +188,7 @@ class PythonRuntime(AbstractRuntime):
                     cmd, cwd=str(ws),
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True,
+                    env=child_env(),
                 )
                 output, _ = proc.communicate(timeout=60)
                 return proc.returncode, output.splitlines()
@@ -216,7 +217,7 @@ class PythonRuntime(AbstractRuntime):
             raise port_exhausted()
 
         ctx.port = port
-        env = {**os.environ, "PORT": str(port)}
+        env = child_env({"PORT": str(port)})
 
         cmd = [py, entry]
 
@@ -308,7 +309,7 @@ def _is_server_project(ws: Path) -> bool:
 
 def _run_version(py: str) -> str:
     try:
-        r = subprocess.run([py, "--version"], capture_output=True, text=True, timeout=5)
+        r = subprocess.run([py, "--version"], capture_output=True, text=True, timeout=5, env=child_env())
         return (r.stdout or r.stderr).strip()
     except Exception:
         return "unknown"

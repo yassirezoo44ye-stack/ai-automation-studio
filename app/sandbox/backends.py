@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 from collections.abc import Awaitable, Callable
 
+from app.core.child_env import child_env, docker_cli_env
 from app.sandbox.permissions import SandboxLimits
 import contextlib
 
@@ -154,6 +155,7 @@ class Worker:
                 proc = await asyncio.create_subprocess_exec(
                     "docker", "stop", "-t", "5", self._container_name,
                     stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                    env=docker_cli_env(),
                 )
                 await asyncio.wait_for(proc.wait(), timeout=timeout)
             except Exception as exc:
@@ -212,7 +214,6 @@ class ProcessBackend(SandboxBackend):
         org_id, config, limits, secret_env, context_rpc_handler,
     ) -> Worker:
         _prepare_workspace_runner(workspace_dir)
-        from app.core.child_env import child_env
         env = {**child_env(), **_worker_env(
             installation_id=installation_id, entry_point=entry_point, plugin_id=plugin_id,
             org_id=org_id, config=config, secret_env=secret_env,
@@ -272,6 +273,7 @@ async def _ensure_internal_network() -> None:
     proc = await asyncio.create_subprocess_exec(
         "docker", "network", "create", "--internal", _INTERNAL_NETWORK_NAME,
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+        env=docker_cli_env(),
     )
     _, stderr = await proc.communicate()
     if proc.returncode != 0 and b"already exists" not in stderr:
@@ -365,6 +367,7 @@ class DockerBackend(SandboxBackend):
             *cmd,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=docker_cli_env(),
         )
         return Worker(process, installation_id=installation_id, backend="docker",
                        container_name=container_name, context_rpc_handler=context_rpc_handler,
@@ -376,6 +379,7 @@ async def _docker_available() -> bool:
         proc = await asyncio.create_subprocess_exec(
             "docker", "info",
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            env=docker_cli_env(),
         )
         rc = await asyncio.wait_for(proc.wait(), timeout=5)
         return rc == 0

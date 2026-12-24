@@ -19,12 +19,14 @@ from typing import Any
 
 import numpy as np
 
+from app.core.child_env import child_env
+
 RATE = 48000
 MOOD_TONE = {"dawn": 110.0, "day": 146.8, "golden": 130.8, "dusk": 98.0, "night": 73.4, "studio": 164.8}
 
 
 def _ff(*args: str, timeout: int = 120) -> None:
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], check=True, timeout=timeout)
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], check=True, timeout=timeout, env=child_env())
 
 
 def tts_backend() -> str | None:
@@ -43,12 +45,12 @@ def speak(text: str, out: Path, *, voice: str = "ar", language: str = "ar") -> s
     if backend == "piper":
         model = Path(os.environ["FLOW_SHORTS_PIPER_MODEL"])
         subprocess.run([sys.executable, "-m", "piper", "-m", str(model), "-c", f"{model}.json", "-f", str(raw)],
-                       input=text, text=True, encoding="utf-8", check=True, timeout=120)
+                       input=text, text=True, encoding="utf-8", check=True, timeout=120, env=child_env())
     elif backend == "espeak-ng":
         lang = "ar" if language.startswith("ar") else "en"
         variant = voice.split("+", 1)[1] if "+" in voice else ""
         subprocess.run(["espeak-ng", "-v", f"{lang}+{variant}" if variant else lang, "-s", "165",
-                        "-w", str(raw), text], check=True, timeout=60, capture_output=True)
+                        "-w", str(raw), text], check=True, timeout=60, capture_output=True, env=child_env())
     else:
         return None
     # Clean-up: remove rumble, reduce noise, even out loudness.
