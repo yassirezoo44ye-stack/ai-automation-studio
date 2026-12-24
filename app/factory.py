@@ -65,6 +65,7 @@ from app.routers import ws_ticket        as ws_ticket_router
 from app.routers import training         as training_router
 from app.training.shorts_endpoint import router as shorts_router
 from app.training.saved_shorts import router as saved_shorts_router
+from app.cinema.router import router as cinema_router
 from app.routers import library          as library_router
 from app.routers import study_library    as study_library_router
 from app.routers import study_workflows  as study_workflows_router
@@ -274,6 +275,11 @@ async def lifespan(app: FastAPI):
     from app.training import init_training_schema
     async with pool.acquire() as conn:
         await init_training_schema(conn)
+
+    # ── Flow Video (Cinema Studio) — references organizations/users ──────────
+    from app.cinema.store import init_cinema_schema
+    async with pool.acquire() as conn:
+        await init_cinema_schema(conn)
 
     # ── Flow Library — references organizations/users ─────────────────────────
     from app.library import init_library_schema
@@ -839,6 +845,7 @@ def create_app() -> FastAPI:
     app.include_router(training_router.router)
     app.include_router(shorts_router)
     app.include_router(saved_shorts_router)
+    app.include_router(cinema_router)
     app.include_router(library_router.router)
     app.include_router(study_library_router.router)
     app.include_router(study_workflows_router.router)

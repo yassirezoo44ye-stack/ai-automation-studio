@@ -1,0 +1,62 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type * as Api from "../../shared/utils/api";
+import { apiJSON } from "../../shared/utils/api";
+import { VideoStudio } from "./VideoStudioPage";
+import i18n from "../../i18n";
+
+vi.mock("../../shared/utils/api", async load => ({ ...await load<typeof Api>(), apiFetch: vi.fn(), apiJSON: vi.fn() }));
+vi.mock("../../contexts/OrgContext", () => ({ useOrg: () => ({ currentOrg: { id: "org-a" } }) }));
+const json = vi.mocked(apiJSON);
+
+const project = {
+  id: "p1", title: "فانوس البحّار", idea: "x", mode: "cinematic", aspect: "16:9", duration: 30, status: "planned",
+  characters: [{ id: "c1", name: "سلمى", role: "lead", appearance: "a", outfit: "o", palette: ["#112233"], voice: "ar", signature: "s" }],
+  scenes: [{ id: "s1", index: 0, beat: "setup", title: "البداية", description: "", narration: "سرد", dialogue: [],
+             duration: 6, framing: "wide", camera: "dolly", lighting: "dawn", transition: "fade", characters: ["c1"],
+             status: "planned", attempts: 0, version: 1 }],
+  versions: [], cost: { estimated_usd: 0, spent_usd: 0 }, events: [], stages: { idea: { status: "done" } }, queue: null,
+};
+
+beforeEach(async () => {
+  vi.resetAllMocks();
+  await i18n.changeLanguage("en");
+  json.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path.endsWith("/capabilities")) return { model_lab: { host: { cpu_count: 4, ram_available_gb: 8, gpu_vram_gb: 0, gpus: [] }, models: [], capabilities: {} }, commercial_providers: [] };
+    if (path.endsWith("/characters")) return [];
+    if (path.endsWith("/projects") && init?.method === "POST") return project;
+    if (path.endsWith("/projects")) return [];
+    if (path.endsWith("/projects/p1")) return project;
+    if (path.includes("/scenes/s1") && init?.method === "PATCH") return project.scenes[0];
+    throw new Error(`unexpected ${path}`);
+  });
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+it("plans a film for the current organization and shows its scenes", async () => {
+  render(<VideoStudio orgId="org-a" />);
+  fireEvent.change(await screen.findByPlaceholderText("One or two sentences about your story"), { target: { value: "A lighthouse story" } });
+  fireEvent.click(screen.getByRole("button", { name: "Plan the film" }));
+  expect(await screen.findByText("1. البداية")).toBeInTheDocument();
+  const post = json.mock.calls.find(([p, i]) => p === "/api/cinema/projects" && i?.method === "POST");
+  expect(post?.[1]?.headers).toMatchObject({ "X-Organization-Id": "org-a" });
+  expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ idea: "A lighthouse story", mode: "cinematic", duration: 30, scenes: 5 });
+});
+
+it("saves only the edited scene", async () => {
+  render(<VideoStudio orgId="org-a" />);
+  fireEvent.change(await screen.findByPlaceholderText("One or two sentences about your story"), { target: { value: "A lighthouse story" } });
+  fireEvent.click(screen.getByRole("button", { name: "Plan the film" }));
+  await screen.findByText("1. البداية");
+  const save = screen.getByRole("button", { name: "Save scene" });
+  expect(save).toBeDisabled();
+  fireEvent.change(screen.getByDisplayValue("Dolly"), { target: { value: "orbit" } });
+  fireEvent.click(save);
+  await waitFor(() => expect(json).toHaveBeenCalledWith("/api/cinema/projects/p1/scenes/s1",
+    expect.objectContaining({ method: "PATCH", body: JSON.stringify({ narration: "سرد", camera: "orbit", lighting: "dawn" }) })));
+});
+
+it("asks for an organization first", () => {
+  render(<VideoStudio orgId={null} />);
+  expect(screen.getByText("Choose an organization to open the Video Studio.")).toBeInTheDocument();
+});
