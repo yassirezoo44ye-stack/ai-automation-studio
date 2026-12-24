@@ -118,6 +118,8 @@
   /* 100cqh = 100% of the query-container's height → exactly one viewport per card */
   height: 100cqh;
   scroll-snap-align: start;
+  /* A fast flick stops at the next card instead of skipping some */
+  scroll-snap-stop: always;
   overflow: hidden;
   /* GPU hint for smooth scroll performance */
   will-change: transform;
