@@ -56,6 +56,22 @@ it("saves only the edited scene", async () => {
     expect.objectContaining({ method: "PATCH", body: JSON.stringify({ narration: "سرد", camera: "orbit", lighting: "dawn" }) })));
 });
 
+it("fixes one line of dialogue and leaves the other as it was", async () => {
+  const dialogue = [{ character: "سلمى", line: "جملة غلط" }, { character: "نور", line: "تمام" }];
+  const talking = { ...project, scenes: [{ ...project.scenes[0], dialogue }] };
+  const base = json.getMockImplementation()!;
+  json.mockImplementation(async (path: string, init?: RequestInit) =>
+    path.endsWith("/projects/p1") || (path.endsWith("/projects") && init?.method === "POST") ? talking : base(path, init));
+  render(<VideoStudio orgId="org-a" />);
+  fireEvent.change(await screen.findByPlaceholderText("One or two sentences about your story"), { target: { value: "A lighthouse story" } });
+  fireEvent.click(screen.getByRole("button", { name: "Plan the film" }));
+  fireEvent.change(await screen.findByLabelText("سلمى's line"), { target: { value: "جملة صحيحة" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save scene" }));
+  await waitFor(() => expect(json.mock.calls.some(([, i]) => i?.method === "PATCH")).toBe(true));
+  const patch = json.mock.calls.find(([, i]) => i?.method === "PATCH");
+  expect(JSON.parse(String(patch?.[1]?.body)).dialogue).toEqual([{ character: "سلمى", line: "جملة صحيحة" }, dialogue[1]]);
+});
+
 it("asks for an organization first", () => {
   render(<VideoStudio orgId={null} />);
   expect(screen.getByText("Choose an organization to open the Video Studio.")).toBeInTheDocument();

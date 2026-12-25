@@ -223,7 +223,9 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
   const [narration, setNarration] = useState(scene.narration);
   const [camera, setCamera] = useState(scene.camera);
   const [lighting, setLighting] = useState(scene.lighting);
-  const dirty = narration !== scene.narration || camera !== scene.camera || lighting !== scene.lighting;
+  const [dialogue, setDialogue] = useState(scene.dialogue);
+  const linesChanged = dialogue.some((d, i) => d.line !== scene.dialogue[i]?.line);
+  const dirty = narration !== scene.narration || linesChanged || camera !== scene.camera || lighting !== scene.lighting;
   return (
     <li className="vs-scene">
       <div className="vs-scene-head">
@@ -233,7 +235,12 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
       </div>
       <p className="vs-muted">{scene.characters.map(id => names[id]).filter(Boolean).join("، ")}</p>
       <label>{t("narration")}<textarea rows={2} maxLength={220} value={narration} onChange={e => setNarration(e.target.value)} /></label>
-      {scene.dialogue.map((d, i) => <p key={i} className="vs-line"><b>{d.character}:</b> {d.line}</p>)}
+      {dialogue.map((d, i) => (
+        <label key={i}>{t("lineOf", { name: d.character })}
+          <textarea rows={2} maxLength={140} value={d.line}
+            onChange={e => setDialogue(prev => prev.map((x, k) => (k === i ? { ...x, line: e.target.value } : x)))} />
+        </label>
+      ))}
       <div className="vs-row">
         <label>{t("camera")}<select value={camera} onChange={e => setCamera(e.target.value)}>
           {CAMERAS.map(c => <option key={c} value={c}>{t(`cameras.${c}`)}</option>)}</select></label>
@@ -242,7 +249,7 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
       </div>
       {scene.qa && !scene.qa.passed && <p role="status" className="vs-error">{scene.qa.issues.join(" · ")}</p>}
       <div className="vs-actions">
-        <button type="button" disabled={busy || !dirty} onClick={() => onSave({ narration, camera, lighting })}>{t("saveScene")}</button>
+        <button type="button" disabled={busy || !dirty} onClick={() => onSave({ narration, camera, lighting, ...(linesChanged ? { dialogue } : {}) })}>{t("saveScene")}</button>
         <button type="button" disabled={busy} onClick={onRegenerate}>{t("regenerate")}</button>
       </div>
     </li>
