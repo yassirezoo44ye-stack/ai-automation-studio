@@ -18,6 +18,7 @@ nothing for the app's own connections.
 from __future__ import annotations
 
 import logging
+import re
 
 import asyncpg
 
@@ -67,6 +68,59 @@ _RLS_TABLES: tuple[tuple[str, str], ...] = (
 )
 
 
+async def _apply_org_policy(conn: asyncpg.Connection, table: str, col: str) -> None:
+    """Turn on RLS for one table. `table` and `col` must be trusted identifiers."""
+    await conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+    await conn.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
+    await conn.execute(f"DROP POLICY IF EXISTS org_scoped ON {table}")
+    # nullif(...,'') matters: a pooled connection that has EVER run
+    # acquire_scoped() has "touched" this custom GUC, so Postgres
+    # resets it to '' (not NULL) once the SET LOCAL transaction
+    # ends. A plain, never-scoped connection still reads NULL. The
+    # policy must treat both the same as "unscoped" or a later
+    # unscoped query on a reused connection gets `''::uuid` and
+    # every query on that connection starts erroring.
+    await conn.execute(f"""
+        CREATE POLICY org_scoped ON {table}
+        USING (
+            nullif(current_setting('app.current_org_id', true), '') IS NULL
+            OR {col} = nullif(current_setting('app.current_org_id', true), '')::uuid
+        )
+        WITH CHECK (
+            nullif(current_setting('app.current_org_id', true), '') IS NULL
+            OR {col} = nullif(current_setting('app.current_org_id', true), '')::uuid
+        )
+    """)
+
+
+# Tables App Builder creates for each generated app: ab_<12 hex of app id>_<entity>
+_APP_TABLE = re.compile(r"ab_[0-9a-f]{12}_[a-z][a-z0-9_]*")
+
+
+async def protect_app_table(conn: asyncpg.Connection, table: str) -> None:
+    """Same tenant policy, for one table that belongs to a generated app."""
+    if not _APP_TABLE.fullmatch(table):
+        raise ValueError("not a generated app table")
+    async with conn.transaction():
+        await _apply_org_policy(conn, table, "organization_id")
+
+
+async def app_tables_rls(conn: asyncpg.Connection, app_id: str | None = None) -> dict[str, bool]:
+    """Generated app tables and whether each one really has the policy in force."""
+    rows = await conn.fetch(
+        """
+        SELECT c.relname AS name,
+               c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (
+                   SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'org_scoped'
+               ) AS protected
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname ~ $1
+        """,
+        f"^ab_{app_id.replace('-', '')[:12]}_" if app_id else "^ab_[0-9a-f]{12}_",
+    )
+    return {row["name"]: row["protected"] for row in rows}
+
+
 async def enable_scoped_rls(conn: asyncpg.Connection) -> None:
     """
     Idempotent: safe to run on every boot. Skips tables that don't exist yet
@@ -83,27 +137,15 @@ async def enable_scoped_rls(conn: asyncpg.Connection) -> None:
             log.warning("RLS: table %s does not exist yet, skipping", table)
             continue
         try:
-            await conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
-            await conn.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
-            await conn.execute(f"DROP POLICY IF EXISTS org_scoped ON {table}")
-            # nullif(...,'') matters: a pooled connection that has EVER run
-            # acquire_scoped() has "touched" this custom GUC, so Postgres
-            # resets it to '' (not NULL) once the SET LOCAL transaction
-            # ends. A plain, never-scoped connection still reads NULL. The
-            # policy must treat both the same as "unscoped" or a later
-            # unscoped query on a reused connection gets `''::uuid` and
-            # every query on that connection starts erroring.
-            await conn.execute(f"""
-                CREATE POLICY org_scoped ON {table}
-                USING (
-                    nullif(current_setting('app.current_org_id', true), '') IS NULL
-                    OR {col} = nullif(current_setting('app.current_org_id', true), '')::uuid
-                )
-                WITH CHECK (
-                    nullif(current_setting('app.current_org_id', true), '') IS NULL
-                    OR {col} = nullif(current_setting('app.current_org_id', true), '')::uuid
-                )
-            """)
+            await _apply_org_policy(conn, table, col)
         except Exception:
             log.warning("RLS: failed to enable on %s (continuing)", table, exc_info=True)
     log.info("scoped RLS initialised on %d tables", len(_RLS_TABLES))
+
+    # Apps generated before their tables were protected at creation time.
+    for table, protected in (await app_tables_rls(conn)).items():
+        if not protected:
+            try:
+                await protect_app_table(conn, table)
+            except Exception:
+                log.warning("RLS: failed to enable on %s (continuing)", table, exc_info=True)

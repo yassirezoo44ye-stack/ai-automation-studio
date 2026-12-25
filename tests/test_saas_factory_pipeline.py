@@ -40,6 +40,7 @@ def _make_pipeline(pool: MagicMock):
     p._gw = MagicMock()
     p._active = 0
     p._max_active = 4
+    p._security_evidence = AsyncMock(return_value=({"name": "App", "entities": []}, {"ab_000000000000_task": True}))
     return p
 
 

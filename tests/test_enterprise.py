@@ -802,7 +802,7 @@ class TestRlsPolicyShape(unittest.TestCase):
         from app.tenancy.rls import _RLS_TABLES
         import inspect
         from app.tenancy import rls
-        source = inspect.getsource(rls.enable_scoped_rls)
+        source = inspect.getsource(rls._apply_org_policy)
         self.assertIn("nullif(", source,
                       "policy must nullif() the GUC — plain current_setting(...) IS NULL "
                       "breaks once a pooled connection has ever been through acquire_scoped()")
@@ -817,7 +817,7 @@ class TestRlsPolicyShape(unittest.TestCase):
     def test_force_rls_present(self):
         import inspect
         from app.tenancy import rls
-        source = inspect.getsource(rls.enable_scoped_rls)
+        source = inspect.getsource(rls._apply_org_policy)
         self.assertIn("FORCE ROW LEVEL SECURITY", source,
                       "without FORCE, the app's own DB role (table owner) bypasses RLS entirely")
 
