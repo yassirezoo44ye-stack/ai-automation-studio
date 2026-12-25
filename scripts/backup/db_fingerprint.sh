@@ -5,6 +5,7 @@
 # Usage: db_fingerprint.sh DATABASE_URL
 set -euo pipefail
 url="${1:?usage: db_fingerprint.sh DATABASE_URL}"
+export PGOPTIONS="-c app.backup_read=on"   # count tenant tables in full (see db_backup.sh)
 query=$(psql "$url" -v ON_ERROR_STOP=1 -Atc "
   select string_agg(format(
     'select %L, count(*), coalesce(md5(string_agg(md5(x::text), '''' order by md5(x::text))), ''-'') from %I.%I x',

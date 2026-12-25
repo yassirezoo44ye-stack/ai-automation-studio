@@ -347,6 +347,11 @@ async def lifespan(app: FastAPI):
     async with pool.acquire() as conn:
         await init_attribution_schema(conn)
 
+    # ── Backups — must come after every schema above has created its tables ───
+    from app.tenancy import enable_backup_read
+    async with pool.acquire() as conn:
+        await enable_backup_read(conn)
+
     # ── Multi-Device Control AgentOS tools ────────────────────────────────────
     # Importing this module registers all five device_control_* tools into the
     # global tool registry via the @tool() decorator. Must happen AFTER the DB
