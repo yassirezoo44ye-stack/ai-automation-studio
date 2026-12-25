@@ -176,7 +176,7 @@ def _parse_json(text: str) -> dict[str, Any] | None:
 
 async def write_script(
     idea: str, *, n_scenes: int = 5, language: str = "ar", mode: str = "cinematic",
-    llm: LLM | None = None, previous: dict[str, Any] | None = None,
+    llm: LLM | None = None, previous: dict[str, Any] | None = None, duration: float = 60.0,
 ) -> dict[str, Any]:
     """Return a script dict. ``previous`` continues a series with the same cast."""
     idea = _clean(idea, 600)
@@ -188,6 +188,9 @@ async def write_script(
             cast = ", ".join(c["name"] for c in previous.get("characters", []))
             cont = f"\nThis is the next episode. Keep the cast ({cast}). Previously: {previous.get('summary', '')[:500]}"
         user = f"Idea: {idea}\nMode: {mode}\nLanguage: {language}\nScenes: exactly {n_scenes}.{cont}"
+        # The voice reads about 10 characters a second.
+        spoken = max(60, int((float(duration) / n_scenes - 0.8) * 11))
+        user += f"\nIn each scene, narration plus all dialogue together: at most {spoken} characters."
         for attempt in range(2):
             try:
                 text = await llm(_SYSTEM, user)
