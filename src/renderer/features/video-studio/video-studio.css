@@ -25,7 +25,6 @@
 .vs-scenes, .vs-chars { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
 .vs-scene, .vs-char { border: 1px solid var(--border, #3333); border-radius: 10px; padding: .75rem; display: grid; gap: .4rem; }
 .vs-scene-head { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-.vs-line { margin: 0; }
 .vs-chars { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
 .vs-swatches { display: flex; gap: .25rem; } .vs-swatches span { inline-size: 1.25rem; block-size: 1.25rem; border-radius: 50%; }
 .vs-timeline { display: flex; gap: 3px; min-block-size: 5rem; overflow-x: auto; }
