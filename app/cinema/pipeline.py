@@ -14,12 +14,12 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Iterator
 
 from app.cinema import composer, quality, sound, upscale, vision
 from app.cinema.generator import ProceduralGenerator, character_sheet, paint_character, pick_image_generator
 from app.cinema.model_lab import record_benchmark
-from app.cinema.motion import animate, interpolate, track_motion
+from app.cinema.motion import animate, grey, interpolate, track_motion
 from app.cinema.resources import measure, peak_rss_mb, probe
 from app.cinema.story import ASPECTS, MODES, PREVIEW_SCALE, LLM, direct, scene_fingerprint, write_script
 from app.cinema import providers
@@ -76,7 +76,7 @@ async def plan(state: dict[str, Any], *, llm: LLM | None = None, previous: dict[
     with measure(m, "script"):
         script = await write_script(state["idea"], n_scenes=state["n_scenes"], language=state["language"],
                                     mode=state["mode"], llm=llm, previous=previous)
-    state["script"] = {k: script[k] for k in ("title", "logline", "writer")}
+    state["script"] = {k: script[k] for k in ("title", "logline", "writer", "ai_failed")}
     state["title"] = state["title"] or script["title"]
     state["characters"] = script["characters"]
     state["stages"]["script"] = {"status": "done", "writer": script["writer"]}
@@ -195,24 +195,35 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     # "enhanced": animate at a quarter of the size, then Real-ESRGAN brings every
     # frame back to full size (a learned model in the video path, on CPU).
     motion_size = (size[0] // upscale.SCALE, size[1] // upscale.SCALE) if enhanced else size
-    with measure(metrics, "motion"):
-        frames = list(animate(kf, move=scene["camera"], duration=float(scene["duration"]), fps=base_fps,
-                              out_size=motion_size, envelope=audio["envelope"], speakers=audio["speakers"],
-                              particles=PARTICLES.get(scene.get("beat", ""))))
+    # Frames go straight to the encoder one at a time. Holding a whole scene in
+    # memory (hundreds of MB) is more than a small server has.
+    frames: Iterator[Any] = animate(kf, move=scene["camera"], duration=float(scene["duration"]), fps=base_fps,
+                                    out_size=motion_size, envelope=audio["envelope"], speakers=audio["speakers"],
+                                    particles=PARTICLES.get(scene.get("beat", "")))
     fps = base_fps
     if final:
-        with measure(metrics, "interpolation"):
-            frames = interpolate(frames, 2)
+        frames = interpolate(frames, 2)
         fps = 24
     if enhanced:
-        with measure(metrics, "ai_upscale"):
-            frames = [upscale.upscale(f) for f in frames]
+        frames = (upscale.upscale(f) for f in frames)
         notes.append("Real-ESRGAN x4 upscaling on every frame")
-    tracking = track_motion(frames[:: max(1, len(frames) // 24)])
+    sample: list[Any] = []
+    every = max(1, int(float(scene["duration"]) * fps) // 24)
+    count = 0
+
+    def watched() -> Iterator[Any]:
+        nonlocal count
+        for frame in frames:
+            if count % every == 0:
+                sample.append(grey(frame))
+            count += 1
+            yield frame
+
     clip = work / f"clip-v{scene.get('version', 1)}.mp4"
-    with measure(metrics, "encode"):
-        composer.encode_clip(frames, size, Path(audio["path"]), clip, fps=fps, duration=float(scene["duration"]),
+    with measure(metrics, "motion_and_encode"):
+        composer.encode_clip(watched(), size, Path(audio["path"]), clip, fps=fps, duration=float(scene["duration"]),
                              lighting=scene["lighting"], style=style, preview=not final)
+    tracking = track_motion(sample)
     sims = {}
     for sp in kf.sprites:
         ref = refs.get(sp.character_id)
@@ -222,7 +233,7 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     qa = quality.check_scene(scene, clip, size, audio, sims)
     qa["metrics"]["motion_tracking"] = tracking
     return {"clip": str(clip), "keyframe": str(work / "keyframe.png"), "audio": {k: v for k, v in audio.items() if k != "envelope"},
-            "qa": qa, "metrics": metrics, "notes": notes, "generator": kf.generator, "fps": fps, "frames": len(frames)}
+            "qa": qa, "metrics": metrics, "notes": notes, "generator": kf.generator, "fps": fps, "frames": count}
 
 
 async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | None = None) -> dict[str, Any]:

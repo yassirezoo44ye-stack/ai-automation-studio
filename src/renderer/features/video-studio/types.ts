@@ -21,6 +21,8 @@ export interface Project {
   metrics?: { total_seconds?: number; peak_rss_mb?: number; generator?: string };
   stages: Record<string, { status: string; writer?: string; backend?: string }>;
   series?: { episode: number };
+  script?: { ai_failed?: boolean };
+  problem?: { code: string; quality: Quality; free_gb: number; need_gb: number };
   queue: { status: string; position: number | null } | null;
 }
 export interface ProjectSummary { id: string; title: string; mode: Mode; status: string; duration: number; scenes: number; versions: number }

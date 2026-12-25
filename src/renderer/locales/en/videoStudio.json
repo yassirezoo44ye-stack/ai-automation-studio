@@ -125,5 +125,8 @@
   "paidProviders": "Optional paid providers",
   "paidNote": "Extras only. Each one stays off until its key is set, and Flow asks before any spend.",
   "player": "Video player, captions are part of the picture",
-  "renderEnhanced": "Render with AI upscaling"
+  "renderEnhanced": "Render with AI upscaling",
+  "aiWriterFailed": "The AI writer didn't finish the script, so this is a generic text that doesn't cover your topic. Create the project again or edit the scenes yourself.",
+  "lowMemoryPreview": "Production didn't start: the server has {{free}} GB of memory free and needs {{need}} GB. Try again in a few minutes or use fewer scenes.",
+  "lowMemoryFinal": "This quality needs {{need}} GB of memory and the server has {{free}} GB free. Produce a preview instead."
 }

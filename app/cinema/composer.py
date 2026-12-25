@@ -16,6 +16,7 @@ from app.cinema.story import LIGHTING
 
 TRANSITION_SECONDS = 0.5
 FPS = 24
+PREVIEW_X264 = ["-x264-params", "rc-lookahead=10:sync-lookahead=0"]   # fewer frames buffered in memory
 
 
 def _run(args: list[str], *, timeout: int = 300, stdin=None) -> subprocess.CompletedProcess:
@@ -47,12 +48,13 @@ def encode_clip(frames: Iterable[np.ndarray], size: tuple[int, int], audio: Path
                 fps: int, duration: float, lighting: str, style: str, preview: bool) -> None:
     """Pipe RGB frames into H.264 and mux the scene's audio."""
     w, h = size
-    args = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "pipe:0"]
+    args = ["-threads", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "pipe:0"]
     if audio:
         args += ["-i", str(audio)]
     args += ["-vf", grade_filter(lighting, style) + ",format=yuv420p",
              "-c:v", "libx264", "-preset", "veryfast" if preview else "medium",
              "-crf", "28" if preview else "20", "-threads", "2", "-t", f"{duration:.3f}"]
+    args += PREVIEW_X264 if preview else []
     args += (["-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2"]
              if audio else ["-an"])
     args.append(str(out))
@@ -88,9 +90,9 @@ def captions_ass(scenes: list[dict[str, Any]], starts: list[float], size: tuple[
         "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
         "MarginR, MarginV, Encoding",
         f"Style: Default,DejaVu Sans,{font},&H00FFFFFF,&H000000FF,&H00101010,&H80000000,0,0,0,0,100,100,0,0,1,"
-        f"{max(2, font // 12)},1,2,{w // 20},{w // 20},{int(h * 0.06)},1",
+        f"{max(2, font // 12)},1,2,{w // 20},{w // 20},{int(h * 0.06)},-1",
         f"Style: Line,DejaVu Sans,{font},&H0088D8FF,&H000000FF,&H00101010,&H80000000,1,0,0,0,100,100,0,0,1,"
-        f"{max(2, font // 12)},1,2,{w // 20},{w // 20},{int(h * 0.06)},1",
+        f"{max(2, font // 12)},1,2,{w // 20},{w // 20},{int(h * 0.06)},-1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     for scene, start in zip(scenes, starts):
@@ -116,7 +118,7 @@ def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, i
     td = TRANSITION_SECONDS if n > 1 else 0.0
     inputs: list[str] = []
     for c in clips:
-        inputs += ["-i", str(c)]
+        inputs += ["-threads", "1", "-i", str(c)]   # one decoder thread per clip keeps memory low
     vf, af = [], []
     starts = [0.0]
     v_prev, a_prev = "[0:v]", "[0:a]"
@@ -139,9 +141,9 @@ def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, i
     post.append("fade=t=out:st=%.3f:d=0.6,format=yuv420p" % max(0.0, total - 0.6))
     vf.append(f"{v_prev}{','.join(post)}[vout]")
     graph = ";".join(vf + af)
-    _run([*inputs, "-filter_complex", graph, "-map", "[vout]", "-map", a_prev if n > 1 else "[0:a]",
+    _run([*inputs, "-filter_complex_threads", "1", "-filter_complex", graph, "-map", "[vout]", "-map", a_prev if n > 1 else "[0:a]",
           "-c:v", "libx264", "-preset", "veryfast" if preview else "medium", "-crf", "26" if preview else "20",
-          "-threads", "2", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+          "-threads", "2", *(PREVIEW_X264 if preview else []), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
           "-t", f"{total:.3f}", str(out)], timeout=900)
     return {"path": str(out), "duration": round(total, 3), "starts": starts}
 

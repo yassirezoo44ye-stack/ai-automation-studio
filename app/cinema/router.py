@@ -40,10 +40,11 @@ def _llm_for(ctx: OrgContext):
     async def call(system: str, user: str) -> str:
         from app.ai.models import CompletionRequest, Message  # noqa: PLC0415
         from app.core.ai.inference.engine import InferenceEngine  # noqa: PLC0415
+        from app.core.db import get_pool  # noqa: PLC0415
 
         req = CompletionRequest(messages=[Message(role="system", content=system), Message(role="user", content=user)],
-                                max_tokens=2500, temperature=0.7)
-        resp = await InferenceEngine().complete(req, user_id=ctx.user_id, org_id=ctx.org_id, auto_tools=False)
+                                max_tokens=8000, temperature=0.7)
+        resp = await InferenceEngine(pool=get_pool()).complete(req, user_id=ctx.user_id, org_id=ctx.org_id, auto_tools=False)
         return getattr(resp, "content", "") or ""
     return call
 
@@ -236,6 +237,7 @@ async def _enqueue(pid: uuid.UUID, ctx: OrgContext, store, quality: str, only: s
     if est.get("needs_approval"):
         raise HTTPException(402, {"message": "Approve the estimated cost before rendering.", "estimate": est})
     state["status"] = "queued"
+    state.pop("problem", None)
     pipeline._event(state, f"Queued a {quality} render" + (f" of {', '.join(sorted(only))}" if only else "") + ".")
     try:
         await store.save(ctx.org_id, ctx.user_id, state, rev)

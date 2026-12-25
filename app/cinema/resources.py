@@ -53,6 +53,16 @@ def _meminfo() -> tuple[float, float]:
     return round(total, 2), round(available, 2)
 
 
+def _file_cache(limit_file: str) -> int:
+    """Cached file pages count as "used" but the kernel frees them on demand."""
+    try:
+        with open(os.path.join(os.path.dirname(limit_file), "memory.stat"), encoding="ascii") as handle:
+            stat = dict(line.split() for line in handle)
+        return int(stat.get("total_inactive_file") or stat.get("inactive_file") or 0)
+    except (OSError, ValueError):
+        return 0
+
+
 def _cgroup_limit() -> tuple[float, float] | None:
     """Container memory limit and usage in GB (cgroup v2, then v1), if any."""
     for limit_f, used_f in (("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current"),
@@ -65,7 +75,7 @@ def _cgroup_limit() -> tuple[float, float] | None:
             continue
         if raw == "max" or int(raw) > 1 << 50:
             return None
-        return int(raw) / 1e9, used / 1e9
+        return int(raw) / 1e9, max(0, used - _file_cache(limit_f)) / 1e9
     return None
 
 

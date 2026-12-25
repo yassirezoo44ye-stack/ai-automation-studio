@@ -120,6 +120,12 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
                   <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}>{t(`tabs.${k}`)}</button>
                 ))}
               </div>
+              {project.script?.ai_failed && <p role="status" className="vs-error">{t("aiWriterFailed")}</p>}
+              {project.problem?.code === "low_memory" && !polling && (
+                <p role="alert" className="vs-error">
+                  {t(project.problem.quality === "preview" ? "lowMemoryPreview" : "lowMemoryFinal", { free: project.problem.free_gb, need: project.problem.need_gb })}
+                </p>
+              )}
               {tab === "story" && <SceneLibrary project={project} busy={busy || !!polling} onSave={(id, patch) => act(async () => {
                 await call(`/projects/${project.id}/scenes/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
                 await open(project.id);
