@@ -1,8 +1,8 @@
 """Native sound engine: Arabic text-to-speech, clean-up, ambience, effects
 and the voice envelope that drives lip sync for Flow's characters.
 
-Voice backends, best first: Piper (MIT engine, natural voice; needs an
-approved voice model in FLOW_SHORTS_PIPER_MODEL) then eSpeak NG (GPL program,
+Voice backends, best first: Piper (GPL program, clear neural voice; needs an
+approved voice model in FLOW_VOICE_MODEL) then eSpeak NG (GPL program,
 always free, robotic). With neither, scenes get ambience only and the quality
 report says so. Paid TTS is never called from here.
 """
@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import wave
 from importlib.util import find_spec
 from pathlib import Path
@@ -30,33 +31,60 @@ def _ff(*args: str, timeout: int = 120) -> None:
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], check=True, timeout=timeout, env=child_env())
 
 
+def _voice_model() -> str:
+    return (os.environ.get("FLOW_VOICE_MODEL") or os.environ.get("FLOW_SHORTS_PIPER_MODEL") or "").strip()
+
+
 def tts_backend() -> str | None:
-    model = os.environ.get("FLOW_SHORTS_PIPER_MODEL", "").strip()
-    if model and Path(model).is_file() and find_spec("piper") is not None:
+    model = _voice_model()
+    if model and Path(model).is_file() and find_spec("piper_tts") is not None:
         return "piper"
     if shutil.which("espeak-ng"):
         return "espeak-ng"
     return None
 
 
+_NARRATOR = voices.NARRATOR
+_ONE_VOICE = threading.Lock()   # the model needs memory; a small server loads it once at a time
+# Give freed memory back at once: 100 MB held while speaking instead of about 300.
+_LEAN_MEMORY = {"MALLOC_ARENA_MAX": "1", "MALLOC_MMAP_THRESHOLD_": "65536", "MALLOC_TRIM_THRESHOLD_": "65536"}
+NEURAL_CREDIT = "Voice: Piper ar_JO-clartts-medium, trained on ClArTTS (clartts.com), CC BY 4.0"
+
+
+def _speak_neural(text: str, raw: Path, voice: str) -> str:
+    """Clear Arabic speech into ``raw``; returns the filters that shape this voice."""
+    model = _voice_model()
+    with _ONE_VOICE:
+        subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("neural_voice.py")), model, str(raw)],
+                       input=text.encode(), check=True, timeout=180, capture_output=True, env={**child_env(), **_LEAN_MEMORY})
+    with wave.open(str(raw), "rb") as handle:
+        rate = handle.getframerate()
+    pitch, tempo, robotic = voices.neural_style(voice)
+    chain = [f"asetrate={round(rate * pitch)}", f"aresample={RATE}", f"atempo={tempo / pitch:.4f}"]
+    if robotic:
+        chain.append("aecho=0.8:0.7:12:0.4")
+    return ",".join(chain)
+
+
 def speak(text: str, out: Path, *, voice: str = "ar", language: str = "ar") -> str | None:
     """Synthesize one line to a 48 kHz mono WAV. Returns the backend or None."""
+    arabic = language.startswith("ar")
     backend = tts_backend()
+    if backend == "piper" and not arabic:   # the neural voice speaks Arabic only
+        backend = "espeak-ng" if shutil.which("espeak-ng") else None
     raw = out.with_suffix(".raw.wav")
+    clean = "highpass=f=80,loudnorm=I=-16:TP=-1.5:LRA=7"
     if backend == "piper":
-        model = Path(os.environ["FLOW_SHORTS_PIPER_MODEL"])
-        subprocess.run([sys.executable, "-m", "piper", "-m", str(model), "-c", f"{model}.json", "-f", str(raw)],
-                       input=text, text=True, encoding="utf-8", check=True, timeout=120, env=child_env())
+        clean = f"{_speak_neural(text, raw, voice)},{clean}"
     elif backend == "espeak-ng":
-        lang = "ar" if language.startswith("ar") else "en"
+        lang = "ar" if arabic else "en"
         variant, pitch, speed = voices.parse(voice)
         subprocess.run(["espeak-ng", "-v", f"{lang}+{variant}" if variant else lang, "-p", str(pitch), "-s", str(speed),
                         "-w", str(raw), text], check=True, timeout=60, capture_output=True, env=child_env())
+        clean = "afftdn=nf=-25," + clean
     else:
         return None
-    # Clean-up: remove rumble, reduce noise, even out loudness.
-    _ff("-i", str(raw), "-af", "highpass=f=80,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=7",
-        "-ar", str(RATE), "-ac", "1", str(out))
+    _ff("-i", str(raw), "-af", clean, "-ar", str(RATE), "-ac", "1", str(out))
     raw.unlink(missing_ok=True)
     return backend
 
@@ -93,7 +121,7 @@ def synthesize_lines(scene: dict[str, Any], characters: list[dict[str, Any]], wo
     backend = None
     if scene.get("narration"):
         p = work / "narration.wav"
-        backend = speak(scene["narration"], p, voice="ar+m1", language=language) or backend
+        backend = speak(scene["narration"], p, voice=_NARRATOR, language=language) or backend
         if p.exists():
             parts.append({"path": str(p), "who": None, "seconds": duration_of(p)})
     for k, line in enumerate(scene.get("dialogue", [])):

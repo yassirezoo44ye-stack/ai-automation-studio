@@ -2,14 +2,16 @@
 real end-to-end render (needs FFmpeg; mocks are not used for the render)."""
 import asyncio
 import json
+import os
 import shutil
+import wave
 from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image
 
-from app.cinema import composer, model_lab, pipeline, providers, sound, vision, voices
+from app.cinema import composer, model_lab, neural_voice, pipeline, providers, sound, vision, voices
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
 from app.cinema.motion import camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
@@ -447,7 +449,8 @@ def test_a_new_voice_only_redoes_the_scenes_where_the_character_speaks():
 
 
 @pytest.mark.skipif(not (HAS_FFMPEG and shutil.which("espeak-ng")), reason="Requires FFmpeg and eSpeak NG")
-def test_every_voice_really_speaks(tmp_path):
+def test_every_voice_really_speaks(tmp_path, monkeypatch):
+    monkeypatch.delenv("FLOW_VOICE_MODEL", raising=False)
     for name, voice in voices.PRESETS.items():
         assert sound.speak("مرحبا", tmp_path / f"{name}.wav", voice=voice) == "espeak-ng"
         assert sound.duration_of(tmp_path / f"{name}.wav") > 0.2
@@ -477,3 +480,46 @@ def test_a_long_film_is_joined_in_parts_without_losing_time(tmp_path, monkeypatc
     assert got["duration"] == expected and got["starts"][-1] == expected - 2
     assert float(composer.probe(out)["format"]["duration"]) == pytest.approx(expected, abs=0.15)
     assert not list(tmp_path.glob("*part*"))
+
+
+def test_long_arabic_lines_are_spoken_in_short_phrases_without_losing_a_word():
+    line = "لا أبيع المستقبل يا سامر، بل أبيع الطريق إليه والطريق يبدأ من هنا في هذه الليلة الطويلة جدا. هيا!"
+    spoken = neural_voice.phrases(line)
+    assert " ".join(p for p, _ in spoken) == line
+    assert max(len(p.split()) for p, _ in spoken) <= neural_voice.MAX_WORDS and len(spoken) >= 4
+    assert spoken[-1][1] == 0 and neural_voice.phrases("  ") == []
+
+
+def test_every_character_has_its_own_clear_voice():
+    styles = [voices.neural_style(v) for v in voices.PRESETS.values()]
+    assert len(set(styles)) == len(styles)
+    assert voices.neural_style(voices.NARRATOR) == (1.0, 1.0, False)
+    assert voices.neural_style("ar+f3")[0] > 1.3 > voices.neural_style("ar+m3")[0]   # films made before fingerprints
+
+
+def test_the_clear_voice_speaks_arabic_only_and_shapes_each_character(tmp_path, monkeypatch):
+    model = tmp_path / "v.ort"
+    model.write_bytes(b"x")
+    monkeypatch.setenv("FLOW_VOICE_MODEL", str(model))
+    monkeypatch.setattr(sound, "find_spec", lambda name: object())
+    runs, filters = [], []
+
+    def run(cmd, **kw):
+        runs.append(cmd)
+        if "neural_voice.py" in " ".join(cmd):
+            with wave.open(cmd[-1], "wb") as w:
+                w.setparams((1, 2, 22050, 0, "NONE", ""))
+                w.writeframes(b"\0\0" * 2205)
+
+    monkeypatch.setattr(sound.subprocess, "run", run)
+    monkeypatch.setattr(sound, "_ff", lambda *a, **k: filters.append(a[a.index("-af") + 1]))
+    assert sound.speak("مرحبا", tmp_path / "a.wav", voice=voices.PRESETS["woman-1"]) == "piper"
+    assert "asetrate=33075" in filters[0] and "-I" in runs[0]
+    monkeypatch.setattr(sound.shutil, "which", lambda name: "/usr/bin/" + name)
+    assert sound.speak("hello", tmp_path / "b.wav", language="en") == "espeak-ng"
+
+
+@pytest.mark.skipif(not (HAS_FFMPEG and os.environ.get("FLOW_VOICE_MODEL")), reason="Requires the Arabic voice model")
+def test_the_real_arabic_voice_speaks(tmp_path):
+    assert sound.speak("أهلا بكم في الاستوديو", tmp_path / "v.wav", voice=voices.PRESETS["man-2"]) == "piper"
+    assert sound.duration_of(tmp_path / "v.wav") > 1

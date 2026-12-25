@@ -157,7 +157,8 @@ def _join_parts(clips: list[Path], durs: list[float], transitions: list[str], ou
 
 
 def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, int], out: Path, *,
-             captions: bool = True, upscale_to: tuple[int, int] | None = None, preview: bool = False) -> dict[str, Any]:
+             captions: bool = True, upscale_to: tuple[int, int] | None = None, preview: bool = False,
+             credit: str = "") -> dict[str, Any]:
     """Join clips with crossfades, burn captions and export an MP4."""
     durs = [float(s["duration"]) for s in scenes]
     transitions = [s.get("transition", "fade") for s in scenes]
@@ -181,7 +182,7 @@ def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, i
               "-map", "[vout]", "-map", a_last if len(joined[0]) > 1 else "0:a",
               "-c:v", "libx264", "-preset", "veryfast" if preview else "medium", "-crf", "26" if preview else "20",
               "-threads", "2", *(PREVIEW_X264 if preview else []), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
-              "-t", f"{total:.3f}", str(out)], timeout=900)
+              *(["-metadata", f"comment={credit}"] if credit else []), "-t", f"{total:.3f}", str(out)], timeout=900)
     finally:
         for part in joined[0]:
             if part not in clips:

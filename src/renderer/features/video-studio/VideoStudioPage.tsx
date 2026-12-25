@@ -374,6 +374,8 @@ function RenderQueue({ project, orgHeaders, busy, onRender, onCancel }: {
           {project.metrics?.total_seconds !== undefined && (
             <p className="vs-muted">{t("metrics", { seconds: project.metrics.total_seconds, mb: project.metrics.peak_rss_mb, engine: project.metrics.generator })}</p>
           )}
+          {project.stages.voice?.backend === "piper" && <p className="vs-muted">{t("voiceCredit")}</p>}
+          {project.stages.voice?.backend === "espeak-ng" && <p className="vs-error">{t("voiceUnclear")}</p>}
           {/* Captions are burned into the picture by the composer, so there is no separate track. */}
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           {url && <video src={url} controls playsInline className="vs-video" aria-label={t("player")} />}

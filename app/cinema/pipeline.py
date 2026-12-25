@@ -315,12 +315,15 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
                 _event(state, f"The film is now {state['duration']:.0f}s long, so every line is heard in full.")
         backend = next((v["voice_backend"] for v in voice_lines.values() if v["voice_backend"]), None)
         state["stages"]["voice"] = {"status": "done", "backend": backend or "none"}
+        voice_credit = sound.NEURAL_CREDIT if backend == "piper" else ""
         await _save(state, ctx)
         # Scenes: skip unchanged scenes whose clip still exists (cache / resume).
         with measure(m, "scenes"):
             for scene in state["scenes"]:
                 _check(ctx)
                 fp = scene_fingerprint(scene, state["characters"], ctx.quality)
+                if voice_lines[scene["id"]]["voice_backend"] == "piper":   # scenes voiced by the old engine are redone
+                    fp += "+piper"
                 clip = Path(scene.get("clip") or "")
                 if scene.get("status") == "done" and scene.get("fingerprint") == fp and clip.is_file():
                     scene["cached"] = True
@@ -366,7 +369,8 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
         out_path = ctx.workdir / f"{state['id'][:8]}-v{version}.mp4"
         with measure(m, "editing"):
             result = await asyncio.to_thread(composer.assemble, [Path(s["clip"]) for s in state["scenes"]],
-                                             state["scenes"], size, out_path, preview=ctx.quality != "final")
+                                             state["scenes"], size, out_path,
+                                             preview=ctx.quality != "final", credit=voice_credit)
         state["stages"]["editing"] = {"status": "done"}
         with measure(m, "quality"):
             qa = await asyncio.to_thread(quality.check_export, out_path, target_seconds=state["duration"], size=size)

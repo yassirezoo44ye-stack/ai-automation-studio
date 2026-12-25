@@ -48,12 +48,30 @@ d=urllib.request.urlopen(u, timeout=120).read(); \
 assert hashlib.sha256(d).hexdigest()=='8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292', 'Real-ESRGAN checksum mismatch'; \
 open('/app/models/realesr-general-x4v3.pth','wb').write(d)"
 
+# Flow Video: clear Arabic voice (ClArTTS dataset, CC BY 4.0), checksum-verified.
+ENV FLOW_VOICE_MODEL=/app/models/ar_JO-clartts-medium.ort
+RUN python -c "import hashlib,urllib.request; \
+b='https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/ar/ar_JO/clartts/medium/ar_JO-clartts-medium.onnx'; \
+f={'.json':'45a33261eefcb92547bda8a2dd3b3071dc3be1b55a9bdaed266a0dd2deb189bd','':'51b34b7b88800a6c76ec6e7ea9a6f968b7c8a76803ca7cf4410b0fc801bc8a09'}; \
+g=lambda s: urllib.request.urlopen(b+s, timeout=300).read(); \
+d={s:g(s) for s in f}; \
+assert all(hashlib.sha256(d[s]).hexdigest()==h for s,h in f.items()), 'Arabic voice checksum mismatch'; \
+[open('/app/models/ar_JO-clartts-medium.onnx'+s,'wb').write(v) for s,v in d.items()]"
+# The .ort form is read from disk instead of copied into memory (the server is small).
+RUN cd /app/models && python -m onnxruntime.tools.convert_onnx_models_to_ort ar_JO-clartts-medium.onnx --optimization_style Fixed \
+    && mv ar_JO-clartts-medium.onnx.json ar_JO-clartts-medium.ort.json \
+    && rm -f ar_JO-clartts-medium.onnx *.required_operators.config
+
 # Copy application code
 COPY main.py .
 COPY app_main.py .
 COPY app ./app
 COPY .agents/skills ./.agents/skills
 COPY migrations ./migrations
+
+# The Arabic voice must really speak in this image, or the build fails.
+RUN echo "مرحبا بكم" | python -I app/cinema/neural_voice.py "$FLOW_VOICE_MODEL" /tmp/voice.wav \
+    && test "$(stat -c%s /tmp/voice.wav)" -gt 20000 && rm /tmp/voice.wav
 
 # ── Build-time assertion: fail immediately if migrations package is missing ────
 # This turns a silent runtime ModuleNotFoundError into a hard build failure so

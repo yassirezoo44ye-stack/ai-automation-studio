@@ -107,6 +107,8 @@
   },
   "qaFailed": "quality check failed",
   "metrics": "Made in {{seconds}}s, peak memory {{mb}} MB, engine {{engine}}.",
+  "voiceCredit": "Arabic voice: Piper, trained on ClArTTS (clartts.com), CC BY 4.0. Mention it when you publish the film.",
+  "voiceUnclear": "This film uses the backup robotic voice, which is hard to understand. Produce it again to use the clear voice.",
   "log": "Production log",
   "loading": "Loading…",
   "host": "This server: {{cpu}} CPUs, {{ram}} GB free memory, GPU: {{gpu}}.",
