@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from typing import Any, Awaitable, Callable
 
+log = logging.getLogger(__name__)
 LLM = Callable[[str, str], Awaitable[str]]   # (system, user) -> text
 
 MODES: dict[str, dict[str, Any]] = {
@@ -114,7 +116,11 @@ _SYSTEM = (
     "Reply with one JSON object only: {\"title\": str, \"logline\": str, "
     "\"characters\": [{\"name\", \"role\", \"appearance\", \"outfit\"}], "
     "\"scenes\": [{\"title\", \"description\", \"narration\", \"dialogue\": [{\"character\", \"line\"}], \"mood\"}]}. "
-    "Narration and dialogue in the requested language, each line under 140 characters."
+    "Narration and dialogue in the requested language, each line under 140 characters. "
+    "Every scene must be about the idea. If the idea is a subject rather than a story (health, history, science, "
+    "safety), make an informative film: accurate, specific facts about that subject in the narration, spread over "
+    "the scenes, with no invented numbers. For drugs, crime or other dangers, cover harm, warning signs and getting "
+    "help, never how to do it. Keep descriptions under 200 characters."
 )
 
 
@@ -182,10 +188,16 @@ async def write_script(
             cast = ", ".join(c["name"] for c in previous.get("characters", []))
             cont = f"\nThis is the next episode. Keep the cast ({cast}). Previously: {previous.get('summary', '')[:500]}"
         user = f"Idea: {idea}\nMode: {mode}\nLanguage: {language}\nScenes: exactly {n_scenes}.{cont}"
-        try:
-            script = _parse_json(await llm(_SYSTEM, user))
-        except Exception:   # noqa: BLE001 — any LLM failure falls back to the template writer
-            script = None
+        for attempt in range(2):
+            try:
+                text = await llm(_SYSTEM, user)
+            except Exception as exc:   # noqa: BLE001 — any LLM failure falls back to the template writer
+                log.warning("script writer failed: %s", type(exc).__name__)
+                break
+            script = _parse_json(text)
+            if script:
+                break
+            log.warning("script writer returned unusable JSON (attempt %d, %d characters)", attempt + 1, len(text or ""))
         if script:
             script["writer"] = "llm"
     if not script:
@@ -213,6 +225,8 @@ async def write_script(
         "characters": [build_character(c, i) for i, c in enumerate(script.get("characters") or [])][:6],
         "scenes": scenes,
         "writer": script.get("writer", "flow-template"),
+        # The template knows nothing about the idea; the studio tells the user.
+        "ai_failed": llm is not None and script.get("writer") != "llm",
     }
 
 

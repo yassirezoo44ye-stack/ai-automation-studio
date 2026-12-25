@@ -168,7 +168,7 @@ def test_flow_interpolation_and_tracking():
         f[30:60, 20 + 8 * k: 50 + 8 * k] = (255, 200, 50)
         f[10:20, 100 + 8 * k: 110 + 8 * k] = (40, 200, 255)
         frames.append(f)
-    doubled = interpolate(frames, 2)
+    doubled = list(interpolate(frames, 2))
     assert len(doubled) == 11
     mid = interpolate_pair(frames[0], frames[1])
     assert mid.shape == frames[0].shape
@@ -305,3 +305,71 @@ def test_srvgg_graph_upscales_x4(tmp_path, monkeypatch):
     sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
     out = sess.run(None, {"input": np.ones((1, 3, 10, 12), np.float32)})[0]
     assert out.shape == (1, 3, 40, 48)
+
+
+# ── Small servers ────────────────────────────────────────────────────────────
+
+def test_a_cut_off_script_is_asked_again_and_a_generic_one_is_flagged():
+    good = '{"title": "T", "characters": [{"name": "A"}], "scenes": [{"title": "S", "narration": "facts"}]}'
+    answers = [good[:40], good]
+
+    async def llm(system, user):
+        return answers.pop(0)
+
+    script = asyncio.run(write_script("topic", n_scenes=1, llm=llm))
+    assert script["writer"] == "llm" and script["ai_failed"] is False
+
+    async def cut(system, user):
+        return good[:40]
+
+    assert asyncio.run(write_script("topic", n_scenes=1, llm=cut))["ai_failed"] is True
+    assert asyncio.run(write_script("topic", n_scenes=1))["ai_failed"] is False
+
+
+def test_interpolation_holds_two_frames_at_a_time():
+    seen = []
+
+    def source():
+        for i in range(50):
+            seen.append(i)
+            yield np.full((8, 8, 3), i, np.uint8)
+
+    stream = interpolate(source(), 2)
+    next(stream)
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize("free,status,problem", [(0.34, "ran", None), (0.1, "failed", "low_memory")])
+def test_preview_fits_a_512mb_server_and_refusals_say_why(monkeypatch, free, status, problem):
+    from types import SimpleNamespace
+
+    from app.cinema import queue
+    from app.cinema.store import MemoryStore
+
+    state = plan_state(duration=60, scenes=5)
+    store = MemoryStore()
+
+    async def render(s, ctx, only=None):
+        s["status"] = "ran"
+        return s
+
+    monkeypatch.setattr(queue, "probe", lambda: SimpleNamespace(ram_available_gb=free))
+    monkeypatch.setattr(queue.pipeline, "render", render)
+    job = queue.Job("o", "u", state["id"])
+
+    async def go():
+        await store.create("o", "u", state)
+        await queue.RenderQueue().execute(job, store)
+        return (await store.get("o", "u", state["id"]))[0]
+
+    saved = asyncio.run(go())
+    assert job.status == status
+    assert saved.get("problem", {}).get("code") == problem
+
+
+def test_file_cache_is_not_counted_as_used_memory(tmp_path):
+    from app.cinema.resources import _file_cache
+
+    (tmp_path / "memory.stat").write_text("anon 5\ninactive_file 1000\n")
+    assert _file_cache(str(tmp_path / "memory.max")) == 1000
+    assert _file_cache(str(tmp_path / "missing" / "memory.max")) == 0

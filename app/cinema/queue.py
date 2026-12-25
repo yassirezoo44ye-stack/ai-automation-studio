@@ -18,7 +18,13 @@ from app.cinema.resources import probe
 
 log = logging.getLogger(__name__)
 
-MIN_FREE_RAM_GB = {"preview": 0.5, "final": 1.0, "enhanced": 1.2}
+MIN_FREE_RAM_GB = {"preview": 0.2, "final": 1.0, "enhanced": 1.2}
+PER_SCENE_GB = 0.01   # every clip stays open while the film is joined
+
+
+def needed_ram_gb(quality: str, scenes: int) -> float:
+    """Measured peaks: a 5-scene preview uses 0.18 GB, the longest one (12 scenes) 0.27 GB."""
+    return round(MIN_FREE_RAM_GB.get(quality, 1.0) + PER_SCENE_GB * scenes, 2)
 
 
 def workdir_root() -> Path:
@@ -89,9 +95,11 @@ class RenderQueue:
                 return
             state, _ = got
             host = probe()
-            need = MIN_FREE_RAM_GB.get(job.quality, 1.0)
+            need = needed_ram_gb(job.quality, len(state["scenes"]))
             if host.ram_available_gb and host.ram_available_gb < need:
                 state["status"] = "failed"
+                state["problem"] = {"code": "low_memory", "quality": job.quality,
+                                    "free_gb": host.ram_available_gb, "need_gb": need}
                 pipeline._event(state, f"Not enough free memory on this server ({host.ram_available_gb} GB; "
                                        f"{need} GB needed). Nothing was produced.")
                 await store.save(job.org, job.user, state)

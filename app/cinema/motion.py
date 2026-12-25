@@ -12,13 +12,14 @@ from __future__ import annotations
 import math
 import random
 from importlib.util import find_spec
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
 import numpy as np
 from PIL import Image
 
 from app.cinema.generator import Keyframe
 from app.cinema.model_lab import get_model, weights_path
+from app.cinema.resources import probe
 
 CAPABILITIES = {
     "camera_motion": "ready: pan, tilt, zoom, dolly, tracking, orbit, close-up, wide",
@@ -34,6 +35,7 @@ CAPABILITIES = {
 }
 
 _DEPTH_SESSION = None
+DEPTH_MODEL_MIN_FREE_GB = 0.8
 
 
 def _cv2():
@@ -51,12 +53,17 @@ def estimate_depth(image: Image.Image) -> tuple[np.ndarray, str]:
     spec = get_model("midas-small")
     path = weights_path(spec) if spec else None
     cv2 = _cv2()
-    if path and cv2 is not None and find_spec("onnxruntime") is not None:
+    # The depth model needs about 0.2 GB. On a small server the gradient below is
+    # used instead, so a render can't push the whole site out of memory.
+    free = probe().ram_available_gb
+    roomy = _DEPTH_SESSION is not None or not free or free >= DEPTH_MODEL_MIN_FREE_GB
+    if path and roomy and cv2 is not None and find_spec("onnxruntime") is not None:
         import onnxruntime as ort  # noqa: PLC0415
 
         if _DEPTH_SESSION is None:
             opts = ort.SessionOptions()
             opts.intra_op_num_threads = 2
+            opts.enable_cpu_mem_arena = False   # give the memory back after each run
             _DEPTH_SESSION = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
         arr = np.asarray(image.convert("RGB").resize((256, 256), Image.BICUBIC), dtype=np.float32) / 255.0
         arr = (arr - np.array([0.485, 0.456, 0.406])) / np.array([0.229, 0.224, 0.225])
@@ -220,17 +227,23 @@ def interpolate_pair(a: np.ndarray, b: np.ndarray, t: float = 0.5) -> np.ndarray
     return ((1 - t) * wa.astype(np.float32) + t * wb.astype(np.float32)).astype(np.uint8)
 
 
-def interpolate(frames: list[np.ndarray], factor: int = 2) -> list[np.ndarray]:
-    """Multiply the frame rate by ``factor`` using optical-flow warping."""
-    if factor <= 1 or len(frames) < 2:
-        return list(frames)
-    out: list[np.ndarray] = []
-    for a, b in zip(frames, frames[1:]):
-        out.append(a)
-        for k in range(1, factor):
-            out.append(interpolate_pair(a, b, k / factor))
-    out.append(frames[-1])
-    return out
+def interpolate(frames: Iterable[np.ndarray], factor: int = 2) -> Iterator[np.ndarray]:
+    """Multiply the frame rate by ``factor`` using optical-flow warping, holding only two frames."""
+    previous = None
+    for frame in frames:
+        if previous is not None:
+            yield previous
+            for k in range(1, factor):
+                yield interpolate_pair(previous, frame, k / factor)
+        previous = frame
+    if previous is not None:
+        yield previous
+
+
+def grey(frame: np.ndarray) -> np.ndarray:
+    """One-channel copy for motion tracking: a third of the memory."""
+    cv2 = _cv2()
+    return cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY) if cv2 is not None else frame.mean(axis=2).astype(np.uint8)
 
 
 def track_motion(frames: list[np.ndarray], step: int = 3) -> dict[str, Any]:
@@ -240,8 +253,7 @@ def track_motion(frames: list[np.ndarray], step: int = 3) -> dict[str, Any]:
         return {"available": False}
     vectors = []
     for a, b in zip(frames[::step], frames[step::step]):
-        ga = cv2.cvtColor(a, cv2.COLOR_RGB2GRAY)
-        gb = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY)
+        ga, gb = (f if f.ndim == 2 else grey(f) for f in (a, b))
         pts = cv2.goodFeaturesToTrack(ga, maxCorners=150, qualityLevel=0.01, minDistance=8)
         if pts is None:
             continue
