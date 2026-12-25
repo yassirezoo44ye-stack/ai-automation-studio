@@ -110,41 +110,82 @@ def captions_ass(scenes: list[dict[str, Any]], starts: list[float], size: tuple[
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+JOIN_AT_ONCE = 4   # every clip in one ffmpeg call stays open and buffered in memory
+
+
+def _join_graph(durs: list[float], transitions: list[str]) -> tuple[list[str], str, str, list[float]]:
+    """Crossfade filters for clips in order: (filters, video label, audio label, start times)."""
+    filters: list[str] = []
+    starts = [0.0]
+    v_prev, a_prev, offset = "[0:v]", "[0:a]", 0.0
+    if len(durs) > 1:   # crossfades need one time base; parts and single clips have different ones
+        filters += [f"[{i}:v]settb=AVTB[t{i}]" for i in range(len(durs))]
+        v_prev = "[t0]"
+    for i in range(1, len(durs)):
+        offset += durs[i - 1] - TRANSITION_SECONDS
+        starts.append(offset)
+        filters.append(f"{v_prev}[t{i}]xfade=transition={transitions[i - 1]}:duration={TRANSITION_SECONDS}:offset={offset:.3f}[v{i}]")
+        filters.append(f"{a_prev}[{i}:a]acrossfade=d={TRANSITION_SECONDS}[a{i}]")
+        v_prev, a_prev = f"[v{i}]", f"[a{i}]"
+    return filters, v_prev, a_prev, starts
+
+
+def _inputs(clips: list[Path]) -> list[str]:
+    # One decoder thread per clip keeps memory low.
+    return [arg for c in clips for arg in ("-threads", "1", "-i", str(c))]
+
+
+def _join_parts(clips: list[Path], durs: list[float], transitions: list[str], out: Path
+                ) -> tuple[list[Path], list[float], list[str]]:
+    """Join a long film's clips a few at a time into near-lossless parts."""
+    parts, part_durs, part_transitions = [], [], []
+    for k in range(0, len(clips), JOIN_AT_ONCE):
+        group, group_durs = clips[k:k + JOIN_AT_ONCE], durs[k:k + JOIN_AT_ONCE]
+        part_transitions.append(transitions[k + len(group) - 1])
+        length = sum(group_durs) - TRANSITION_SECONDS * (len(group) - 1)
+        part_durs.append(length)
+        if len(group) == 1:
+            parts.append(group[0])
+            continue
+        filters, v, a, _ = _join_graph(group_durs, transitions[k:k + len(group)])
+        part = out.with_name(f"{out.stem}-part{k // JOIN_AT_ONCE}.mkv")
+        _run([*_inputs(group), "-filter_complex_threads", "1", "-filter_complex", ";".join(filters), "-map", v, "-map", a,
+              "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-pix_fmt", "yuv420p", "-threads", "2",
+              "-c:a", "pcm_s16le", "-t", f"{length:.3f}", str(part)], timeout=900)
+        parts.append(part)
+    return parts, part_durs, part_transitions
+
+
 def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, int], out: Path, *,
              captions: bool = True, upscale_to: tuple[int, int] | None = None, preview: bool = False) -> dict[str, Any]:
     """Join clips with crossfades, burn captions and export an MP4."""
-    n = len(clips)
     durs = [float(s["duration"]) for s in scenes]
-    td = TRANSITION_SECONDS if n > 1 else 0.0
-    inputs: list[str] = []
-    for c in clips:
-        inputs += ["-threads", "1", "-i", str(c)]   # one decoder thread per clip keeps memory low
-    vf, af = [], []
-    starts = [0.0]
-    v_prev, a_prev = "[0:v]", "[0:a]"
-    offset = 0.0
-    for i in range(1, n):
-        offset += durs[i - 1] - td
-        starts.append(offset)
-        trans = scenes[i - 1].get("transition", "fade")
-        vf.append(f"{v_prev}[{i}:v]xfade=transition={trans}:duration={td}:offset={offset:.3f}[v{i}]")
-        af.append(f"{a_prev}[{i}:a]acrossfade=d={td}[a{i}]")
-        v_prev, a_prev = f"[v{i}]", f"[a{i}]"
-    total = sum(durs) - td * (n - 1)
-    post = []
-    if captions:
-        ass = out.with_suffix(".ass")
-        captions_ass(scenes, starts, size, ass)
-        post.append(f"ass={ass.as_posix()}")
-    if upscale_to and upscale_to != size:
-        post.append(f"scale={upscale_to[0]}:{upscale_to[1]}:flags=lanczos,unsharp=5:5:0.6")
-    post.append("fade=t=out:st=%.3f:d=0.6,format=yuv420p" % max(0.0, total - 0.6))
-    vf.append(f"{v_prev}{','.join(post)}[vout]")
-    graph = ";".join(vf + af)
-    _run([*inputs, "-filter_complex_threads", "1", "-filter_complex", graph, "-map", "[vout]", "-map", a_prev if n > 1 else "[0:a]",
-          "-c:v", "libx264", "-preset", "veryfast" if preview else "medium", "-crf", "26" if preview else "20",
-          "-threads", "2", *(PREVIEW_X264 if preview else []), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
-          "-t", f"{total:.3f}", str(out)], timeout=900)
+    transitions = [s.get("transition", "fade") for s in scenes]
+    starts = _join_graph(durs, transitions)[3]
+    total = sum(durs) - TRANSITION_SECONDS * (len(clips) - 1)
+    joined = (clips, durs, transitions)
+    if len(clips) > JOIN_AT_ONCE:
+        joined = _join_parts(clips, durs, transitions, out)
+    try:
+        filters, v_last, a_last, _ = _join_graph(joined[1], joined[2])
+        post = []
+        if captions:
+            ass = out.with_suffix(".ass")
+            captions_ass(scenes, starts, size, ass)
+            post.append(f"ass={ass.as_posix()}")
+        if upscale_to and upscale_to != size:
+            post.append(f"scale={upscale_to[0]}:{upscale_to[1]}:flags=lanczos,unsharp=5:5:0.6")
+        post.append("fade=t=out:st=%.3f:d=0.6,format=yuv420p" % max(0.0, total - 0.6))
+        filters.append(f"{v_last}{','.join(post)}[vout]")
+        _run([*_inputs(joined[0]), "-filter_complex_threads", "1", "-filter_complex", ";".join(filters),
+              "-map", "[vout]", "-map", a_last if len(joined[0]) > 1 else "0:a",
+              "-c:v", "libx264", "-preset", "veryfast" if preview else "medium", "-crf", "26" if preview else "20",
+              "-threads", "2", *(PREVIEW_X264 if preview else []), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+              "-t", f"{total:.3f}", str(out)], timeout=900)
+    finally:
+        for part in joined[0]:
+            if part not in clips:
+                part.unlink(missing_ok=True)
     return {"path": str(out), "duration": round(total, 3), "starts": starts}
 
 

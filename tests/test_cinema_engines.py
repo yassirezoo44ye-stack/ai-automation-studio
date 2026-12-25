@@ -456,3 +456,24 @@ def test_every_voice_really_speaks(tmp_path):
 def test_the_studio_page_lists_the_same_voices():
     page = (Path(__file__).parent.parent / "src/renderer/features/video-studio/VideoStudioPage.tsx").read_text(encoding="utf-8")
     assert all(f'"{voice}"' in page for voice in voices.PRESETS.values())
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="Requires FFmpeg")
+def test_a_long_film_is_joined_in_parts_without_losing_time(tmp_path, monkeypatch):
+    calls = []
+    real = composer._run
+    monkeypatch.setattr(composer, "_run", lambda args, **kw: (calls.append(args.count("-i")), real(args, **kw))[1])
+    clips, scenes = [], []
+    for i in range(9):
+        clip = tmp_path / f"c{i}.mp4"
+        real(["-f", "lavfi", "-i", "color=c=red:s=160x90:r=12:d=2", "-f", "lavfi", "-i", "sine=d=2:r=48000",
+              "-pix_fmt", "yuv420p", "-shortest", str(clip)])
+        clips.append(clip)
+        scenes.append({"duration": 2.0, "transition": "fade"})
+    out = tmp_path / "film.mp4"
+    got = composer.assemble(clips, scenes, (160, 90), out, captions=False, preview=True)
+    expected = 9 * 2 - 8 * composer.TRANSITION_SECONDS
+    assert max(calls) <= composer.JOIN_AT_ONCE
+    assert got["duration"] == expected and got["starts"][-1] == expected - 2
+    assert float(composer.probe(out)["format"]["duration"]) == pytest.approx(expected, abs=0.15)
+    assert not list(tmp_path.glob("*part*"))
