@@ -21,7 +21,31 @@ mkdir -p "$out"
 dump="$out/flow-$stamp.dump"
 
 echo "pg_dump $(pg_dump --version | awk '{print $3}') -> $(basename "$dump")"
-pg_dump "$src" --format=custom --no-owner --no-privileges --file="$dump"
+# Tenant tables use FORCE ROW LEVEL SECURITY, so pg_dump (as the table owner)
+# refuses them unless it reads through the policies. Flow adds a read-only
+# backup policy to each of those tables (app/tenancy/rls.py, enable_backup_read)
+# that applies only when app.backup_read is on. A table without it could come out
+# empty in a backup that looks fine, so stop instead.
+export PGOPTIONS="-c app.backup_read=on"
+hidden=$(psql "$src" -v ON_ERROR_STOP=1 -At <<'SQL'
+select string_agg(c.relname, ', ' order by c.relname)
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where c.relkind in ('r', 'p') and c.relrowsecurity
+  and n.nspname not in ('pg_catalog', 'information_schema')
+  and not (select rolsuper or rolbypassrls from pg_roles where rolname = current_user)
+  and (c.relforcerowsecurity or not pg_has_role(c.relowner, 'usage'))
+  and (exists (select 1 from pg_policy p where p.polrelid = c.oid and not p.polpermissive)
+    or not exists (
+      select 1 from pg_policy p
+      where p.polrelid = c.oid and p.polname = 'flow_backup_read' and p.polcmd = 'r' and p.polroles = '{0}'
+        and pg_get_expr(p.polqual, p.polrelid) = $$(current_setting('app.backup_read'::text, true) = 'on'::text)$$))
+SQL
+)
+if [ -n "$hidden" ]; then
+  echo "refusing: row security could hide rows of: $hidden" >&2
+  exit 1
+fi
+pg_dump "$src" --enable-row-security --format=custom --no-owner --no-privileges --file="$dump"
 objects=$(pg_restore --list "$dump" | grep -vc '^;')
 echo "dump ok: $(du -h "$dump" | cut -f1), $objects objects"
 

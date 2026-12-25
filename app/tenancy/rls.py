@@ -93,6 +93,39 @@ async def _apply_org_policy(conn: asyncpg.Connection, table: str, col: str) -> N
     """)
 
 
+async def _add_backup_policy(conn: asyncpg.Connection, table: str) -> None:
+    await conn.execute(f"DROP POLICY IF EXISTS flow_backup_read ON {table}")
+    await conn.execute(
+        f"CREATE POLICY flow_backup_read ON {table} FOR SELECT "
+        "USING (current_setting('app.backup_read', true) = 'on')"
+    )
+
+
+async def enable_backup_read(conn: asyncpg.Connection) -> None:
+    """Let the nightly backup read every tenant table (scripts/backup/db_backup.sh).
+
+    FORCE ROW LEVEL SECURITY applies to the table owner too, and the managed
+    database has no role that may bypass it, so without this a dump fails or
+    leaves tables empty. The policy is read-only and takes effect only on a
+    connection that turns app.backup_read on, which the application never does.
+    """
+    tables = await conn.fetch(
+        """
+        SELECT format('%I.%I', n.nspname, c.relname) AS name
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relrowsecurity
+          AND pg_has_role(c.relowner, 'usage')
+          AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'flow_backup_read')
+        """
+    )
+    for row in tables:
+        try:
+            async with conn.transaction():
+                await _add_backup_policy(conn, row["name"])
+        except Exception:
+            log.warning("RLS: no backup policy on %s (continuing)", row["name"], exc_info=True)
+
+
 # Tables App Builder creates for each generated app: ab_<12 hex of app id>_<entity>
 _APP_TABLE = re.compile(r"ab_[0-9a-f]{12}_[a-z][a-z0-9_]*")
 
@@ -103,6 +136,7 @@ async def protect_app_table(conn: asyncpg.Connection, table: str) -> None:
         raise ValueError("not a generated app table")
     async with conn.transaction():
         await _apply_org_policy(conn, table, "organization_id")
+        await _add_backup_policy(conn, table)
 
 
 async def app_tables_rls(conn: asyncpg.Connection, app_id: str | None = None) -> dict[str, bool]:
