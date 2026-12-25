@@ -1447,6 +1447,7 @@ class AppBuilderService:
         CREATE TABLE IF NOT EXISTS makes this fully idempotent on retry.
         All tables include organization_id for multi-tenant scoping.
         """
+        from app.tenancy.rls import protect_app_table
         short_id = app_id.replace("-", "")[:12]
         created = 0
         async with self._pool.acquire() as conn:
@@ -1478,6 +1479,7 @@ class AppBuilderService:
                     f"CREATE INDEX IF NOT EXISTS {table_name}_org_idx "
                     f"ON {table_name}(organization_id)"
                 )
+                await protect_app_table(conn, table_name)
                 created += 1
 
         return created

@@ -64,6 +64,7 @@ REPORT = {"findings": [{"severity": "info", "area": "auth", "note": "ok"}], "ove
 def _verify(*answers):
     pipeline = SaasFactoryPipeline.__new__(SaasFactoryPipeline)
     pipeline._gw = MagicMock(complete=AsyncMock(side_effect=[SimpleNamespace(content=a) for a in answers]))
+    pipeline._security_evidence = AsyncMock(return_value=({"name": "App"}, {"ab_000000000000_task": True}))
     return pipeline, pipeline._phase_verifying("p", ORG, "u", "idea", {"BUILDING": {"app_id": APP}})
 
 
@@ -90,3 +91,30 @@ def test_a_readable_security_verdict_is_never_asked_again(report):
     with pytest.raises(RuntimeError):
         asyncio.run(run)
     assert pipeline._gw.complete.await_count == 1
+
+
+def test_the_review_reads_the_real_app_and_its_tables():
+    pipeline, run = _verify(json.dumps(REPORT))
+    pipeline._security_evidence.return_value = (
+        {"entities": [{"name": "patient_note"}]}, {"ab_000000000000_patient_note": True})
+    assert asyncio.run(run)["overall"] == "pass"
+    prompt = pipeline._gw.complete.await_args.args[0].messages[0].content
+    assert "patient_note" in prompt
+
+
+@pytest.mark.parametrize("tables", [{}, {"ab_000000000000_a": True, "ab_000000000000_b": False}])
+def test_a_table_without_isolation_never_passes_on_the_models_word(tables):
+    pipeline, run = _verify(json.dumps(REPORT))
+    pipeline._security_evidence.return_value = ({"name": "App"}, tables)
+    report = asyncio.run(run)
+    assert report["overall"] == "warn" and report["_pipeline_pause"] is True
+
+
+def test_the_review_stops_when_the_app_cannot_be_read():
+    pipeline = SaasFactoryPipeline.__new__(SaasFactoryPipeline)
+    conn = AsyncMock(fetchrow=AsyncMock(return_value=None))
+    pipeline._pool = MagicMock()
+    pipeline._pool.acquire.return_value.__aenter__ = AsyncMock(return_value=conn)
+    pipeline._pool.acquire.return_value.__aexit__ = AsyncMock(return_value=False)
+    with pytest.raises(RuntimeError, match="could not read the app"):
+        asyncio.run(pipeline._security_evidence(APP, ORG))
