@@ -130,5 +130,22 @@
   "lowMemoryPreview": "Production didn't start: the server has {{free}} GB of memory free and needs {{need}} GB. Try again in a few minutes or use fewer scenes.",
   "lowMemoryFinal": "This quality needs {{need}} GB of memory and the server has {{free}} GB free. Produce a preview instead.",
   "lineOf": "{{name}}'s line",
-  "speechCut": "This scene has more speech than time, so it may be cut. Shorten the text, then produce the preview again."
+  "speechCut": "This scene has more speech than time, so it may be cut. Shorten the text, then produce the preview again.",
+  "voice": "Voice",
+  "oldVoice": "Old voice, choose one",
+  "listen": "Listen",
+  "voiceFailed": "The voice couldn't be played. Try again.",
+  "voices": {
+    "woman-1": "Woman 1",
+    "woman-2": "Woman 2 (deeper)",
+    "woman-3": "Woman 3 (higher)",
+    "man-1": "Man 1",
+    "man-2": "Man 2 (deeper)",
+    "man-3": "Man 3 (higher)",
+    "girl": "Girl",
+    "boy": "Boy",
+    "elder-woman": "Older woman",
+    "elder-man": "Older man",
+    "robot": "Robot"
+  }
 }

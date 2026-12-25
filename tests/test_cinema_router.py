@@ -115,3 +115,18 @@ async def test_character_library_and_capabilities(client):
         caps = (await c.get("/api/cinema/capabilities")).json()
         assert "model_lab" in caps and caps["commercial_providers"]
         assert all(p["requires_approval"] for p in caps["commercial_providers"])
+
+
+@pytest.mark.asyncio
+async def test_character_voice_can_be_changed_by_its_owner_only(client):
+    c, store, _ = client
+    async with c:
+        p = (await c.post("/api/cinema/projects", json={"idea": "فنار وروبوت", "use_ai_writer": False, "duration": 300})).json()
+        assert p["duration"] == 300
+        url = f"/api/cinema/projects/{p['id']}/characters/{p['characters'][0]['id']}"
+        r = await c.patch(url, json={"voice_id": "man-2"})
+        assert r.status_code == 200 and r.json()["voice"] == "ar+m7:p15:s148"
+        assert (await c.patch(url, json={"voice_id": "../../x"})).status_code == 422
+        assert (await c.patch(url, json={"voice_id": "man-1"}, headers={"X-Fixture-User": OTHER})).status_code == 404
+        assert len((await c.get("/api/cinema/voices")).json()) == 11
+        assert (await c.get("/api/cinema/voices/nobody/sample")).status_code == 404

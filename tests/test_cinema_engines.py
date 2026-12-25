@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app.cinema import composer, model_lab, pipeline, providers, sound, vision
+from app.cinema import composer, model_lab, pipeline, providers, sound, vision, voices
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
 from app.cinema.motion import camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
@@ -413,3 +413,46 @@ def test_real_speech_longer_than_the_film_is_heard_in_full(tmp_path, monkeypatch
     assert all(s["audio"]["fits"] for s in state["scenes"])
     assert not any("may be cut" in w for s in state["scenes"] for w in s["qa"]["warnings"])
     assert state["duration"] > 8 and state["versions"][-1]["duration"] == pytest.approx(state["duration"], abs=0.1)
+
+
+# ── Voice fingerprints ───────────────────────────────────────────────────────
+
+def test_voices_match_the_characters_and_are_never_shared():
+    cast = [{"name": "سارة", "appearance": "امرأة في الثلاثينات"}, {"name": "خالد", "appearance": "رجل في العشرينات"},
+            {"name": "الطبيب", "gender": "male", "age": "elder"}, {"name": "ليلى", "appearance": "طفلة صغيرة"},
+            {"name": "نور", "appearance": "small round robot"}, {"name": "Mona", "voice": "ar+f3:p45:s160"}]
+
+    async def llm(system, user):
+        return json.dumps({"title": "T", "characters": cast, "scenes": [{"title": "S", "narration": "x"}]}, ensure_ascii=False)
+
+    got = {c["name"]: c["voice"] for c in asyncio.run(write_script("x", n_scenes=1, llm=llm))["characters"]}
+    names = {v: k for k, v in voices.PRESETS.items()}
+    assert {k: names[v] for k, v in got.items()} == {
+        "سارة": "woman-2", "خالد": "man-1", "الطبيب": "elder-man", "ليلى": "girl", "نور": "robot", "Mona": "woman-1"}
+
+
+def test_voice_text_can_only_be_a_voice():
+    assert voices.parse("ar+f3:p45:s160") == ("f3", 45, 160) and voices.parse("ar+m3") == ("m3", 50, 165)
+    for bad in ("ar+../../etc/passwd", "ar+f3 -f /etc/passwd", "x", None):
+        assert voices.parse(bad) == ("", 50, 165)
+
+
+def test_a_new_voice_only_redoes_the_scenes_where_the_character_speaks():
+    state = plan_state(duration=20, scenes=2)
+    a, b = state["characters"][:2]
+    state["scenes"][0]["dialogue"] = [{"character": a["name"], "line": "x"}]
+    state["scenes"][1]["dialogue"] = [{"character": b["name"], "line": "y"}]
+    pipeline.set_voice(state, a["id"], voices.PRESETS["man-2"])
+    assert [s["version"] for s in state["scenes"]] == [2, 1]
+
+
+@pytest.mark.skipif(not (HAS_FFMPEG and shutil.which("espeak-ng")), reason="Requires FFmpeg and eSpeak NG")
+def test_every_voice_really_speaks(tmp_path):
+    for name, voice in voices.PRESETS.items():
+        assert sound.speak("مرحبا", tmp_path / f"{name}.wav", voice=voice) == "espeak-ng"
+        assert sound.duration_of(tmp_path / f"{name}.wav") > 0.2
+
+
+def test_the_studio_page_lists_the_same_voices():
+    page = (Path(__file__).parent.parent / "src/renderer/features/video-studio/VideoStudioPage.tsx").read_text(encoding="utf-8")
+    assert all(f'"{voice}"' in page for voice in voices.PRESETS.values())

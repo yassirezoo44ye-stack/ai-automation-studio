@@ -59,7 +59,7 @@ def new_project(idea: str, *, mode: str = "cinematic", aspect: str | None = None
     return {
         "id": str(uuid.uuid4()), "title": title[:80], "idea": idea[:600], "mode": mode,
         "aspect": aspect if aspect in ASPECTS else MODES[mode]["aspect"], "language": language[:8],
-        "duration": max(6.0, min(float(duration), 120.0)), "n_scenes": max(1, min(int(scenes), 12)),
+        "duration": max(6.0, min(float(duration), 300.0)), "n_scenes": max(1, min(int(scenes), 12)),
         "budget_usd": max(0.0, float(budget_usd)), "provider": provider,
         "status": "draft", "stages": {s: {"status": "pending"} for s in STAGES},
         "characters": [], "scenes": [], "storyboard": {}, "script": {},
@@ -103,6 +103,20 @@ def edit_scene(state: dict[str, Any], scene_id: str, patch: dict[str, Any]) -> d
     scene["attempts"] = 0
     _event(state, f"Edited scene {scene_id}; only this scene will be produced again.")
     return scene
+
+
+def set_voice(state: dict[str, Any], character_id: str, voice: str) -> dict[str, Any]:
+    """Change one character's voice; only the scenes where they speak are produced again."""
+    char = next((c for c in state["characters"] if c["id"] == character_id), None)
+    if char is None:
+        raise KeyError(character_id)
+    if char.get("voice") != voice:
+        char["voice"] = voice
+        for scene in state["scenes"]:
+            if any(d.get("character") == char["name"] for d in scene.get("dialogue", [])):
+                edit_scene(state, scene["id"], {})
+        _event(state, f"{char['name']} has a new voice.")
+    return char
 
 
 def mark_for_regeneration(state: dict[str, Any], scene_id: str) -> None:
