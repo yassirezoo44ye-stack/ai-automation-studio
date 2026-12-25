@@ -121,10 +121,10 @@ MODELS: tuple[ModelSpec, ...] = (
     ),
     ModelSpec(
         "piper", "Piper TTS", "tts", "1.x",
-        "MIT (engine); each voice has its own licence", "conditional",
-        "Check the chosen voice's licence before commercial use.",
-        "github.com/rhasspy/piper", "", "subprocess", {"tools": ["piper"]},
-        True, "Natural local voice when FLOW_SHORTS_PIPER_MODEL points at an approved voice.",
+        "GPL-3.0 (engine); voice ar_JO-clartts CC BY 4.0", "yes",
+        "Run as a separate program. Credit ClArTTS (clartts.com) with the film.",
+        "github.com/OHF-Voice/piper1-gpl", "", "subprocess", {"tools": ["piper"]},
+        True, "Clear Arabic voice when FLOW_VOICE_MODEL points at an approved voice.",
     ),
 )
 

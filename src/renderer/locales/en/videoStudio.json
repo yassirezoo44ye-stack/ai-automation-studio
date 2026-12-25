@@ -7,7 +7,9 @@
     "conflict": "This project changed or is busy. Reload and try again.",
     "approval": "Approve the estimated cost before this render.",
     "missing": "Not found.",
-    "failed": "Something went wrong. Try again."
+    "failed": "Something went wrong. Try again.",
+    "notAllowed": "Only the platform's administrator can use this.",
+    "unavailable": "The service did not answer. Try again soon."
   },
   "projects": "Projects",
   "noProjects": "No projects yet.",
@@ -16,6 +18,7 @@
     "video": "AI Video",
     "cinematic": "Cinematic",
     "anime": "Anime",
+    "action": "Anime action",
     "series": "Series Builder",
     "product_ad": "Product Ads",
     "shorts": "TikTok & Shorts"
@@ -107,6 +110,13 @@
   },
   "qaFailed": "quality check failed",
   "metrics": "Made in {{seconds}}s, peak memory {{mb}} MB, engine {{engine}}.",
+  "voiceCredit": "Arabic voice: Piper, trained on ClArTTS (clartts.com), CC BY 4.0. Mention it when you publish the film.",
+  "voiceUnclear": "This film uses the backup robotic voice, which is hard to understand. Produce it again to use the clear voice.",
+  "actionHint": "Add 1 to 4 pictures to each scene. Flow cuts them into fast shots with hits and music. Without pictures, Flow draws simple shapes.",
+  "addPictures": "Add pictures ({{count}} left)",
+  "pictureN": "Picture {{n}}",
+  "removePicture": "Remove picture {{n}}",
+  "pictureFailed": "The picture was not added. Use a JPEG, PNG or WebP under 12 MB.",
   "log": "Production log",
   "loading": "Loading…",
   "host": "This server: {{cpu}} CPUs, {{ram}} GB free memory, GPU: {{gpu}}.",
@@ -147,5 +157,21 @@
     "elder-woman": "Older woman",
     "elder-man": "Older man",
     "robot": "Robot"
+  },
+  "acting": {
+    "title": "Real acting",
+    "what": "A video model performs every scene: face, eyes, hands, walking and speech. It is a paid service, and nothing is spent until you approve the amount.",
+    "notConnected": "Not connected yet. Add an OpenRouter key as FLOW_ACTING_API_KEY in the server settings, with a spending limit.",
+    "actor": "Performer",
+    "actorOption": "{{name}} (scenes up to {{seconds}} s)",
+    "voice": "Dialogue voice",
+    "voiceActor": "The performer's own voice",
+    "voiceFlow": "Flow's clear voice",
+    "showPrice": "Show the price",
+    "backToFree": "Back to free drawings",
+    "buy": "Approve ${{usd}} and start ({{clips}} scenes)",
+    "paid": "Every scene is ready or paid for. Producing again costs nothing.",
+    "noPicture": "{{count}} scenes have no picture, so the character's look may change there.",
+    "direction": "Acting direction"
   }
 }

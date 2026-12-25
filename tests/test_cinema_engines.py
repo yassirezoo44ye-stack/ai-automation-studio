@@ -1,15 +1,18 @@
 """Flow Video native engines: planning, licences, gating, motion, vision and a
 real end-to-end render (needs FFmpeg; mocks are not used for the render)."""
 import asyncio
+import io
 import json
+import os
 import shutil
+import wave
 from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image
 
-from app.cinema import composer, model_lab, pipeline, providers, sound, vision, voices
+from app.cinema import action, composer, model_lab, neural_voice, pictures, pipeline, providers, score, sound, vision, voices
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
 from app.cinema.motion import camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
@@ -447,7 +450,8 @@ def test_a_new_voice_only_redoes_the_scenes_where_the_character_speaks():
 
 
 @pytest.mark.skipif(not (HAS_FFMPEG and shutil.which("espeak-ng")), reason="Requires FFmpeg and eSpeak NG")
-def test_every_voice_really_speaks(tmp_path):
+def test_every_voice_really_speaks(tmp_path, monkeypatch):
+    monkeypatch.delenv("FLOW_VOICE_MODEL", raising=False)
     for name, voice in voices.PRESETS.items():
         assert sound.speak("مرحبا", tmp_path / f"{name}.wav", voice=voice) == "espeak-ng"
         assert sound.duration_of(tmp_path / f"{name}.wav") > 0.2
@@ -456,3 +460,142 @@ def test_every_voice_really_speaks(tmp_path):
 def test_the_studio_page_lists_the_same_voices():
     page = (Path(__file__).parent.parent / "src/renderer/features/video-studio/VideoStudioPage.tsx").read_text(encoding="utf-8")
     assert all(f'"{voice}"' in page for voice in voices.PRESETS.values())
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="Requires FFmpeg")
+def test_a_long_film_is_joined_in_parts_without_losing_time(tmp_path, monkeypatch):
+    calls = []
+    real = composer._run
+    monkeypatch.setattr(composer, "_run", lambda args, **kw: (calls.append(args.count("-i")), real(args, **kw))[1])
+    clips, scenes = [], []
+    for i in range(9):
+        clip = tmp_path / f"c{i}.mp4"
+        real(["-f", "lavfi", "-i", "color=c=red:s=160x90:r=12:d=2", "-f", "lavfi", "-i", "sine=d=2:r=48000",
+              "-pix_fmt", "yuv420p", "-shortest", str(clip)])
+        clips.append(clip)
+        scenes.append({"duration": 2.0, "transition": "fade"})
+    out = tmp_path / "film.mp4"
+    got = composer.assemble(clips, scenes, (160, 90), out, captions=False, preview=True)
+    expected = 9 * 2 - 8 * composer.TRANSITION_SECONDS
+    assert max(calls) <= composer.JOIN_AT_ONCE
+    assert got["duration"] == expected and got["starts"][-1] == expected - 2
+    assert float(composer.probe(out)["format"]["duration"]) == pytest.approx(expected, abs=0.15)
+    assert not list(tmp_path.glob("*part*"))
+
+
+def test_long_arabic_lines_are_spoken_in_short_phrases_without_losing_a_word():
+    line = "لا أبيع المستقبل يا سامر، بل أبيع الطريق إليه والطريق يبدأ من هنا في هذه الليلة الطويلة جدا. هيا!"
+    spoken = neural_voice.phrases(line)
+    assert " ".join(p for p, _ in spoken) == line
+    assert max(len(p.split()) for p, _ in spoken) <= neural_voice.MAX_WORDS and len(spoken) >= 4
+    assert spoken[-1][1] == 0 and neural_voice.phrases("  ") == []
+
+
+def test_every_character_has_its_own_clear_voice():
+    styles = [voices.neural_style(v) for v in voices.PRESETS.values()]
+    assert len(set(styles)) == len(styles)
+    assert voices.neural_style(voices.NARRATOR) == (1.0, 1.0, False)
+    assert voices.neural_style("ar+f3")[0] > 1.3 > voices.neural_style("ar+m3")[0]   # films made before fingerprints
+
+
+def test_the_clear_voice_speaks_arabic_only_and_shapes_each_character(tmp_path, monkeypatch):
+    model = tmp_path / "v.ort"
+    model.write_bytes(b"x")
+    monkeypatch.setenv("FLOW_VOICE_MODEL", str(model))
+    monkeypatch.setattr(sound, "find_spec", lambda name: object())
+    runs, filters = [], []
+
+    def run(cmd, **kw):
+        runs.append(cmd)
+        if "neural_voice.py" in " ".join(cmd):
+            with wave.open(cmd[-1], "wb") as w:
+                w.setparams((1, 2, 22050, 0, "NONE", ""))
+                w.writeframes(b"\0\0" * 2205)
+
+    monkeypatch.setattr(sound.subprocess, "run", run)
+    monkeypatch.setattr(sound, "_ff", lambda *a, **k: filters.append(a[a.index("-af") + 1]))
+    assert sound.speak("مرحبا", tmp_path / "a.wav", voice=voices.PRESETS["woman-1"]) == "piper"
+    assert "asetrate=33075" in filters[0] and "-I" in runs[0]
+    monkeypatch.setattr(sound.shutil, "which", lambda name: "/usr/bin/" + name)
+    assert sound.speak("hello", tmp_path / "b.wav", language="en") == "espeak-ng"
+
+
+@pytest.mark.skipif(not (HAS_FFMPEG and os.environ.get("FLOW_VOICE_MODEL")), reason="Requires the Arabic voice model")
+def test_the_real_arabic_voice_speaks(tmp_path):
+    assert sound.speak("أهلا بكم في الاستوديو", tmp_path / "v.wav", voice=voices.PRESETS["man-2"]) == "piper"
+    assert sound.duration_of(tmp_path / "v.wav") > 1
+
+
+# ── Action films ─────────────────────────────────────────────────────────────
+
+def test_action_cuts_fill_the_scene_and_never_strobe():
+    for seed in range(40):
+        for beat in action.PACE:
+            shots = action.cut(9.0, 3, beat, seed)
+            assert shots[0].start == 0 and abs(sum(s.seconds for s in shots) - 9.0) < 1e-6
+            assert all(a.picture != b.picture for a, b in zip(shots, shots[1:]))
+            hits = [s.start + s.hit for s in shots if s.hit is not None]
+            assert all(b - a >= action.MIN_FLASH_GAP - 1e-6 for a, b in zip(hits, hits[1:]))
+    fast, slow = (len(action.cut(9.0, 3, b, 1)) for b in ("climax", "setup"))
+    assert fast > slow * 1.5
+
+
+def test_action_shows_every_picture_even_in_a_short_scene():
+    assert {s.picture for s in action.cut(4.0, 4, "setup", 3)} == {0, 1, 2, 3}
+
+
+def test_every_hit_has_a_sound_and_every_sound_exists():
+    shots = action.cut(12.0, 4, "climax", 7)
+    cues = action.cues(shots, "climax")
+    assert sum(n in ("impact", "clash", "explosion") for _, n in cues) == sum(s.hit is not None for s in shots) > 2
+    for name in ("whoosh", "impact", "clash", "explosion", "riser"):
+        wave_ = score.effect(name)
+        assert np.isfinite(wave_).all() and 0.1 < np.abs(wave_).max() < 4
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="Requires FFmpeg")
+def test_action_film_is_made_from_the_owners_pictures(tmp_path):
+    state = pipeline.new_project("مبارزة في ساحة الرماد", mode="action", duration=12, scenes=2)
+    asyncio.run(pipeline.plan(state))
+    (tmp_path / "pictures").mkdir()
+    for n, colour in enumerate(((200, 40, 40), (40, 60, 200))):
+        img = Image.new("RGB", (800, 450), colour)
+        img.paste((240, 240, 240), (300, 100, 500, 400))
+        img.save(tmp_path / "pictures" / f"p{n}.jpg")
+    for scene in state["scenes"]:
+        scene["pictures"] = ["p0", "p1"]
+    asyncio.run(pipeline.render(state, pipeline.RenderContext(workdir=tmp_path)))
+    assert state["status"] == "done", state["events"]
+    assert {s["generator"] for s in state["scenes"]} == {"your-pictures"}
+    frames = composer.sample_frames(Path(state["versions"][-1]["path"]), 16, (64, 36))
+    red = [f[:, :8].mean(axis=(0, 1)) for f in frames]
+    assert any(c[0] > c[2] + 40 for c in red) and any(c[2] > c[0] + 40 for c in red)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="Requires FFmpeg")
+def test_a_missing_picture_stops_the_render_instead_of_drawing_something_else(tmp_path):
+    state = plan_state(duration=6, scenes=1)
+    state["scenes"][0]["pictures"] = ["gone"]
+    asyncio.run(pipeline.render(state, pipeline.RenderContext(workdir=tmp_path, max_retries=0)))
+    assert state["status"] == "failed" and "upload it again" in " ".join(e["msg"] for e in state["events"])
+
+
+def test_uploaded_pictures_are_cleaned():
+    photo = Image.new("RGB", (3000, 1500), (10, 120, 200))
+    exif = photo.getexif()
+    exif[0x0112], exif[0x010F] = 6, "Secret Camera"      # rotated, with a camera name
+    raw = io.BytesIO()
+    photo.save(raw, "JPEG", exif=exif)
+    clean = pictures.prepare(raw.getvalue())
+    with Image.open(io.BytesIO(clean)) as img:
+        assert img.size == (800, 1600) and not img.getexif() and b"Secret" not in clean
+    clear = io.BytesIO()
+    Image.new("RGBA", (400, 300), (255, 0, 0, 128)).save(clear, "PNG")
+    assert pictures.prepare(clear.getvalue())[:2] == b"\xff\xd8"
+    small = io.BytesIO()
+    Image.new("RGB", (100, 100)).save(small, "PNG")
+    gif = io.BytesIO()
+    Image.new("RGB", (400, 400)).save(gif, "GIF")
+    for bad in (b"", b"<svg/>", small.getvalue(), gif.getvalue(), raw.getvalue()[:300]):
+        with pytest.raises(pictures.BadPicture):
+            pictures.prepare(bad)

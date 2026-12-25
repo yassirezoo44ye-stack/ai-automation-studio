@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { APIError, apiFetch, apiJSON } from "../../shared/utils/api";
 import { useOrg } from "../../contexts/OrgContext";
+import { ActingEngine } from "./ActingEngine";
 import type { Capabilities, Character, Mode, Project, ProjectSummary, Quality, Scene } from "./types";
 import "./video-studio.css";
 
 const BASE = "/api/cinema";
-const MODES: Mode[] = ["video", "cinematic", "anime", "series", "product_ad", "shorts"];
+const MODES: Mode[] = ["video", "cinematic", "anime", "action", "series", "product_ad", "shorts"];
 const CAMERAS = ["static", "pan", "tilt", "zoom", "dolly", "tracking", "orbit", "close_up", "wide"];
 const LIGHTS = ["dawn", "day", "golden", "dusk", "night", "studio"];
 const BUSY = new Set(["queued", "running"]);
@@ -35,9 +36,27 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
     });
   }, [headers]);
 
+  const pictures = useMemo(() => ({
+    load: async (projectId: string, id: string) => {
+      const res = await apiFetch(`${BASE}/projects/${projectId}/pictures/${id}`, { headers });
+      if (!res.ok) throw new Error(String(res.status));
+      return URL.createObjectURL(await res.blob());
+    },
+    add: async (projectId: string, sceneId: string, file: File) => {
+      const res = await apiFetch(`${BASE}/projects/${projectId}/scenes/${sceneId}/pictures`, {
+        method: "POST", headers: { ...headers, "Content-Type": file.type || "application/octet-stream" }, body: file,
+      });
+      if (!res.ok) throw new Error(String(res.status));
+    },
+    remove: async (projectId: string, sceneId: string, id: string) => {
+      const res = await apiFetch(`${BASE}/projects/${projectId}/scenes/${sceneId}/pictures/${id}`, { method: "DELETE", headers });
+      if (!res.ok) throw new Error(String(res.status));
+    },
+  }), [headers]);
+
   const fail = useCallback((cause: unknown) => {
     const code = cause instanceof APIError ? cause.details.status : null;
-    setError(t(code === 409 ? "errors.conflict" : code === 402 ? "errors.approval" : code === 404 ? "errors.missing" : "errors.failed"));
+    setError(t(code === 409 ? "errors.conflict" : code === 402 ? "errors.approval" : code === 403 ? "errors.notAllowed" : code === 503 ? "errors.unavailable" : code === 404 ? "errors.missing" : "errors.failed"));
   }, [t]);
 
   const refreshList = useCallback(async () => {
@@ -126,7 +145,16 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
                   {t(project.problem.quality === "preview" ? "lowMemoryPreview" : "lowMemoryFinal", { free: project.problem.free_gb, need: project.problem.need_gb })}
                 </p>
               )}
-              {tab === "story" && <SceneLibrary project={project} busy={busy || !!polling} onSave={(id, patch) => act(async () => {
+              {project.problem?.code === "acting" && !polling && <p role="alert" className="vs-error">{project.problem.message}</p>}
+              {tab === "story" && project.mode === "action" && <p className="vs-muted">{t("actionHint")}</p>}
+              {tab === "story" && <SceneLibrary project={project} busy={busy || !!polling} loadPicture={pictures.load}
+                onAddPictures={(id, files) => act(async () => {
+                  try { for (const file of files) await pictures.add(project.id, id, file); }
+                  catch { setError(t("pictureFailed")); }
+                  setProject(await call<Project>(`/projects/${project.id}`));
+                })}
+                onRemovePicture={(id, picture) => act(async () => { await pictures.remove(project.id, id, picture); await open(project.id); })}
+                onSave={(id, patch) => act(async () => {
                 await call(`/projects/${project.id}/scenes/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
                 await open(project.id);
               })} onRegenerate={id => act(async () => {
@@ -141,6 +169,10 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
                 setLibrary(prev => [saved, ...prev]);
               })} />}
               {tab === "timeline" && <Timeline scenes={project.scenes} />}
+              {tab === "render" && caps?.acting?.allowed && (
+                <ActingEngine key={project.id} project={project} acting={caps.acting} busy={busy || !!polling} call={call}
+                  onProject={setProject} act={act} />
+              )}
               {tab === "render" && <RenderQueue project={project} orgHeaders={headers} busy={busy || !!polling}
                 onRender={(q: Quality) => act(async () => {
                   await call(`/projects/${project.id}/render`, { method: "POST", body: JSON.stringify({ quality: q }) });
@@ -206,29 +238,80 @@ function NewProject({ mode, projects, library, busy, onCreate }: {
   );
 }
 
-function SceneLibrary({ project, busy, onSave, onRegenerate }: {
+interface PictureActions {
+  loadPicture: (projectId: string, id: string) => Promise<string>;
+  onAddPictures: (sceneId: string, files: File[]) => void;
+  onRemovePicture: (sceneId: string, id: string) => void;
+}
+
+function SceneLibrary({ project, busy, loadPicture, onAddPictures, onRemovePicture, onSave, onRegenerate }: PictureActions & {
   project: Project; busy: boolean; onSave: (id: string, patch: Partial<Scene>) => void; onRegenerate: (id: string) => void;
 }) {
   const names = Object.fromEntries(project.characters.map(c => [c.id, c.name]));
   return (
     <ol className="vs-scenes">
       {project.scenes.map(s => <SceneCard key={`${s.id}-${s.version}`} scene={s} names={names} busy={busy}
-        onSave={patch => onSave(s.id, patch)} onRegenerate={() => onRegenerate(s.id)} />)}
+        onSave={patch => onSave(s.id, patch)} onRegenerate={() => onRegenerate(s.id)}>
+        <ScenePictures ids={s.pictures ?? []} busy={busy} load={id => loadPicture(project.id, id)}
+          onAdd={files => onAddPictures(s.id, files)} onRemove={id => onRemovePicture(s.id, id)} />
+      </SceneCard>)}
     </ol>
   );
 }
 
-function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
+const MAX_PICTURES = 4;
+
+function ScenePictures({ ids, busy, load, onAdd, onRemove }: {
+  ids: string[]; busy: boolean; load: (id: string) => Promise<string>;
+  onAdd: (files: File[]) => void; onRemove: (id: string) => void;
+}) {
+  const { t } = useTranslation("videoStudio");
+  const room = MAX_PICTURES - ids.length;
+  return (
+    <div className="vs-pictures">
+      {ids.map((id, i) => <Picture key={id} n={i + 1} busy={busy} load={() => load(id)} onRemove={() => onRemove(id)} />)}
+      {room > 0 && (
+        <label className="vs-picture-add">{t("addPictures", { count: room })}
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={e => {
+            const files = Array.from(e.target.files ?? []).slice(0, room);
+            e.target.value = "";
+            if (files.length) onAdd(files);
+          }} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+function Picture({ n, busy, load, onRemove }: { n: number; busy: boolean; load: () => Promise<string>; onRemove: () => void }) {
+  const { t } = useTranslation("videoStudio");
+  const [url, setUrl] = useState("");
+  const loader = useRef(load);
+  useEffect(() => {
+    let live = true, made = "";
+    loader.current().then(u => { made = u; if (live) setUrl(u); else URL.revokeObjectURL(u); }).catch(() => undefined);
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, []);
+  return (
+    <figure className="vs-picture">
+      {url ? <img src={url} alt={t("pictureN", { n })} /> : <span className="vs-muted">{n}</span>}
+      <button type="button" disabled={busy} onClick={onRemove} aria-label={t("removePicture", { n })}>×</button>
+    </figure>
+  );
+}
+
+function SceneCard({ scene, names, busy, onSave, onRegenerate, children }: {
   scene: Scene; names: Record<string, string>; busy: boolean; onSave: (p: Partial<Scene>) => void;
-  onRegenerate: () => void;
+  onRegenerate: () => void; children?: ReactNode;
 }) {
   const { t } = useTranslation("videoStudio");
   const [narration, setNarration] = useState(scene.narration);
+  const [acting, setActing] = useState(scene.acting ?? "");
   const [camera, setCamera] = useState(scene.camera);
   const [lighting, setLighting] = useState(scene.lighting);
   const [dialogue, setDialogue] = useState(scene.dialogue);
   const linesChanged = dialogue.some((d, i) => d.line !== scene.dialogue[i]?.line);
-  const dirty = narration !== scene.narration || linesChanged || camera !== scene.camera || lighting !== scene.lighting;
+  const dirty = narration !== scene.narration || acting !== (scene.acting ?? "") || linesChanged || camera !== scene.camera || lighting !== scene.lighting;
   return (
     <li className="vs-scene">
       <div className="vs-scene-head">
@@ -237,6 +320,7 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
         <span className={`vs-badge vs-badge--${scene.status}`}>{t(`status.${scene.status}`, { defaultValue: scene.status })}</span>
       </div>
       <p className="vs-muted">{scene.characters.map(id => names[id]).filter(Boolean).join("، ")}</p>
+      {children}
       <label>{t("narration")}<textarea rows={2} maxLength={220} value={narration} onChange={e => setNarration(e.target.value)} /></label>
       {dialogue.map((d, i) => (
         <label key={i}>{t("lineOf", { name: d.character })}
@@ -244,6 +328,7 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
             onChange={e => setDialogue(prev => prev.map((x, k) => (k === i ? { ...x, line: e.target.value } : x)))} />
         </label>
       ))}
+      <label>{t("acting.direction")}<textarea rows={3} maxLength={700} value={acting} dir="auto" onChange={e => setActing(e.target.value)} /></label>
       <div className="vs-row">
         <label>{t("camera")}<select value={camera} onChange={e => setCamera(e.target.value)}>
           {CAMERAS.map(c => <option key={c} value={c}>{t(`cameras.${c}`)}</option>)}</select></label>
@@ -253,7 +338,7 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
       {scene.qa && !scene.qa.passed && <p role="status" className="vs-error">{scene.qa.issues.join(" · ")}</p>}
       {scene.qa?.warnings?.some(w => w.includes("may be cut")) && <p role="status" className="vs-error">{t("speechCut")}</p>}
       <div className="vs-actions">
-        <button type="button" disabled={busy || !dirty} onClick={() => onSave({ narration, camera, lighting, ...(linesChanged ? { dialogue } : {}) })}>{t("saveScene")}</button>
+        <button type="button" disabled={busy || !dirty} onClick={() => onSave({ narration, ...(acting !== (scene.acting ?? "") ? { acting } : {}), camera, lighting, ...(linesChanged ? { dialogue } : {}) })}>{t("saveScene")}</button>
         <button type="button" disabled={busy} onClick={onRegenerate}>{t("regenerate")}</button>
       </div>
     </li>
@@ -374,6 +459,8 @@ function RenderQueue({ project, orgHeaders, busy, onRender, onCancel }: {
           {project.metrics?.total_seconds !== undefined && (
             <p className="vs-muted">{t("metrics", { seconds: project.metrics.total_seconds, mb: project.metrics.peak_rss_mb, engine: project.metrics.generator })}</p>
           )}
+          {project.stages.voice?.backend === "piper" && <p className="vs-muted">{t("voiceCredit")}</p>}
+          {project.stages.voice?.backend === "espeak-ng" && <p className="vs-error">{t("voiceUnclear")}</p>}
           {/* Captions are burned into the picture by the composer, so there is no separate track. */}
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           {url && <video src={url} controls playsInline className="vs-video" aria-label={t("player")} />}

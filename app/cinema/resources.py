@@ -119,7 +119,7 @@ def probe() -> HostResources:
         "onnxruntime": find_spec("onnxruntime") is not None,
         "torch": find_spec("torch") is not None,
         "diffusers": find_spec("diffusers") is not None,
-        "piper": find_spec("piper") is not None,
+        "piper": find_spec("piper_tts") is not None,
     }
     return HostResources(
         cpu_count=os.cpu_count() or 1, ram_total_gb=total, ram_available_gb=available,

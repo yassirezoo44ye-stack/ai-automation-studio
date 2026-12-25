@@ -17,9 +17,10 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app.cinema import model_lab, pipeline, providers, sound, voices
+from app.cinema import acting, model_lab, pipeline, providers, sound, voices
 from app.cinema.motion import CAPABILITIES as MOTION_CAPS
 from app.cinema.queue import QUEUE, Job
+from app.cinema.pictures import BadPicture, prepare
 from app.cinema.store import Conflict, PostgresStore
 from app.cinema.story import ASPECTS, MODES, build_character
 from app.core.rate_limit import ai_rate_limit, require_rate_limit
@@ -56,7 +57,7 @@ def _llm_for(ctx: OrgContext):
 class CreateProject(BaseModel):
     idea: str = Field(min_length=3, max_length=600)
     title: str = Field(default="", max_length=80)
-    mode: Literal["video", "cinematic", "anime", "series", "product_ad", "shorts"] = "cinematic"
+    mode: Literal["video", "cinematic", "anime", "action", "series", "product_ad", "shorts"] = "cinematic"
     aspect: Literal["16:9", "9:16", "1:1"] | None = None
     language: str = Field(default="ar", max_length=8)
     duration: float = Field(default=30, ge=6, le=300)
@@ -71,6 +72,7 @@ class SceneEdit(BaseModel):
     title: str | None = Field(default=None, max_length=80)
     description: str | None = Field(default=None, max_length=400)
     narration: str | None = Field(default=None, max_length=220)
+    acting: str | None = Field(default=None, max_length=700)
     dialogue: list[dict[str, str]] | None = Field(default=None, max_length=3)
     camera: Literal["static", "pan", "tilt", "zoom", "dolly", "tracking", "orbit", "close_up", "wide"] | None = None
     lighting: Literal["dawn", "day", "golden", "dusk", "night", "studio"] | None = None
@@ -116,6 +118,30 @@ def _public(state: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+async def _may_spend(ctx: OrgContext) -> bool:
+    """The server's acting account is the platform owner's own money, so only platform admins use it."""
+    from app.core.project_access import is_platform_admin  # noqa: PLC0415
+
+    return await is_platform_admin(ctx.user_id)
+
+
+async def _spender(ctx: OrgContext, state: dict[str, Any]) -> None:
+    if state.get("provider") == acting.PROVIDER and not await _may_spend(ctx):
+        raise HTTPException(403, "Only the platform's administrator can use paid acting.")
+
+
+@router.get("/frames/{token}")
+async def acting_frame(token: str, request: Request, store: StoreDep):
+    """A scene's picture for the acting service: a signed link that works for two hours, no sign-in."""
+    require_rate_limit(request, key_prefix="cinema_frame", max_calls=60)
+    owner = acting.open_frame_token(token) if len(token) < 800 else None
+    data = await store.get_picture(*owner) if owner else None
+    if data is None:
+        raise HTTPException(404, "Not found.")
+    return Response(data, media_type="image/jpeg", headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex"})
+
+
 @router.get("/capabilities")
 async def capabilities(ctx: Owner):
     lab = model_lab.registry()
@@ -132,6 +158,8 @@ async def capabilities(ctx: Owner):
         },
         "model_lab": lab,
         "commercial_providers": providers.listing(),
+        "acting": {"configured": acting.configured(), "allowed": await _may_spend(ctx),
+                   "actors": [{"id": k, "name": a.name, "max_seconds": max(a.seconds)} for k, a in acting.ACTORS.items()]},
     }
 
 
@@ -208,6 +236,105 @@ async def edit_scene(pid: uuid.UUID, scene_id: str, body: SceneEdit, ctx: Owner,
     return {k: v for k, v in scene.items() if k not in ("clip", "keyframe", "fingerprint")}
 
 
+MAX_UPLOAD = 12 * 1024 * 1024
+MAX_SCENE_PICTURES = 4
+
+
+@router.post("/projects/{pid}/scenes/{scene_id}/pictures", status_code=201)
+async def add_picture(pid: uuid.UUID, scene_id: str, request: Request, ctx: Owner, store: StoreDep):
+    """Add one picture to a scene. The request body is the image file itself."""
+    require_rate_limit(request, key_prefix="cinema_picture", max_calls=60)
+    if _busy(pid):
+        raise HTTPException(409, "Wait for the current render to finish or cancel it.")
+    state, rev = await _load(store, ctx, pid)
+    scene = next((s for s in state["scenes"] if s["id"] == scene_id), None)
+    if scene is None:
+        raise HTTPException(404, "Scene not found.")
+    if len(scene.get("pictures") or []) >= MAX_SCENE_PICTURES:
+        raise HTTPException(409, "A scene can hold four pictures. Remove one first.")
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(413, "The picture is larger than 12 MB.")
+    try:
+        picture = await asyncio.to_thread(prepare, bytes(data))
+    except BadPicture as exc:
+        raise HTTPException(422, str(exc)) from None
+    try:
+        picture_id = await store.add_picture(ctx.org_id, ctx.user_id, str(pid), picture)
+    except KeyError:
+        raise HTTPException(404, "Project not found.") from None
+    except Conflict:
+        raise HTTPException(409, "This project has no room for more pictures.") from None
+    pipeline.edit_scene(state, scene_id, {"pictures": [*(scene.get("pictures") or []), picture_id]})
+    try:
+        await store.save(ctx.org_id, ctx.user_id, state, rev)
+    except Conflict:
+        await store.delete_picture(ctx.org_id, ctx.user_id, str(pid), picture_id)
+        raise HTTPException(409, "The project changed. Reload and try again.") from None
+    return {"id": picture_id}
+
+
+@router.get("/projects/{pid}/pictures/{picture_id}")
+async def get_picture(pid: uuid.UUID, picture_id: uuid.UUID, ctx: Owner, store: StoreDep):
+    data = await store.get_picture(ctx.org_id, ctx.user_id, str(pid), str(picture_id))
+    if data is None:
+        raise HTTPException(404, "Picture not found.")
+    return Response(data, media_type="image/jpeg", headers={
+        "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
+@router.delete("/projects/{pid}/scenes/{scene_id}/pictures/{picture_id}", status_code=204)
+async def remove_picture(pid: uuid.UUID, scene_id: str, picture_id: uuid.UUID, ctx: Owner, store: StoreDep):
+    if _busy(pid):
+        raise HTTPException(409, "Wait for the current render to finish or cancel it.")
+    state, rev = await _load(store, ctx, pid)
+    scene = next((s for s in state["scenes"] if s["id"] == scene_id), None)
+    if scene is None or str(picture_id) not in (scene.get("pictures") or []):
+        raise HTTPException(404, "Picture not found.")
+    pipeline.edit_scene(state, scene_id, {"pictures": [p for p in scene["pictures"] if p != str(picture_id)]})
+    try:
+        await store.save(ctx.org_id, ctx.user_id, state, rev)
+    except Conflict:
+        raise HTTPException(409, "The project changed. Reload and try again.") from None
+    await store.delete_picture(ctx.org_id, ctx.user_id, str(pid), str(picture_id))
+    return Response(status_code=204)
+
+
+class Engine(BaseModel):
+    engine: Literal["flow", "acting"]
+    actor: Literal["veo-lite", "veo-fast", "wan", "grok-lite"] = "veo-lite"
+    voice: Literal["actor", "flow"] = "actor"      # who speaks: the performer, or Flow's clear voice
+
+
+@router.put("/projects/{pid}/engine")
+async def set_engine(pid: uuid.UUID, body: Engine, ctx: Owner, store: StoreDep):
+    """Choose Flow's free engines or paid real acting. Choosing spends nothing."""
+    if _busy(pid):
+        raise HTTPException(409, "Wait for the current render to finish or cancel it.")
+    state, rev = await _load(store, ctx, pid)
+    if body.engine == "flow":
+        state["provider"] = "flow-native"
+    else:
+        if not await _may_spend(ctx):
+            raise HTTPException(403, "Only the platform's administrator can use paid acting.")
+        if not acting.configured():
+            raise HTTPException(409, "Real acting is not connected on this server yet.")
+        try:
+            price = (await acting.prices()).get(body.actor)
+        except acting.ActingError as exc:
+            raise HTTPException(503, str(exc)) from None
+        if not price:
+            raise HTTPException(409, "This performer has no clear price right now. Choose another.")
+        acting.choose(state, body.actor, body.voice, price)
+    try:
+        await store.save(ctx.org_id, ctx.user_id, state, rev)
+    except Conflict:
+        raise HTTPException(409, "The project changed. Reload and try again.") from None
+    return {"project": _public(state), "estimate": pipeline.estimate(state)}
+
+
 class VoiceChoice(BaseModel):
     voice_id: str = Field(max_length=20)
 
@@ -266,12 +393,18 @@ async def approve(pid: uuid.UUID, body: Approval, ctx: Owner, store: StoreDep):
     state, rev = await _load(store, ctx, pid)
     est = pipeline.estimate(state)
     if not est.get("needs_approval"):
-        raise HTTPException(409, "This project uses Flow's own engines and costs nothing.")
+        raise HTTPException(409, "Nothing here needs an approval.")
     if est.get("usd") is None:
         raise HTTPException(409, "This provider has no known price yet, so it cannot be approved.")
     if body.provider != est["provider"] or body.usd < est["usd"]:
         raise HTTPException(409, "The approval must match the provider and cover the estimate.")
-    if body.usd > state.get("budget_usd", 0):
+    if est["provider"] == acting.PROVIDER:
+        await _spender(ctx, state)
+        if body.usd > est["usd"] + 0.01:
+            raise HTTPException(409, "Approve exactly the estimated amount.")
+        # The ceiling is what was already spent plus this amount, so unused approvals never add up.
+        state["actor"]["ceiling"] = round(state["cost"].get("spent_usd", 0) + est["usd"], 4)
+    elif body.usd > state.get("budget_usd", 0):
         raise HTTPException(409, "The amount is above this project's budget.")
     state["approvals"].append({"provider": body.provider, "usd": body.usd, "by": ctx.user_id,
                                "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "used": False})
@@ -281,6 +414,7 @@ async def approve(pid: uuid.UUID, body: Approval, ctx: Owner, store: StoreDep):
 
 async def _enqueue(pid: uuid.UUID, ctx: OrgContext, store, quality: str, only: set[str] | None) -> dict[str, Any]:
     state, rev = await _load(store, ctx, pid)
+    await _spender(ctx, state)
     est = pipeline.estimate(state)
     if est.get("needs_approval"):
         raise HTTPException(402, {"message": "Approve the estimated cost before rendering.", "estimate": est})

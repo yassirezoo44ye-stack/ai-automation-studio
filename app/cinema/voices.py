@@ -1,8 +1,10 @@
 """Voice fingerprints: one fixed, recognisable voice per character.
 
-A fingerprint is a synthetic eSpeak NG voice with a set pitch and speed, written
-as ``ar+f3:p45:s160``. It is stored on the character, so every scene and episode
-sounds the same. None of them imitates a real person.
+A fingerprint is written as ``ar+f3:p45:s160`` and stored on the character, so
+every scene and episode sounds the same. Arabic is spoken by one clear neural
+voice (Piper, ClArTTS) shifted to each fingerprint's pitch and pace; without
+that model, and for English, eSpeak NG reads the same text as its own settings.
+None of them is meant to imitate a real person.
 """
 from __future__ import annotations
 
@@ -22,6 +24,15 @@ PRESETS: dict[str, str] = {
     "elder-woman": "ar+f1:p20:s136",
     "elder-man": "ar+m8:p35:s136",
     "robot": "ar+m5:p5:s150",
+}
+NARRATOR = "ar+m1"
+# (pitch, tempo) applied to the neural voice. Each was checked by transcribing
+# its speech: listeners must understand the words before the voice can differ.
+NEURAL: dict[str, tuple[float, float]] = {
+    "woman-1": (1.50, 1.0), "woman-2": (1.36, 0.96), "woman-3": (1.68, 1.04),
+    "man-1": (1.10, 1.0), "man-2": (0.88, 0.96), "man-3": (1.22, 1.05),
+    "girl": (1.90, 1.0), "boy": (1.78, 1.04),
+    "elder-woman": (1.40, 0.88), "elder-man": (0.94, 0.86), "robot": (1.0, 0.95),
 }
 _GROUPS = {
     ("female", "adult"): ("woman-1", "woman-2", "woman-3"),
@@ -47,6 +58,16 @@ def parse(voice: str) -> tuple[str, int, int]:
         return "", 50, 165
     variant, pitch, speed = m.groups()
     return variant or "", int(pitch or 50), max(80, min(int(speed or 165), 260))
+
+
+def neural_style(voice: str) -> tuple[float, float, bool]:
+    """(pitch, tempo, robotic) for the neural voice; older voice texts map by gender."""
+    if voice in ("", "ar", NARRATOR):
+        return 1.0, 1.0, False
+    name = next((k for k, v in PRESETS.items() if v == voice), None)
+    if name is None:
+        name = "woman-1" if parse(voice)[0].startswith("f") else "man-1"
+    return (*NEURAL[name], name == "robot")
 
 
 def _group(raw: dict[str, Any]) -> tuple[str, str] | None:

@@ -13,18 +13,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from app.cinema import pipeline
+from app.cinema import acting, pipeline
 from app.cinema.resources import probe
 
 log = logging.getLogger(__name__)
 
-MIN_FREE_RAM_GB = {"preview": 0.2, "final": 1.0, "enhanced": 1.2}
-PER_SCENE_GB = 0.01   # every clip stays open while the film is joined
-
-
-def needed_ram_gb(quality: str, scenes: int) -> float:
-    """Measured peaks: a 5-scene preview uses 0.18 GB, the longest one (12 scenes) 0.27 GB."""
-    return round(MIN_FREE_RAM_GB.get(quality, 1.0) + PER_SCENE_GB * scenes, 2)
+# Clips are joined a few at a time (composer.JOIN_AT_ONCE), so length hardly
+# matters: previews of 1 and 5 minutes both peaked at about 0.2 GB.
+MIN_FREE_RAM_GB = {"preview": 0.25, "final": 1.0, "enhanced": 1.2}
 
 
 def workdir_root() -> Path:
@@ -86,6 +82,28 @@ class RenderQueue:
                 continue
             await self.execute(job, store)
 
+    @staticmethod
+    async def _note(job: Job, store, message: str) -> None:
+        got = await store.get(job.org, job.user, job.project_id)
+        if got:
+            state = got[0]
+            state["status"] = "failed"
+            state["problem"] = {"code": "acting", "message": message}
+            pipeline._event(state, message)
+            await store.save(job.org, job.user, state)
+
+    @staticmethod
+    async def _fetch_pictures(job: Job, store, state: dict[str, Any], folder: Path) -> None:
+        """The owner's pictures live in the database; the render needs them as files."""
+        for picture in {p for s in state.get("scenes", []) for p in s.get("pictures") or []}:
+            path = folder / f"{picture}.jpg"
+            if path.is_file():
+                continue
+            data = await store.get_picture(job.org, job.user, job.project_id, picture)
+            if data:
+                folder.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+
     async def execute(self, job: Job, store) -> None:
         job.status = "running"
         try:
@@ -95,7 +113,7 @@ class RenderQueue:
                 return
             state, _ = got
             host = probe()
-            need = needed_ram_gb(job.quality, len(state["scenes"]))
+            need = MIN_FREE_RAM_GB.get(job.quality, 1.0)
             if host.ram_available_gb and host.ram_available_gb < need:
                 state["status"] = "failed"
                 state["problem"] = {"code": "low_memory", "quality": job.quality,
@@ -111,7 +129,13 @@ class RenderQueue:
 
             ctx = pipeline.RenderContext(
                 workdir=workdir_root() / job.project_id, checkpoint=checkpoint,
-                cancelled=lambda: job.project_id in self.cancel_flags, quality=job.quality)
+                cancelled=lambda: job.project_id in self.cancel_flags, quality=job.quality,
+                load_take=lambda key: store.get_take(job.org, job.user, job.project_id, key),
+                save_take=lambda key, data: store.add_take(job.org, job.user, job.project_id, key, data),
+                picture_link=lambda pic: (f"{acting.public_base()}/api/cinema/frames/"
+                                          f"{acting.frame_token(job.org, job.user, job.project_id, pic)}")
+                if acting.public_base() else None)
+            await self._fetch_pictures(job, store, state, ctx.workdir / "pictures")
             state = await pipeline.render(state, ctx, only=job.only)
             if state["status"] == "done" and state["versions"]:
                 v = state["versions"][-1]
@@ -127,6 +151,9 @@ class RenderQueue:
             job.status = state["status"]
         except pipeline.ApprovalRequired:
             job.status = "awaiting_approval"
+        except acting.ActingError as exc:
+            job.status, job.error = "failed", str(exc)
+            await self._note(job, store, str(exc))
         except Exception as exc:  # noqa: BLE001 — a failed job must never stop the worker
             log.exception("cinema render failed for project %s", job.project_id)
             job.status, job.error = "failed", type(exc).__name__

@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterator
 
-from app.cinema import composer, quality, sound, upscale, vision
-from app.cinema.generator import ProceduralGenerator, character_sheet, paint_character, pick_image_generator
+from app.cinema import acting, action, composer, quality, score, sound, upscale, vision
+from app.cinema.generator import Keyframe, ProceduralGenerator, character_sheet, paint_character, pick_image_generator
 from app.cinema.model_lab import record_benchmark
 from app.cinema.motion import animate, grey, interpolate, track_motion
 from app.cinema.resources import measure, peak_rss_mb, probe
@@ -25,7 +25,8 @@ from app.cinema.story import ASPECTS, MODES, PREVIEW_SCALE, LLM, direct, scene_f
 from app.cinema import providers
 
 STAGES = ("idea", "script", "storyboard", "characters", "voice", "scenes", "editing", "quality", "export")
-EDITABLE = {"title", "description", "narration", "dialogue", "camera", "lighting", "framing", "transition", "prompt"}
+EDITABLE = {"title", "description", "narration", "dialogue", "camera", "lighting", "framing", "transition", "prompt",
+            "pictures", "acting"}
 PARTICLES = {"climax": "sparks", "rising": "dust", "resolution": None, "setup": None, "inciting": None}
 
 
@@ -123,6 +124,7 @@ def mark_for_regeneration(state: dict[str, Any], scene_id: str) -> None:
     edit_scene(state, scene_id, {})
     scene = next(s for s in state["scenes"] if s["id"] == scene_id)
     scene["seed"] = (int(scene.get("seed", 0)) * 1103515245 + 12345) % (2**31 - 1)
+    scene["take_n"] = int(scene.get("take_n", 0)) + 1     # a new performance, bought again when it is a paid one
 
 
 def estimate(state: dict[str, Any]) -> dict[str, Any]:
@@ -131,6 +133,8 @@ def estimate(state: dict[str, Any]) -> dict[str, Any]:
     if state.get("provider", "flow-native") == "flow-native":
         return {"provider": "flow-native", "seconds": round(seconds, 2), "usd": 0.0, "known": True,
                 "needs_approval": False}
+    if state["provider"] == acting.PROVIDER:
+        return acting.estimate(state)
     est = providers.estimate(state["provider"], seconds)
     est["needs_approval"] = True
     return est
@@ -154,6 +158,10 @@ class RenderContext:
     max_retries: int = 2
     generator: Any = None                  # override (tests, or a forced model)
     keep_frames: bool = False
+    load_take: Callable[[str], Awaitable[bytes | None]] | None = None      # finished paid clips, kept in the database
+    save_take: Callable[[str, bytes], Awaitable[None]] | None = None
+    picture_link: Callable[[str], str | None] | None = None                # a private link the provider can open
+    http: Any = None                       # tests: a stand-in for the acting service
     log: list[str] = field(default_factory=list)
 
 
@@ -176,6 +184,34 @@ def _out_size(state: dict[str, Any], quality_mode: str) -> tuple[int, int]:
     return w, h
 
 
+class PictureGenerator:
+    """Uses a picture the owner uploaded as the scene's keyframe."""
+    id = "your-pictures"
+
+    def __init__(self, picture: Any):
+        self.picture = picture
+
+    def keyframe(self, scene: dict[str, Any], characters: list[dict[str, Any]], *, size: tuple[int, int],
+                 style: str, overscan: float = 1.3) -> Keyframe:
+        from PIL import Image  # noqa: PLC0415
+
+        return Keyframe(Image.fromarray(action.load_picture(self.picture, size)), generator=self.id,
+                        seed=int(scene.get("seed", 0)))
+
+
+def _pictures(scene: dict[str, Any], ctx: RenderContext) -> list[Any]:
+    from PIL import Image  # noqa: PLC0415
+
+    out = []
+    for pid in scene.get("pictures") or []:
+        path = ctx.workdir / "pictures" / f"{pid}.jpg"
+        if not path.is_file():
+            raise FileNotFoundError("a picture of this scene is missing; upload it again")
+        with Image.open(path) as img:
+            out.append(img.convert("RGB"))
+    return out
+
+
 def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderContext, size: tuple[int, int],
                    lines: dict[str, Any], refs: dict[str, Any], generator: Any) -> dict[str, Any]:
     """Blocking: keyframe → motion → voice mix → encode → QA for one scene."""
@@ -185,8 +221,12 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     style = state["storyboard"]["render_style"]
     metrics: dict[str, Any] = {}
     notes = []
+    pictures = _pictures(scene, ctx)
+    fight = state["mode"] == "action"
     with measure(metrics, "keyframe"):
         try:
+            if pictures:   # the owner's own pictures come before anything Flow draws
+                generator = PictureGenerator(pictures[0])
             kf = generator.keyframe(scene, chars, size=size, style=style, overscan=1.3)
         except Exception as exc:  # noqa: BLE001 — provider outage: fall back to Flow's own painter
             notes.append(f"{getattr(generator, 'id', 'generator')} failed ({type(exc).__name__}); used flow-procedural")
@@ -201,9 +241,14 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
                 need, Image.LANCZOS)
         notes.append("keyframe upscaled with Real-ESRGAN")
     kf.flatten().save(work / "keyframe.png")
+    shots: list[action.Shot] = []
+    if fight:
+        pictures = pictures or [kf.flatten()]
+        shots = action.cut(float(scene["duration"]), len(pictures), scene.get("beat", ""), int(scene.get("seed", 0)))
+        scene["shots"] = len(shots)
     with measure(metrics, "voice_mix"):
-        audio = sound.mix_scene(scene, lines, work)
-    enhanced = ctx.quality == "enhanced" and upscale.available()
+        audio = sound.mix_scene(scene, lines, work, action.cues(shots, scene.get("beat", "")) if fight else None)
+    enhanced = ctx.quality == "enhanced" and upscale.available() and not fight
     final = ctx.quality == "final" or enhanced
     base_fps = 12
     # "enhanced": animate at a quarter of the size, then Real-ESRGAN brings every
@@ -215,7 +260,11 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
                                     out_size=motion_size, envelope=audio["envelope"], speakers=audio["speakers"],
                                     particles=PARTICLES.get(scene.get("beat", "")))
     fps = base_fps
-    if final:
+    if fight:
+        frames = action.frames(pictures, shots, size, duration=float(scene["duration"]), beat=scene.get("beat", ""),
+                               seed=int(scene.get("seed", 0)))
+        fps = action.FPS
+    elif final:
         frames = interpolate(frames, 2)
         fps = 24
     if enhanced:
@@ -250,6 +299,85 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
             "qa": qa, "metrics": metrics, "notes": notes, "generator": kf.generator, "fps": fps, "frames": count}
 
 
+async def _collect_takes(state: dict[str, Any], ctx: RenderContext) -> None:
+    """Buy the missing performances (all sent first, so they are made side by side) and gather every clip."""
+    import httpx  # noqa: PLC0415
+
+    folder = ctx.workdir / "takes"
+
+    async def save() -> None:
+        await _save(state, ctx)
+
+    waiting = []
+    http = ctx.http or httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15))
+    problem: acting.ActingError | None = None
+    try:
+        for scene in state["scenes"]:
+            _check(ctx)
+            key = acting.take_key(state, scene)
+            path = folder / f"{key}.mp4"
+            if not path.is_file() and ctx.load_take:
+                data = await ctx.load_take(key)
+                if data:
+                    folder.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
+            if path.is_file():
+                continue
+            if (scene.get("take") or {}).get("key") == key:
+                scene.pop("take")      # the kept clip is gone; the money check below decides what happens
+            link = None
+            if scene.get("pictures"):
+                link = ctx.picture_link(scene["pictures"][0]) if ctx.picture_link else None
+                if not link:
+                    raise acting.ActingError("This server has no public https address, so the scene's picture can't be sent.")
+            try:
+                await acting.start(state, scene, save, link, http)
+            except acting.ActingError as exc:   # collect what was already bought before stopping
+                problem = exc
+                break
+            _event(state, f"Scene {scene['id']} was sent to {acting.ACTORS[state['actor']['key']].name}.")
+            waiting.append((scene, path, key))
+        for scene, path, key in waiting:
+            try:
+                await acting.finish(state, scene, save, path, lambda: _check(ctx), http)
+            except acting.ActingError as exc:
+                problem = problem or exc
+                continue
+            if ctx.save_take:
+                await ctx.save_take(key, path.read_bytes())
+            await save()
+    finally:
+        if ctx.http is None:
+            await http.aclose()
+    if isinstance(problem, acting.NeedsApproval):
+        _event(state, str(problem))
+        state["status"] = "awaiting_approval"
+        await save()
+        raise ApprovalRequired(estimate(state))
+    if problem:
+        raise problem
+
+
+def _edit_take(state: dict[str, Any], scene: dict[str, Any], ctx: RenderContext, size: tuple[int, int],
+               lines: dict[str, Any]) -> dict[str, Any]:
+    """Blocking: fit a performed clip to the film and mix its sound with Flow's narration."""
+    work = ctx.workdir / "scenes" / scene["id"]
+    work.mkdir(parents=True, exist_ok=True)
+    raw = ctx.workdir / "takes" / f"{acting.take_key(state, scene)}.mp4"
+    metrics: dict[str, Any] = {}
+    with measure(metrics, "voice_mix"):
+        audio = sound.mix_scene(scene, lines, work)
+    clip = work / f"clip-v{scene.get('version', 1)}.mp4"
+    with measure(metrics, "motion_and_encode"):
+        heard = composer.fit_take(raw, Path(audio["path"]), size, clip, duration=float(scene["duration"]),
+                                  own_sound=state["actor"]["voice"] == "actor", narrated=bool(lines["parts"]),
+                                  preview=ctx.quality == "preview")
+    notes = [] if heard or state["actor"]["voice"] != "actor" else ["The performed clip came without sound."]
+    qa = quality.check_scene({**scene, "shots": 1, "camera": "performed"}, clip, size, audio)
+    return {"clip": str(clip), "audio": {k: v for k, v in audio.items() if k != "envelope"}, "qa": qa, "metrics": metrics,
+            "notes": notes, "generator": acting.ACTORS[state["actor"]["key"]].model, "fps": composer.FPS}
+
+
 async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | None = None) -> dict[str, Any]:
     """Produce every scene that is new, changed or failed, then edit and export."""
     started = time.perf_counter()
@@ -263,7 +391,8 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
         _event(state, "Waiting for your approval before any paid generation.")
         await _save(state, ctx)
         raise ApprovalRequired(est)
-    if state.get("provider", "flow-native") != "flow-native":
+    performed = state.get("provider") == acting.PROVIDER
+    if state.get("provider", "flow-native") != "flow-native" and not performed:
         state["status"] = "failed"
         _event(state, f"{state['provider']} has no adapter yet; switch to flow-native.")
         await _save(state, ctx)
@@ -273,7 +402,7 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
     await _save(state, ctx)
     size = _out_size(state, ctx.quality)
     generator = ctx.generator or pick_image_generator()
-    state["metrics"]["generator"] = getattr(generator, "id", "unknown")
+    state["metrics"]["generator"] = acting.ACTORS[state["actor"]["key"]].name if performed else getattr(generator, "id", "unknown")
     try:
         # Characters: reference sheets are the visual memory for consistency checks.
         refs = {}
@@ -293,7 +422,8 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
         with measure(m, "voice"):
             for s in state["scenes"]:
                 voice_lines[s["id"]] = await asyncio.to_thread(
-                    sound.synthesize_lines, s, state["characters"], ctx.workdir / "voice" / s["id"],
+                    sound.synthesize_lines, {**s, "dialogue": []} if performed and state["actor"]["voice"] == "actor" else s,
+                    state["characters"], ctx.workdir / "voice" / s["id"],
                     language=state["language"])
             n = len(state["scenes"])
             total = state["duration"] + composer.TRANSITION_SECONDS * (n - 1)
@@ -308,19 +438,26 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
             planned = [float(s["duration"]) for s in state["scenes"]]
             roomy = sound.make_room_for_speech(
                 planned, [voice_lines[s["id"]]["speech_seconds"] for s in state["scenes"]])
-            if roomy != planned:
+            if roomy != planned and not performed:   # a performed scene lasts as long as its clip
                 for s, d in zip(state["scenes"], roomy):
                     s["duration"] = d
                 state["duration"] = round(sum(roomy) - composer.TRANSITION_SECONDS * (n - 1), 2)
                 _event(state, f"The film is now {state['duration']:.0f}s long, so every line is heard in full.")
         backend = next((v["voice_backend"] for v in voice_lines.values() if v["voice_backend"]), None)
         state["stages"]["voice"] = {"status": "done", "backend": backend or "none"}
+        voice_credit = sound.NEURAL_CREDIT if backend == "piper" else ""
         await _save(state, ctx)
+        if performed:
+            await _collect_takes(state, ctx)
         # Scenes: skip unchanged scenes whose clip still exists (cache / resume).
         with measure(m, "scenes"):
             for scene in state["scenes"]:
                 _check(ctx)
                 fp = scene_fingerprint(scene, state["characters"], ctx.quality)
+                if voice_lines[scene["id"]]["voice_backend"] == "piper":   # scenes voiced by the old engine are redone
+                    fp += "+piper"
+                if performed:
+                    fp += acting.take_key(state, scene)
                 clip = Path(scene.get("clip") or "")
                 if scene.get("status") == "done" and scene.get("fingerprint") == fp and clip.is_file():
                     scene["cached"] = True
@@ -333,8 +470,11 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
                     scene["status"] = "rendering"
                     await _save(state, ctx)
                     try:
-                        out = await asyncio.to_thread(_produce_scene, state, scene, ctx, size,
-                                                      voice_lines[scene["id"]], refs, generator)
+                        if performed:
+                            out = await asyncio.to_thread(_edit_take, state, scene, ctx, size, voice_lines[scene["id"]])
+                        else:
+                            out = await asyncio.to_thread(_produce_scene, state, scene, ctx, size,
+                                                          voice_lines[scene["id"]], refs, generator)
                     except Cancelled:
                         raise
                     except Exception as exc:  # noqa: BLE001
@@ -345,7 +485,7 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
                         scene["status"] = "done"
                         scene["fingerprint"] = fp
                         break
-                    if scene["attempts"] > ctx.max_retries:
+                    if performed or scene["attempts"] > ctx.max_retries:   # the same clip would fail the same way
                         scene["status"] = "failed"
                         _event(state, f"Scene {scene['id']} failed after {scene['attempts']} attempts: "
                                       + "; ".join(out["qa"]["issues"]))
@@ -364,9 +504,15 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
         # Editing and export.
         version = len(state["versions"]) + 1
         out_path = ctx.workdir / f"{state['id'][:8]}-v{version}.mp4"
+        music = None
+        if state["mode"] == "action" or performed:
+            music = ctx.workdir / "music.wav"
+            await asyncio.to_thread(score.music, state["scenes"], composer.start_times(state["scenes"]),
+                                    state["duration"], music)
         with measure(m, "editing"):
             result = await asyncio.to_thread(composer.assemble, [Path(s["clip"]) for s in state["scenes"]],
-                                             state["scenes"], size, out_path, preview=ctx.quality != "final")
+                                             state["scenes"], size, out_path,
+                                             preview=ctx.quality != "final", credit=voice_credit, music=music)
         state["stages"]["editing"] = {"status": "done"}
         with measure(m, "quality"):
             qa = await asyncio.to_thread(quality.check_export, out_path, target_seconds=state["duration"], size=size)
@@ -380,7 +526,7 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
         state["status"] = "done" if qa["passed"] else "failed"
         m["total_seconds"] = round(time.perf_counter() - started, 2)
         m["peak_rss_mb"] = peak_rss_mb()
-        state["cost"]["ledger"].append({"at": _now(), "provider": "flow-native", "usd": 0.0,
+        state["cost"].setdefault("ledger", []).append({"at": _now(), "provider": "flow-native", "usd": 0.0,
                                         "seconds": result["duration"], "note": "local engines"})
         record_benchmark(state["metrics"]["generator"], f"render-{ctx.quality}", {
             "seconds_of_video": result["duration"], "wall_seconds": m["total_seconds"],
