@@ -75,7 +75,7 @@ async def plan(state: dict[str, Any], *, llm: LLM | None = None, previous: dict[
     state["stages"]["idea"] = {"status": "done"}
     with measure(m, "script"):
         script = await write_script(state["idea"], n_scenes=state["n_scenes"], language=state["language"],
-                                    mode=state["mode"], llm=llm, previous=previous)
+                                    mode=state["mode"], llm=llm, previous=previous, duration=state["duration"])
     state["script"] = {k: script[k] for k in ("title", "logline", "writer", "ai_failed")}
     state["title"] = state["title"] or script["title"]
     state["characters"] = script["characters"]
@@ -283,12 +283,22 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
                     language=state["language"])
             n = len(state["scenes"])
             total = state["duration"] + composer.TRANSITION_SECONDS * (n - 1)
-            if not state["versions"]:
+            if not state["versions"] and not state.get("timed"):
                 # First cut: scene lengths follow the speech. Later cuts keep them,
                 # so editing one scene never forces the others to be produced again.
                 fitted = sound.fit_durations([voice_lines[s["id"]]["speech_seconds"] for s in state["scenes"]], total)
                 for s, d in zip(state["scenes"], fitted):
                     s["duration"] = d
+                state["timed"] = True   # a resumed render keeps the lengths of its finished scenes
+            # A sentence must never be cut: the film gets longer instead.
+            planned = [float(s["duration"]) for s in state["scenes"]]
+            roomy = sound.make_room_for_speech(
+                planned, [voice_lines[s["id"]]["speech_seconds"] for s in state["scenes"]])
+            if roomy != planned:
+                for s, d in zip(state["scenes"], roomy):
+                    s["duration"] = d
+                state["duration"] = round(sum(roomy) - composer.TRANSITION_SECONDS * (n - 1), 2)
+                _event(state, f"The film is now {state['duration']:.0f}s long, so every line is heard in full.")
         backend = next((v["voice_backend"] for v in voice_lines.values() if v["voice_backend"]), None)
         state["stages"]["voice"] = {"status": "done", "backend": backend or "none"}
         await _save(state, ctx)

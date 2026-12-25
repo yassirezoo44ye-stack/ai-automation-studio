@@ -106,6 +106,7 @@ def synthesize_lines(scene: dict[str, Any], characters: list[dict[str, Any]], wo
 
 GAP = 0.25
 LEAD_IN = 0.3
+TAIL = 0.5   # the crossfade into the next scene; speech ends before it
 
 
 def fit_durations(speech: list[float], total: float, minimum: float = 3.0) -> list[float]:
@@ -117,15 +118,33 @@ def fit_durations(speech: list[float], total: float, minimum: float = 3.0) -> li
     return out
 
 
+COMFORT_TEMPO = 1.15     # speech this much faster still sounds natural
+MAX_TEMPO = 1.35
+MAX_FILM_SECONDS = 180.0
+
+
+def make_room_for_speech(durations: list[float], speech: list[float]) -> list[float]:
+    """Lengthen the scenes whose speech would be rushed or cut; never shorten one."""
+    out = durations
+    for tempo in (COMFORT_TEMPO, MAX_TEMPO):   # a long film speaks faster before it grows without end
+        out = [
+            round(s / tempo + LEAD_IN + TAIL + 0.1, 2) if s > (d - LEAD_IN - TAIL) * (tempo + 0.05) else d
+            for d, s in zip(durations, speech)
+        ]
+        if sum(out) <= MAX_FILM_SECONDS:
+            return out
+    return durations if sum(durations) >= MAX_FILM_SECONDS else out
+
+
 def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path) -> dict[str, Any]:
     """Mix speech, ambience and limiter into the scene's final WAV."""
     dur = float(scene["duration"])
     parts = lines["parts"]
     speech_len = lines["speech_seconds"]
     tempo = 1.0
-    budget = dur - LEAD_IN - 0.2
+    budget = dur - LEAD_IN - TAIL
     if speech_len > budget > 0:
-        tempo = min(1.35, speech_len / budget)
+        tempo = min(MAX_TEMPO, speech_len / budget)
     env = [0.0] * int(dur * 25 + 1)
     speakers: list[str] = []
     voice_track = work / "voice.wav"
@@ -161,4 +180,4 @@ def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path) -> dict[
         "-map", "[m]", "-t", f"{dur:.3f}", "-ar", str(RATE), "-ac", "1", str(final))
     return {"path": str(final), "voice_backend": lines.get("voice_backend"), "tempo": round(tempo, 3),
             "speech_seconds": round(speech_len / tempo, 2), "envelope": env, "speakers": speakers,
-            "fits": speech_len / tempo <= dur - LEAD_IN}
+            "fits": speech_len / tempo <= budget + 0.05}

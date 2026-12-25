@@ -230,7 +230,7 @@ def test_real_render_cache_regenerate_and_outage(tmp_path, monkeypatch):
     assert state["status"] == "done", state["events"]
     v = state["versions"][-1]
     info = composer.probe(Path(v["path"]))
-    assert abs(float(info["format"]["duration"]) - 8) < 0.6
+    assert abs(float(info["format"]["duration"]) - state["duration"]) < 0.6 and state["duration"] >= 8
     assert {s["codec_type"] for s in info["streams"]} == {"video", "audio"}
     assert all("used flow-procedural" in s["notes"][0] for s in state["scenes"])   # provider outage handled
     assert state["cost"]["spent_usd"] == 0.0 and saves
@@ -373,3 +373,43 @@ def test_file_cache_is_not_counted_as_used_memory(tmp_path):
     (tmp_path / "memory.stat").write_text("anon 5\ninactive_file 1000\n")
     assert _file_cache(str(tmp_path / "memory.max")) == 1000
     assert _file_cache(str(tmp_path / "missing" / "memory.max")) == 0
+
+
+# ── Speech is never cut ──────────────────────────────────────────────────────
+
+def test_scenes_grow_until_their_speech_fits():
+    speech = [18.0, 4.0]
+    out = sound.make_room_for_speech([10.0, 10.0], speech)
+    assert out[1] == 10.0 and speech[0] / (out[0] - sound.LEAD_IN - sound.TAIL) <= 1.2
+    assert sound.make_room_for_speech([20.0, 10.0], speech) == [20.0, 10.0]
+
+
+def test_a_very_long_film_speaks_faster_but_is_still_not_cut():
+    speech = [18.0] * 12
+    out = sound.make_room_for_speech([10.0] * 12, speech)
+    assert sum(out) <= sound.MAX_FILM_SECONDS
+    assert all(s / (d - sound.LEAD_IN - sound.TAIL) <= sound.MAX_TEMPO for s, d in zip(speech, out))
+
+
+def test_writer_is_told_how_much_can_be_said():
+    asked = []
+
+    async def llm(system, user):
+        asked.append(user)
+        return '{"title": "T", "characters": [], "scenes": [{"title": "S", "narration": "x"}]}'
+
+    asyncio.run(write_script("topic", n_scenes=5, llm=llm, duration=60))
+    assert "at most 123 characters" in asked[0]
+
+
+@pytest.mark.skipif(not (HAS_FFMPEG and shutil.which("espeak-ng")), reason="Requires FFmpeg and eSpeak NG")
+def test_real_speech_longer_than_the_film_is_heard_in_full(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLOW_VIDEO_WORKDIR", str(tmp_path / "bench"))
+    state = plan_state(duration=8, scenes=2)
+    for scene in state["scenes"]:
+        scene["narration"] = "تؤثر المخدرات مباشرة على الدماغ وتسبب مشاكل في القلب والنوم وضعف المناعة وتدهور الكبد."
+    asyncio.run(pipeline.render(state, pipeline.RenderContext(workdir=tmp_path / "w")))
+    assert state["status"] == "done", state["events"]
+    assert all(s["audio"]["fits"] for s in state["scenes"])
+    assert not any("may be cut" in w for s in state["scenes"] for w in s["qa"]["warnings"])
+    assert state["duration"] > 8 and state["versions"][-1]["duration"] == pytest.approx(state["duration"], abs=0.1)

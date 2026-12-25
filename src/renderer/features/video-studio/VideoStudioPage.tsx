@@ -248,6 +248,7 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
           {LIGHTS.map(l => <option key={l} value={l}>{t(`lights.${l}`)}</option>)}</select></label>
       </div>
       {scene.qa && !scene.qa.passed && <p role="status" className="vs-error">{scene.qa.issues.join(" · ")}</p>}
+      {scene.qa?.warnings?.some(w => w.includes("may be cut")) && <p role="status" className="vs-error">{t("speechCut")}</p>}
       <div className="vs-actions">
         <button type="button" disabled={busy || !dirty} onClick={() => onSave({ narration, camera, lighting, ...(linesChanged ? { dialogue } : {}) })}>{t("saveScene")}</button>
         <button type="button" disabled={busy} onClick={onRegenerate}>{t("regenerate")}</button>
