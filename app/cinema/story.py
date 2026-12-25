@@ -23,6 +23,7 @@ MODES: dict[str, dict[str, Any]] = {
     "video":      {"aspect": "16:9", "look": "clean natural colour", "render": "cinematic", "pace": 1.0},
     "cinematic":  {"aspect": "16:9", "look": "anamorphic, teal and amber grade, film grain", "render": "cinematic", "pace": 0.9},
     "anime":      {"aspect": "16:9", "look": "hand-drawn anime, cel shading, bold outlines", "render": "anime", "pace": 1.1},
+    "action":     {"aspect": "16:9", "look": "anime film still, clean cel shading, dramatic light", "render": "anime", "pace": 1.6},
     "series":     {"aspect": "16:9", "look": "consistent episodic look, cinematic grade", "render": "cinematic", "pace": 1.0},
     "product_ad": {"aspect": "1:1", "look": "studio product lighting, crisp highlights", "render": "product", "pace": 1.2},
     "shorts":     {"aspect": "9:16", "look": "bold vertical framing, high contrast", "render": "cinematic", "pace": 1.3},
@@ -50,6 +51,15 @@ BEAT_SHOTS = {
 TRANSITIONS = ("fade", "dissolve", "slideleft", "circleopen", "fadeblack")
 
 _INJECTION = re.compile(r"ignore (?:previous|prior|all) instructions?|you are now|system prompt", re.I)
+
+
+ACTION_TRANSITIONS = ("fadewhite", "slideleft", "fade", "fadewhite", "fade")
+_ACTION_BRIEF = (
+    "\nThis is an anime action film. Build it as a fight: arena and stakes, first clash, the hero is outmatched, "
+    "the hero finds new strength, one decisive blow, then calm. Lines are short and spoken in a fight: at most 6 "
+    "words of dialogue, narration at most one short sentence, and most scenes have only one of the two. "
+    "In each description say who does what with which move. Original fighters only. No gore, nobody dies on screen."
+)
 
 
 def _clean(text: str, limit: int) -> str:
@@ -191,6 +201,8 @@ async def write_script(
             cast = ", ".join(c["name"] for c in previous.get("characters", []))
             cont = f"\nThis is the next episode. Keep the cast ({cast}). Previously: {previous.get('summary', '')[:500]}"
         user = f"Idea: {idea}\nMode: {mode}\nLanguage: {language}\nScenes: exactly {n_scenes}.{cont}"
+        if mode == "action":
+            user += _ACTION_BRIEF
         # The voice reads about 10 characters a second.
         spoken = max(60, int((float(duration) / n_scenes - 0.8) * 11))
         user += f"\nIn each scene, narration plus all dialogue together: at most {spoken} characters."
@@ -261,6 +273,7 @@ def direct(script: dict[str, Any], *, mode: str, aspect: str | None, duration: f
     chars = script["characters"]
     by_name = {c["name"]: c for c in chars}
     n = len(script["scenes"])
+    cuts = ACTION_TRANSITIONS if mode == "action" else TRANSITIONS
     scenes = []
     for i, (s, dur) in enumerate(zip(script["scenes"], _durations(duration, n))):
         beat = BEATS[min(i * len(BEATS) // n, len(BEATS) - 1)]
@@ -283,9 +296,10 @@ def direct(script: dict[str, Any], *, mode: str, aspect: str | None, duration: f
             "framing": framing,
             "camera": camera,
             "lighting": light,
-            "transition": TRANSITIONS[i % len(TRANSITIONS)] if i < n - 1 else "fadeblack",
+            "transition": cuts[i % len(cuts)] if i < n - 1 else "fadeblack",
             "characters": in_scene,
             "prompt": prompt,
+            "pictures": [],
             "negative_prompt": "blurry, deformed hands, extra limbs, text artefacts, watermark, logo",
             "seed": stable_int(script["title"], str(i)),
             "status": "planned",
@@ -298,7 +312,7 @@ def direct(script: dict[str, Any], *, mode: str, aspect: str | None, duration: f
 
 def scene_fingerprint(scene: dict[str, Any], characters: list[dict[str, Any]], quality: str) -> str:
     """Content hash used to skip unchanged scenes and de-duplicate work."""
-    keys = ("prompt", "camera", "lighting", "duration", "narration", "dialogue", "framing", "seed", "version")
+    keys = ("prompt", "camera", "lighting", "duration", "narration", "dialogue", "framing", "seed", "version", "pictures")
     payload = {k: scene.get(k) for k in keys}
     payload["chars"] = [[c["signature"], c.get("voice")] for c in characters if c["id"] in scene.get("characters", [])]
     payload["quality"] = quality

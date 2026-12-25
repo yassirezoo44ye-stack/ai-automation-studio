@@ -82,6 +82,18 @@ class RenderQueue:
                 continue
             await self.execute(job, store)
 
+    @staticmethod
+    async def _fetch_pictures(job: Job, store, state: dict[str, Any], folder: Path) -> None:
+        """The owner's pictures live in the database; the render needs them as files."""
+        for picture in {p for s in state.get("scenes", []) for p in s.get("pictures") or []}:
+            path = folder / f"{picture}.jpg"
+            if path.is_file():
+                continue
+            data = await store.get_picture(job.org, job.user, job.project_id, picture)
+            if data:
+                folder.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+
     async def execute(self, job: Job, store) -> None:
         job.status = "running"
         try:
@@ -108,6 +120,7 @@ class RenderQueue:
             ctx = pipeline.RenderContext(
                 workdir=workdir_root() / job.project_id, checkpoint=checkpoint,
                 cancelled=lambda: job.project_id in self.cancel_flags, quality=job.quality)
+            await self._fetch_pictures(job, store, state, ctx.workdir / "pictures")
             state = await pipeline.render(state, ctx, only=job.only)
             if state["status"] == "done" and state["versions"]:
                 v = state["versions"][-1]

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type * as Api from "../../shared/utils/api";
-import { apiJSON } from "../../shared/utils/api";
+import { apiFetch, apiJSON } from "../../shared/utils/api";
 import { VideoStudio } from "./VideoStudioPage";
 import i18n from "../../i18n";
 
@@ -88,4 +88,24 @@ it("changes a character's voice", async () => {
 it("asks for an organization first", () => {
   render(<VideoStudio orgId={null} />);
   expect(screen.getByText("Choose an organization to open the Video Studio.")).toBeInTheDocument();
+});
+
+it("adds pictures to an action scene and shows them", async () => {
+  const action = { ...project, mode: "action", scenes: [{ ...project.scenes[0], pictures: ["pic-1"] }] };
+  json.mockImplementation(async (path: string) => {
+    if (path.endsWith("/projects")) return [{ id: "p1", title: project.title, mode: "action", status: "planned", duration: 30, scenes: 1, versions: 0 }];
+    if (path.endsWith("/projects/p1")) return action;
+    return [];
+  });
+  URL.createObjectURL = vi.fn(() => "blob:picture");
+  URL.revokeObjectURL = vi.fn();
+  const fetcher = vi.mocked(apiFetch);
+  fetcher.mockImplementation(async () => new Response("x", { status: 200 }));
+  render(<VideoStudio orgId="org-a" />);
+  fireEvent.click(await screen.findByRole("button", { name: /فانوس/ }));
+  expect(await screen.findByAltText("Picture 1")).toBeTruthy();
+  const file = new File(["x"], "a.png", { type: "image/png" });
+  fireEvent.change(screen.getByLabelText(/Add pictures \(3 left\)/), { target: { files: [file] } });
+  await waitFor(() => expect(fetcher.mock.calls.some(([path, init]) =>
+    String(path).endsWith("/projects/p1/scenes/s1/pictures") && init?.method === "POST" && init.body === file)).toBe(true));
 });

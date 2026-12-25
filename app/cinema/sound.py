@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from app.cinema import voices
+from app.cinema import score, voices
 from app.core.child_env import child_env
 
 RATE = 48000
@@ -165,8 +165,9 @@ def make_room_for_speech(durations: list[float], speech: list[float]) -> list[fl
     return durations if sum(durations) >= MAX_FILM_SECONDS else out
 
 
-def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path) -> dict[str, Any]:
-    """Mix speech, ambience and limiter into the scene's final WAV."""
+def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path,
+              cues: list[tuple[float, str]] | None = None) -> dict[str, Any]:
+    """Mix speech, ambience (or an action scene's effects) and limiter into the scene's final WAV."""
     dur = float(scene["duration"])
     parts = lines["parts"]
     speech_len = lines["speech_seconds"]
@@ -198,14 +199,17 @@ def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path) -> dict[
         _silence(voice_track, dur)
     tone = MOOD_TONE.get(scene.get("lighting", "day"), 110.0)
     bed = work / "bed.wav"
-    _ff("-f", "lavfi", "-i", f"anoisesrc=color=brown:amplitude=0.25:r={RATE}:d={dur:.3f}",
-        "-f", "lavfi", "-i", f"sine=f={tone}:r={RATE}:d={dur:.3f}",
-        "-filter_complex", "[0]lowpass=f=700,volume=0.35[n];[1]volume=0.05,tremolo=f=0.3:d=0.6[s];"
-        "[n][s]amix=inputs=2:normalize=0,afade=t=in:d=0.6,afade=t=out:st=" + f"{max(0.0, dur - 0.6):.3f}:d=0.6[b]",
-        "-map", "[b]", "-ac", "1", str(bed))
+    if cues is not None:
+        score.effects_track(cues, dur, bed)
+    else:
+        _ff("-f", "lavfi", "-i", f"anoisesrc=color=brown:amplitude=0.25:r={RATE}:d={dur:.3f}",
+            "-f", "lavfi", "-i", f"sine=f={tone}:r={RATE}:d={dur:.3f}",
+            "-filter_complex", "[0]lowpass=f=700,volume=0.35[n];[1]volume=0.05,tremolo=f=0.3:d=0.6[s];"
+            "[n][s]amix=inputs=2:normalize=0,afade=t=in:d=0.6,afade=t=out:st=" + f"{max(0.0, dur - 0.6):.3f}:d=0.6[b]",
+            "-map", "[b]", "-ac", "1", str(bed))
     final = work / "scene.wav"
     _ff("-i", str(voice_track), "-i", str(bed), "-filter_complex",
-        "[1]volume=0.5[b];[0][b]amix=inputs=2:normalize=0,alimiter=limit=0.95[m]",
+        f"[1]volume={0.8 if cues is not None else 0.5}[b];[0][b]amix=inputs=2:normalize=0,alimiter=limit=0.95[m]",
         "-map", "[m]", "-t", f"{dur:.3f}", "-ar", str(RATE), "-ac", "1", str(final))
     return {"path": str(final), "voice_backend": lines.get("voice_backend"), "tempo": round(tempo, 3),
             "speech_seconds": round(speech_len / tempo, 2), "envelope": env, "speakers": speakers,

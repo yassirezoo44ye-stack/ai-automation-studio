@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from app.cinema import model_lab, pipeline, providers, sound, voices
 from app.cinema.motion import CAPABILITIES as MOTION_CAPS
 from app.cinema.queue import QUEUE, Job
+from app.cinema.pictures import BadPicture, prepare
 from app.cinema.store import Conflict, PostgresStore
 from app.cinema.story import ASPECTS, MODES, build_character
 from app.core.rate_limit import ai_rate_limit, require_rate_limit
@@ -56,7 +57,7 @@ def _llm_for(ctx: OrgContext):
 class CreateProject(BaseModel):
     idea: str = Field(min_length=3, max_length=600)
     title: str = Field(default="", max_length=80)
-    mode: Literal["video", "cinematic", "anime", "series", "product_ad", "shorts"] = "cinematic"
+    mode: Literal["video", "cinematic", "anime", "action", "series", "product_ad", "shorts"] = "cinematic"
     aspect: Literal["16:9", "9:16", "1:1"] | None = None
     language: str = Field(default="ar", max_length=8)
     duration: float = Field(default=30, ge=6, le=300)
@@ -206,6 +207,72 @@ async def edit_scene(pid: uuid.UUID, scene_id: str, body: SceneEdit, ctx: Owner,
     except Conflict:
         raise HTTPException(409, "The project changed. Reload and try again.") from None
     return {k: v for k, v in scene.items() if k not in ("clip", "keyframe", "fingerprint")}
+
+
+MAX_UPLOAD = 12 * 1024 * 1024
+MAX_SCENE_PICTURES = 4
+
+
+@router.post("/projects/{pid}/scenes/{scene_id}/pictures", status_code=201)
+async def add_picture(pid: uuid.UUID, scene_id: str, request: Request, ctx: Owner, store: StoreDep):
+    """Add one picture to a scene. The request body is the image file itself."""
+    require_rate_limit(request, key_prefix="cinema_picture", max_calls=60)
+    if _busy(pid):
+        raise HTTPException(409, "Wait for the current render to finish or cancel it.")
+    state, rev = await _load(store, ctx, pid)
+    scene = next((s for s in state["scenes"] if s["id"] == scene_id), None)
+    if scene is None:
+        raise HTTPException(404, "Scene not found.")
+    if len(scene.get("pictures") or []) >= MAX_SCENE_PICTURES:
+        raise HTTPException(409, "A scene can hold four pictures. Remove one first.")
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(413, "The picture is larger than 12 MB.")
+    try:
+        picture = await asyncio.to_thread(prepare, bytes(data))
+    except BadPicture as exc:
+        raise HTTPException(422, str(exc)) from None
+    try:
+        picture_id = await store.add_picture(ctx.org_id, ctx.user_id, str(pid), picture)
+    except KeyError:
+        raise HTTPException(404, "Project not found.") from None
+    except Conflict:
+        raise HTTPException(409, "This project has no room for more pictures.") from None
+    pipeline.edit_scene(state, scene_id, {"pictures": [*(scene.get("pictures") or []), picture_id]})
+    try:
+        await store.save(ctx.org_id, ctx.user_id, state, rev)
+    except Conflict:
+        await store.delete_picture(ctx.org_id, ctx.user_id, str(pid), picture_id)
+        raise HTTPException(409, "The project changed. Reload and try again.") from None
+    return {"id": picture_id}
+
+
+@router.get("/projects/{pid}/pictures/{picture_id}")
+async def get_picture(pid: uuid.UUID, picture_id: uuid.UUID, ctx: Owner, store: StoreDep):
+    data = await store.get_picture(ctx.org_id, ctx.user_id, str(pid), str(picture_id))
+    if data is None:
+        raise HTTPException(404, "Picture not found.")
+    return Response(data, media_type="image/jpeg", headers={
+        "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
+@router.delete("/projects/{pid}/scenes/{scene_id}/pictures/{picture_id}", status_code=204)
+async def remove_picture(pid: uuid.UUID, scene_id: str, picture_id: uuid.UUID, ctx: Owner, store: StoreDep):
+    if _busy(pid):
+        raise HTTPException(409, "Wait for the current render to finish or cancel it.")
+    state, rev = await _load(store, ctx, pid)
+    scene = next((s for s in state["scenes"] if s["id"] == scene_id), None)
+    if scene is None or str(picture_id) not in (scene.get("pictures") or []):
+        raise HTTPException(404, "Picture not found.")
+    pipeline.edit_scene(state, scene_id, {"pictures": [p for p in scene["pictures"] if p != str(picture_id)]})
+    try:
+        await store.save(ctx.org_id, ctx.user_id, state, rev)
+    except Conflict:
+        raise HTTPException(409, "The project changed. Reload and try again.") from None
+    await store.delete_picture(ctx.org_id, ctx.user_id, str(pid), str(picture_id))
+    return Response(status_code=204)
 
 
 class VoiceChoice(BaseModel):

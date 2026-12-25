@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterator
 
-from app.cinema import composer, quality, sound, upscale, vision
-from app.cinema.generator import ProceduralGenerator, character_sheet, paint_character, pick_image_generator
+from app.cinema import action, composer, quality, score, sound, upscale, vision
+from app.cinema.generator import Keyframe, ProceduralGenerator, character_sheet, paint_character, pick_image_generator
 from app.cinema.model_lab import record_benchmark
 from app.cinema.motion import animate, grey, interpolate, track_motion
 from app.cinema.resources import measure, peak_rss_mb, probe
@@ -25,7 +25,8 @@ from app.cinema.story import ASPECTS, MODES, PREVIEW_SCALE, LLM, direct, scene_f
 from app.cinema import providers
 
 STAGES = ("idea", "script", "storyboard", "characters", "voice", "scenes", "editing", "quality", "export")
-EDITABLE = {"title", "description", "narration", "dialogue", "camera", "lighting", "framing", "transition", "prompt"}
+EDITABLE = {"title", "description", "narration", "dialogue", "camera", "lighting", "framing", "transition", "prompt",
+            "pictures"}
 PARTICLES = {"climax": "sparks", "rising": "dust", "resolution": None, "setup": None, "inciting": None}
 
 
@@ -176,6 +177,34 @@ def _out_size(state: dict[str, Any], quality_mode: str) -> tuple[int, int]:
     return w, h
 
 
+class PictureGenerator:
+    """Uses a picture the owner uploaded as the scene's keyframe."""
+    id = "your-pictures"
+
+    def __init__(self, picture: Any):
+        self.picture = picture
+
+    def keyframe(self, scene: dict[str, Any], characters: list[dict[str, Any]], *, size: tuple[int, int],
+                 style: str, overscan: float = 1.3) -> Keyframe:
+        from PIL import Image  # noqa: PLC0415
+
+        return Keyframe(Image.fromarray(action.load_picture(self.picture, size)), generator=self.id,
+                        seed=int(scene.get("seed", 0)))
+
+
+def _pictures(scene: dict[str, Any], ctx: RenderContext) -> list[Any]:
+    from PIL import Image  # noqa: PLC0415
+
+    out = []
+    for pid in scene.get("pictures") or []:
+        path = ctx.workdir / "pictures" / f"{pid}.jpg"
+        if not path.is_file():
+            raise FileNotFoundError("a picture of this scene is missing; upload it again")
+        with Image.open(path) as img:
+            out.append(img.convert("RGB"))
+    return out
+
+
 def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderContext, size: tuple[int, int],
                    lines: dict[str, Any], refs: dict[str, Any], generator: Any) -> dict[str, Any]:
     """Blocking: keyframe → motion → voice mix → encode → QA for one scene."""
@@ -185,8 +214,12 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     style = state["storyboard"]["render_style"]
     metrics: dict[str, Any] = {}
     notes = []
+    pictures = _pictures(scene, ctx)
+    fight = state["mode"] == "action"
     with measure(metrics, "keyframe"):
         try:
+            if pictures:   # the owner's own pictures come before anything Flow draws
+                generator = PictureGenerator(pictures[0])
             kf = generator.keyframe(scene, chars, size=size, style=style, overscan=1.3)
         except Exception as exc:  # noqa: BLE001 — provider outage: fall back to Flow's own painter
             notes.append(f"{getattr(generator, 'id', 'generator')} failed ({type(exc).__name__}); used flow-procedural")
@@ -201,9 +234,14 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
                 need, Image.LANCZOS)
         notes.append("keyframe upscaled with Real-ESRGAN")
     kf.flatten().save(work / "keyframe.png")
+    shots: list[action.Shot] = []
+    if fight:
+        pictures = pictures or [kf.flatten()]
+        shots = action.cut(float(scene["duration"]), len(pictures), scene.get("beat", ""), int(scene.get("seed", 0)))
+        scene["shots"] = len(shots)
     with measure(metrics, "voice_mix"):
-        audio = sound.mix_scene(scene, lines, work)
-    enhanced = ctx.quality == "enhanced" and upscale.available()
+        audio = sound.mix_scene(scene, lines, work, action.cues(shots, scene.get("beat", "")) if fight else None)
+    enhanced = ctx.quality == "enhanced" and upscale.available() and not fight
     final = ctx.quality == "final" or enhanced
     base_fps = 12
     # "enhanced": animate at a quarter of the size, then Real-ESRGAN brings every
@@ -215,7 +253,11 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
                                     out_size=motion_size, envelope=audio["envelope"], speakers=audio["speakers"],
                                     particles=PARTICLES.get(scene.get("beat", "")))
     fps = base_fps
-    if final:
+    if fight:
+        frames = action.frames(pictures, shots, size, duration=float(scene["duration"]), beat=scene.get("beat", ""),
+                               seed=int(scene.get("seed", 0)))
+        fps = action.FPS
+    elif final:
         frames = interpolate(frames, 2)
         fps = 24
     if enhanced:
@@ -367,10 +409,15 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
         # Editing and export.
         version = len(state["versions"]) + 1
         out_path = ctx.workdir / f"{state['id'][:8]}-v{version}.mp4"
+        music = None
+        if state["mode"] == "action":
+            music = ctx.workdir / "music.wav"
+            await asyncio.to_thread(score.music, state["scenes"], composer.start_times(state["scenes"]),
+                                    state["duration"], music)
         with measure(m, "editing"):
             result = await asyncio.to_thread(composer.assemble, [Path(s["clip"]) for s in state["scenes"]],
                                              state["scenes"], size, out_path,
-                                             preview=ctx.quality != "final", credit=voice_credit)
+                                             preview=ctx.quality != "final", credit=voice_credit, music=music)
         state["stages"]["editing"] = {"status": "done"}
         with measure(m, "quality"):
             qa = await asyncio.to_thread(quality.check_export, out_path, target_seconds=state["duration"], size=size)

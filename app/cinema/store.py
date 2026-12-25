@@ -14,6 +14,8 @@ MAX_RENDER_BYTES = 30 * 1024 * 1024
 KEEP_RENDERS = 3
 MAX_PROJECTS = 50
 MAX_CHARACTERS = 100
+MAX_PICTURES = 48           # per project: 12 scenes of 4
+MAX_PICTURE_BYTES = 2 * 1024 * 1024
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS cinema_projects (
@@ -48,6 +50,15 @@ CREATE TABLE IF NOT EXISTS cinema_characters (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_cinema_characters_owner ON cinema_characters(organization_id, user_id);
+CREATE TABLE IF NOT EXISTS cinema_pictures (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id uuid NOT NULL REFERENCES cinema_projects(id) ON DELETE CASCADE,
+    organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    picture bytea NOT NULL CHECK (octet_length(picture) BETWEEN 16 AND 2097152),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_cinema_pictures_project ON cinema_pictures(project_id);
 """
 
 INTERRUPT_SQL = """
@@ -71,6 +82,9 @@ class Store(Protocol):
     async def delete(self, org: str, user: str, pid: str) -> bool: ...
     async def add_render(self, org: str, user: str, pid: str, version: int, data: bytes, meta: dict[str, Any]) -> None: ...
     async def get_render(self, org: str, user: str, pid: str, version: int) -> bytes | None: ...
+    async def add_picture(self, org: str, user: str, pid: str, data: bytes) -> str: ...
+    async def get_picture(self, org: str, user: str, pid: str, picture: str) -> bytes | None: ...
+    async def delete_picture(self, org: str, user: str, pid: str, picture: str) -> bool: ...
     async def list_characters(self, org: str, user: str) -> list[dict[str, Any]]: ...
     async def save_character(self, org: str, user: str, profile: dict[str, Any]) -> dict[str, Any]: ...
     async def delete_character(self, org: str, user: str, cid: str) -> bool: ...
@@ -88,6 +102,7 @@ class MemoryStore:
         self.projects: dict[tuple[str, str, str], tuple[dict[str, Any], int]] = {}
         self.renders: dict[tuple[str, str, str, int], bytes] = {}
         self.characters: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
+        self.pictures: dict[tuple[str, str, str], dict[str, bytes]] = {}
 
     async def create(self, org, user, state):
         if sum(1 for k in self.projects if k[:2] == (org, user)) >= MAX_PROJECTS:
@@ -121,6 +136,22 @@ class MemoryStore:
 
     async def get_render(self, org, user, pid, version):
         return self.renders.get((org, user, pid, version))
+
+    async def add_picture(self, org, user, pid, data):
+        if (org, user, pid) not in self.projects:
+            raise KeyError(pid)
+        kept = self.pictures.setdefault((org, user, pid), {})
+        if len(kept) >= MAX_PICTURES:
+            raise Conflict("picture limit reached")
+        picture = str(uuid.uuid4())
+        kept[picture] = data
+        return picture
+
+    async def get_picture(self, org, user, pid, picture):
+        return self.pictures.get((org, user, pid), {}).get(picture)
+
+    async def delete_picture(self, org, user, pid, picture):
+        return self.pictures.get((org, user, pid), {}).pop(picture, None) is not None
 
     async def list_characters(self, org, user):
         return list(self.characters.get((org, user), {}).values())
@@ -231,6 +262,35 @@ class PostgresStore:
             return await conn.fetchval(
                 "SELECT video FROM cinema_renders WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 "
                 "AND version=$4", o, u, uuid.UUID(pid), version)
+
+    async def add_picture(self, org, user, pid, data):
+        o, u = self._ids(org, user)
+        p = uuid.UUID(pid)
+        async with self._pool().acquire() as conn, conn.transaction():
+            owned = await conn.fetchval(
+                "SELECT 1 FROM cinema_projects WHERE organization_id=$1 AND user_id=$2 AND id=$3 FOR UPDATE", o, u, p)
+            if not owned:
+                raise KeyError(pid)
+            if await conn.fetchval("SELECT count(*) FROM cinema_pictures WHERE project_id=$1", p) >= MAX_PICTURES:
+                raise Conflict("picture limit reached")
+            return str(await conn.fetchval(
+                "INSERT INTO cinema_pictures(project_id, organization_id, user_id, picture) VALUES($1,$2,$3,$4) "
+                "RETURNING id", p, o, u, data))
+
+    async def get_picture(self, org, user, pid, picture):
+        o, u = self._ids(org, user)
+        async with self._pool().acquire() as conn:
+            return await conn.fetchval(
+                "SELECT picture FROM cinema_pictures WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 AND id=$4",
+                o, u, uuid.UUID(pid), uuid.UUID(picture))
+
+    async def delete_picture(self, org, user, pid, picture):
+        o, u = self._ids(org, user)
+        async with self._pool().acquire() as conn:
+            res = await conn.execute(
+                "DELETE FROM cinema_pictures WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 AND id=$4",
+                o, u, uuid.UUID(pid), uuid.UUID(picture))
+        return res != "DELETE 0"
 
     async def list_characters(self, org, user):
         o, u = self._ids(org, user)

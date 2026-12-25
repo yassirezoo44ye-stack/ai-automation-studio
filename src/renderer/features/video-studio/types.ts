@@ -1,4 +1,4 @@
-export type Mode = "video" | "cinematic" | "anime" | "series" | "product_ad" | "shorts";
+export type Mode = "video" | "cinematic" | "anime" | "action" | "series" | "product_ad" | "shorts";
 export type Quality = "preview" | "final" | "enhanced";
 
 export interface Character {
@@ -9,7 +9,7 @@ export interface Line { character: string; line: string }
 export interface Scene {
   id: string; index: number; beat: string; title: string; description: string; narration: string;
   dialogue: Line[]; duration: number; framing: string; camera: string; lighting: string; transition: string;
-  characters: string[]; status: string; attempts: number; version: number; cached?: boolean; generator?: string;
+  characters: string[]; status: string; attempts: number; version: number; pictures?: string[]; cached?: boolean; generator?: string;
   qa?: { passed: boolean; issues: string[]; warnings: string[] };
 }
 export interface Version { n: number; quality: Quality; duration: number; bytes?: number; passed: boolean; stored?: boolean; created_at: string }

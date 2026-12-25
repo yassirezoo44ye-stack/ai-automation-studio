@@ -110,6 +110,7 @@ def captions_ass(scenes: list[dict[str, Any]], starts: list[float], size: tuple[
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+MAX_FILM_BYTES = 27 * 1024 * 1024   # the library keeps up to 30 MB
 JOIN_AT_ONCE = 4   # every clip in one ffmpeg call stays open and buffered in memory
 
 
@@ -156,9 +157,15 @@ def _join_parts(clips: list[Path], durs: list[float], transitions: list[str], ou
     return parts, part_durs, part_transitions
 
 
+def _size_cap(seconds: float) -> list[str]:
+    """Keep the film under the library's size limit; only busy, fast-cut films ever reach it."""
+    rate = int(MAX_FILM_BYTES * 8 / max(seconds, 1) / 1000) - 160
+    return ["-maxrate", f"{rate}k", "-bufsize", f"{rate}k"]
+
+
 def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, int], out: Path, *,
              captions: bool = True, upscale_to: tuple[int, int] | None = None, preview: bool = False,
-             credit: str = "") -> dict[str, Any]:
+             credit: str = "", music: Path | None = None) -> dict[str, Any]:
     """Join clips with crossfades, burn captions and export an MP4."""
     durs = [float(s["duration"]) for s in scenes]
     transitions = [s.get("transition", "fade") for s in scenes]
@@ -178,16 +185,28 @@ def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, i
             post.append(f"scale={upscale_to[0]}:{upscale_to[1]}:flags=lanczos,unsharp=5:5:0.6")
         post.append("fade=t=out:st=%.3f:d=0.6,format=yuv420p" % max(0.0, total - 0.6))
         filters.append(f"{v_last}{','.join(post)}[vout]")
-        _run([*_inputs(joined[0]), "-filter_complex_threads", "1", "-filter_complex", ";".join(filters),
-              "-map", "[vout]", "-map", a_last if len(joined[0]) > 1 else "0:a",
+        audio = a_last if len(joined[0]) > 1 else "0:a"
+        if music:   # the music steps back while someone speaks or a blow lands
+            source = audio if audio.startswith("[") else f"[{audio}]"
+            filters.append(f"{source}asplit=2[voice][key];[{len(joined[0])}:a]volume=0.55[m];"
+                           "[m][key]sidechaincompress=threshold=0.05:ratio=5:attack=15:release=350[duck];"
+                           "[voice][duck]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.93:level=0[aout]")
+            audio = "[aout]"
+        _run([*_inputs(joined[0]), *(["-i", str(music)] if music else []),
+              "-filter_complex_threads", "1", "-filter_complex", ";".join(filters),
+              "-map", "[vout]", "-map", audio,
               "-c:v", "libx264", "-preset", "veryfast" if preview else "medium", "-crf", "26" if preview else "20",
-              "-threads", "2", *(PREVIEW_X264 if preview else []), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+              "-threads", "2", *(PREVIEW_X264 if preview else []), *_size_cap(total), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
               *(["-metadata", f"comment={credit}"] if credit else []), "-t", f"{total:.3f}", str(out)], timeout=900)
     finally:
         for part in joined[0]:
             if part not in clips:
                 part.unlink(missing_ok=True)
     return {"path": str(out), "duration": round(total, 3), "starts": starts}
+
+
+def start_times(scenes: list[dict[str, Any]]) -> list[float]:
+    return _join_graph([float(s["duration"]) for s in scenes], ["fade"] * len(scenes))[3]
 
 
 def decode_check(path: Path) -> bool:
