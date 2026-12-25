@@ -424,6 +424,25 @@ class SaasFactoryPipeline:
         except Exception:
             pass  # notification is best-effort
 
+    async def _complete_json(self, req: CompletionRequest, org_id: str, user_id: str) -> dict[str, Any]:
+        """Ask for JSON; if the answer can't be parsed (usually cut off), ask once more.
+
+        Only unparseable text is retried. A readable answer is returned as it is,
+        so a security review is never re-run to get a better verdict.
+        """
+        resp = await self._gw.complete(req, org_id=org_id, user_id=user_id)
+        result = _extract_json(resp.content)
+        if set(result) != {"raw"}:
+            return result
+        retry = req.model_copy(update={
+            "max_tokens": (req.max_tokens or 2000) * 2,
+            "messages": [*req.messages, Message(
+                role="user", content="Return the complete answer as compact JSON only. Keep notes short. No markdown.",
+            )],
+        })
+        resp = await self._gw.complete(retry, org_id=org_id, user_id=user_id)
+        return _extract_json(resp.content)
+
     # ── Phase 1 — IDEA analysis ────────────────────────────────────────────────
 
     async def _phase_idea(
@@ -447,12 +466,11 @@ class SaasFactoryPipeline:
                 "You are a senior product analyst. Extract structured product intelligence. "
                 "Respond with valid JSON only — no markdown, no prose."
             ),
-            max_tokens=800,
+            max_tokens=2000,
             temperature=0.3,
             model="claude-haiku-4-5-20251001",
         )
-        resp = await self._gw.complete(req, org_id=org_id, user_id=user_id)
-        return _extract_json(resp.content)
+        return await self._complete_json(req, org_id, user_id)
 
     # ── Phase 2 — BLUEPRINT ────────────────────────────────────────────────────
 
@@ -669,12 +687,11 @@ class SaasFactoryPipeline:
                 "You are a QA engineer. Analyse the app spec and produce a concise test report. "
                 "Respond with valid JSON only."
             ),
-            max_tokens=600,
+            max_tokens=2500,
             temperature=0.2,
             model="claude-haiku-4-5-20251001",
         )
-        resp = await self._gw.complete(req, org_id=org_id, user_id=user_id)
-        result = _extract_json(resp.content)
+        result = await self._complete_json(req, org_id, user_id)
         result["app_id"] = app_id
         result["review_type"] = "ai_static_analysis"
         result["executed"] = False
@@ -708,12 +725,11 @@ class SaasFactoryPipeline:
                 "You are a security engineer specialised in SaaS security. "
                 "Respond with valid JSON only."
             ),
-            max_tokens=600,
+            max_tokens=2500,
             temperature=0.1,
             model="claude-haiku-4-5-20251001",
         )
-        resp = await self._gw.complete(req, org_id=org_id, user_id=user_id)
-        result = _extract_json(resp.content)
+        result = await self._complete_json(req, org_id, user_id)
         result["build_id"] = build.get("app_id")
         result["review_type"] = "ai_static_analysis"
         result["executed"] = False
