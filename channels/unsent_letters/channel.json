@@ -1,0 +1,47 @@
+{
+ "name": "رسالة لم تصل",
+ "about": "«رسالة لم تصل»: ساعي بريد اسمه مرسال يوصل الرسائل التي لم يجرؤ أصحابها على إرسالها. كل حلقة رسالة، وكل رسالة قضية من بيوتنا.",
+ "category": "EDUCATION",
+ "characters": [
+  {
+   "name": "مرسال",
+   "role": "lead",
+   "age": "elder",
+   "gender": "male",
+   "voice": "ar+m8:p35:s136",
+   "palette": [
+    "#1F6A70",
+    "#E3A23A",
+    "#C8452F"
+   ],
+   "appearance": "stout old postman, wide white winged moustache, teal cap with an envelope badge",
+   "outfit": "long teal coat, mustard leather satchel",
+   "look": {
+    "age": "elder",
+    "garment": "coat",
+    "hair": "bald",
+    "color": "#1F6A70",
+    "accent": "#E3A23A",
+    "skin": "#C98F62",
+    "hair_color": "#D9D4CF",
+    "cap": true,
+    "satchel": true,
+    "mustache": true
+   }
+  }
+ ],
+ "bible": {
+  "want": "أن يوصل كل رسالة في حقيبته قبل الفجر.",
+  "need": "أن يرسل رسالته هو.",
+  "fear": "أن يصل متأخرًا إلى من يحب.",
+  "contradiction": "شجاع مع رسائل الناس، جبان مع رسالته.",
+  "secret": "في جيبه رسالة قديمة إلى أخيه لم يرسلها قط، ولا تُفتح إلا في آخر الموسم.",
+  "rules": [
+   "لا يعظ: يحكي ويسأل، والمشاهد يستنتج.",
+   "لا شرير في القصة: كل طرف له سبب.",
+   "كل حلقة تنتهي بفعل صغير يقدر عليه المشاهد اليوم.",
+   "لا أشخاص حقيقيون ولا أحداث جارية ولا سياسة ولا دين ولا أرقام بلا مصدر.",
+   "لا وصف لإيذاء النفس أو العنف. القضية الحساسة تُذكر معها جهة مساعدة."
+  ]
+ }
+}

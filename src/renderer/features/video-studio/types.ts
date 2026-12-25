@@ -1,4 +1,4 @@
-export type Mode = "video" | "cinematic" | "anime" | "series" | "product_ad" | "shorts";
+export type Mode = "video" | "cinematic" | "anime" | "series" | "product_ad" | "shorts" | "cartoon";
 export type Quality = "preview" | "final" | "enhanced";
 
 export interface Character {

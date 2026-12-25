@@ -171,18 +171,21 @@ def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path) -> dict[
     parts = lines["parts"]
     speech_len = lines["speech_seconds"]
     tempo = 1.0
-    budget = dur - LEAD_IN - TAIL
+    lead = float(scene.get("lead_in", LEAD_IN))
+    budget = dur - lead - TAIL
     if speech_len > budget > 0:
         tempo = min(MAX_TEMPO, speech_len / budget)
     env = [0.0] * int(dur * 25 + 1)
     speakers: list[str] = []
+    turns: list[dict[str, Any]] = []      # who speaks when: captions and acting follow it
     voice_track = work / "voice.wav"
     if parts:
-        inputs, filters, t = [], [], LEAD_IN
+        inputs, filters, t = [], [], lead
         for i, part in enumerate(parts):
             inputs += ["-i", part["path"]]
             delay = int(t * 1000)
             filters.append(f"[{i}]atempo={tempo:.3f},adelay={delay}|{delay}[a{i}]")
+            turns.append({"who": part["who"], "start": round(t, 3), "end": round(t + part["seconds"] / tempo, 3)})
             if part["who"]:
                 speakers.append(part["who"])
                 start = t * 25
@@ -205,8 +208,8 @@ def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path) -> dict[
         "-map", "[b]", "-ac", "1", str(bed))
     final = work / "scene.wav"
     _ff("-i", str(voice_track), "-i", str(bed), "-filter_complex",
-        "[1]volume=0.5[b];[0][b]amix=inputs=2:normalize=0,alimiter=limit=0.95[m]",
+        f"[1]volume={float(scene.get('bed', 0.5)):.2f}[b];[0][b]amix=inputs=2:normalize=0,alimiter=limit=0.95[m]",
         "-map", "[m]", "-t", f"{dur:.3f}", "-ar", str(RATE), "-ac", "1", str(final))
     return {"path": str(final), "voice_backend": lines.get("voice_backend"), "tempo": round(tempo, 3),
-            "speech_seconds": round(speech_len / tempo, 2), "envelope": env, "speakers": speakers,
+            "speech_seconds": round(speech_len / tempo, 2), "envelope": env, "speakers": speakers, "turns": turns,
             "fits": speech_len / tempo <= budget + 0.05}

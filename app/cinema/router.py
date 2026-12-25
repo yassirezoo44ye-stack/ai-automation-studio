@@ -56,7 +56,7 @@ def _llm_for(ctx: OrgContext):
 class CreateProject(BaseModel):
     idea: str = Field(min_length=3, max_length=600)
     title: str = Field(default="", max_length=80)
-    mode: Literal["video", "cinematic", "anime", "series", "product_ad", "shorts"] = "cinematic"
+    mode: Literal["video", "cinematic", "anime", "series", "product_ad", "shorts", "cartoon"] = "cinematic"
     aspect: Literal["16:9", "9:16", "1:1"] | None = None
     language: str = Field(default="ar", max_length=8)
     duration: float = Field(default=30, ge=6, le=300)
