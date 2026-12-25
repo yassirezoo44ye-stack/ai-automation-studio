@@ -72,6 +72,19 @@ it("fixes one line of dialogue and leaves the other as it was", async () => {
   expect(JSON.parse(String(patch?.[1]?.body)).dialogue).toEqual([{ character: "سلمى", line: "جملة صحيحة" }, dialogue[1]]);
 });
 
+it("changes a character's voice", async () => {
+  const base = json.getMockImplementation()!;
+  json.mockImplementation(async (path: string, init?: RequestInit) => path.endsWith("/characters/c1") ? {} : base(path, init));
+  render(<VideoStudio orgId="org-a" />);
+  fireEvent.change(await screen.findByPlaceholderText("One or two sentences about your story"), { target: { value: "A lighthouse story" } });
+  fireEvent.click(screen.getByRole("button", { name: "Plan the film" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Characters" }));
+  expect(screen.getByRole("button", { name: "Listen" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Voice"), { target: { value: "woman-2" } });
+  await waitFor(() => expect(json).toHaveBeenCalledWith("/api/cinema/projects/p1/characters/c1",
+    expect.objectContaining({ method: "PATCH", body: JSON.stringify({ voice_id: "woman-2" }) })));
+});
+
 it("asks for an organization first", () => {
   render(<VideoStudio orgId={null} />);
   expect(screen.getByText("Choose an organization to open the Video Studio.")).toBeInTheDocument();

@@ -19,6 +19,7 @@ from typing import Any
 
 import numpy as np
 
+from app.cinema import voices
 from app.core.child_env import child_env
 
 RATE = 48000
@@ -48,8 +49,8 @@ def speak(text: str, out: Path, *, voice: str = "ar", language: str = "ar") -> s
                        input=text, text=True, encoding="utf-8", check=True, timeout=120, env=child_env())
     elif backend == "espeak-ng":
         lang = "ar" if language.startswith("ar") else "en"
-        variant = voice.split("+", 1)[1] if "+" in voice else ""
-        subprocess.run(["espeak-ng", "-v", f"{lang}+{variant}" if variant else lang, "-s", "165",
+        variant, pitch, speed = voices.parse(voice)
+        subprocess.run(["espeak-ng", "-v", f"{lang}+{variant}" if variant else lang, "-p", str(pitch), "-s", str(speed),
                         "-w", str(raw), text], check=True, timeout=60, capture_output=True, env=child_env())
     else:
         return None
@@ -120,7 +121,7 @@ def fit_durations(speech: list[float], total: float, minimum: float = 3.0) -> li
 
 COMFORT_TEMPO = 1.15     # speech this much faster still sounds natural
 MAX_TEMPO = 1.35
-MAX_FILM_SECONDS = 180.0
+MAX_FILM_SECONDS = 360.0
 
 
 def make_room_for_speech(durations: list[float], speech: list[float]) -> list[float]:

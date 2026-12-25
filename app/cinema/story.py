@@ -14,6 +14,8 @@ import logging
 import re
 from typing import Any, Awaitable, Callable
 
+from app.cinema import voices
+
 log = logging.getLogger(__name__)
 LLM = Callable[[str, str], Awaitable[str]]   # (system, user) -> text
 
@@ -96,7 +98,7 @@ def build_character(raw: dict[str, Any], index: int = 0) -> dict[str, Any]:
         "appearance": appearance,
         "outfit": outfit,
         "palette": palette,
-        "voice": _clean(raw.get("voice") or ("ar+m3" if index % 2 == 0 else "ar+f3"), 20),
+        "voice": _clean(raw.get("voice") or voices.choose(raw, set()), 20),
         "expressions": ["neutral", "smile", "surprised", "determined"],
         "seed": stable_int(cid, name),
         "signature": signature,
@@ -114,7 +116,8 @@ _SYSTEM = (
     "You are Flow's scriptwriter and director. Write an ORIGINAL short film plan. "
     "Never reuse existing characters, brands, songs or copyrighted scripts. "
     "Reply with one JSON object only: {\"title\": str, \"logline\": str, "
-    "\"characters\": [{\"name\", \"role\", \"appearance\", \"outfit\"}], "
+    "\"characters\": [{\"name\", \"role\", \"appearance\", \"outfit\", "
+    "\"gender\": male|female, \"age\": child|adult|elder}], "
     "\"scenes\": [{\"title\", \"description\", \"narration\", \"dialogue\": [{\"character\", \"line\"}], \"mood\"}]}. "
     "Narration and dialogue in the requested language, each line under 140 characters. "
     "Every scene must be about the idea. If the idea is a subject rather than a story (health, history, science, "
@@ -128,7 +131,7 @@ def _fallback_script(idea: str, n_scenes: int, language: str, mode: str) -> dict
     idea = idea or "رحلة قصيرة"
     ar = language.startswith("ar")
     hero = {"name": "سلمى" if ar else "Salma", "role": "lead",
-            "appearance": "warm brown eyes, curly black hair tied back",
+            "gender": "female", "appearance": "warm brown eyes, curly black hair tied back",
             "outfit": "sand-coloured jacket with an orange scarf"}
     guide = {"name": "نور" if ar else "Noor", "role": "guide",
              "appearance": "small glowing round robot with one blue eye",
@@ -222,10 +225,13 @@ async def write_script(
         })
     while len(scenes) < n_scenes:   # LLM returned too few scenes
         scenes.append(dict(_fallback_script(idea, n_scenes, language, mode)["scenes"][len(scenes)]))
+    raw_cast = [c for c in (script.get("characters") or []) if isinstance(c, dict)][:6]
+    cast = [build_character(c, i) for i, c in enumerate(raw_cast)]
+    voices.assign(cast, raw_cast)
     return {
         "title": _clean(script.get("title"), 80) or idea[:60],
         "logline": _clean(script.get("logline"), 300),
-        "characters": [build_character(c, i) for i, c in enumerate(script.get("characters") or [])][:6],
+        "characters": cast,
         "scenes": scenes,
         "writer": script.get("writer", "flow-template"),
         # The template knows nothing about the idea; the studio tells the user.
@@ -294,6 +300,6 @@ def scene_fingerprint(scene: dict[str, Any], characters: list[dict[str, Any]], q
     """Content hash used to skip unchanged scenes and de-duplicate work."""
     keys = ("prompt", "camera", "lighting", "duration", "narration", "dialogue", "framing", "seed", "version")
     payload = {k: scene.get(k) for k in keys}
-    payload["chars"] = [c["signature"] for c in characters if c["id"] in scene.get("characters", [])]
+    payload["chars"] = [[c["signature"], c.get("voice")] for c in characters if c["id"] in scene.get("characters", [])]
     payload["quality"] = quality
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:20]

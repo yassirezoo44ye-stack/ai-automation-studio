@@ -6,15 +6,18 @@ provider can only run after an explicit approval of its estimated cost.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import tempfile
 import time
 import uuid
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app.cinema import model_lab, pipeline, providers
+from app.cinema import model_lab, pipeline, providers, sound, voices
 from app.cinema.motion import CAPABILITIES as MOTION_CAPS
 from app.cinema.queue import QUEUE, Job
 from app.cinema.store import Conflict, PostgresStore
@@ -24,6 +27,7 @@ from app.tenancy.context import OrgContext, org_context
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/cinema", tags=["cinema"])
+SAMPLE_LINE = "كل خطوة صغيرة تقربنا من النور."
 Owner = Annotated[OrgContext, Depends(org_context)]
 
 
@@ -55,7 +59,7 @@ class CreateProject(BaseModel):
     mode: Literal["video", "cinematic", "anime", "series", "product_ad", "shorts"] = "cinematic"
     aspect: Literal["16:9", "9:16", "1:1"] | None = None
     language: str = Field(default="ar", max_length=8)
-    duration: float = Field(default=30, ge=6, le=120)
+    duration: float = Field(default=30, ge=6, le=300)
     scenes: int = Field(default=5, ge=1, le=12)
     budget_usd: float = Field(default=0, ge=0, le=10000)
     use_ai_writer: bool = True
@@ -202,6 +206,50 @@ async def edit_scene(pid: uuid.UUID, scene_id: str, body: SceneEdit, ctx: Owner,
     except Conflict:
         raise HTTPException(409, "The project changed. Reload and try again.") from None
     return {k: v for k, v in scene.items() if k not in ("clip", "keyframe", "fingerprint")}
+
+
+class VoiceChoice(BaseModel):
+    voice_id: str = Field(max_length=20)
+
+
+@router.patch("/projects/{pid}/characters/{character_id}")
+async def set_character_voice(pid: uuid.UUID, character_id: str, body: VoiceChoice, ctx: Owner, store: StoreDep):
+    if body.voice_id not in voices.PRESETS:
+        raise HTTPException(422, "Unknown voice.")
+    if _busy(pid):
+        raise HTTPException(409, "Wait for the current render to finish or cancel it.")
+    state, rev = await _load(store, ctx, pid)
+    try:
+        char = pipeline.set_voice(state, character_id, voices.PRESETS[body.voice_id])
+        await store.save(ctx.org_id, ctx.user_id, state, rev)
+    except KeyError:
+        raise HTTPException(404, "Character not found.") from None
+    except Conflict:
+        raise HTTPException(409, "The project changed. Reload and try again.") from None
+    return {k: v for k, v in char.items() if k != "sheet"}
+
+
+@router.get("/voices")
+async def list_voices(ctx: Owner):
+    return [{"id": k, "voice": v} for k, v in voices.PRESETS.items()]
+
+
+@router.get("/voices/{voice_id}/sample")
+async def voice_sample(voice_id: str, request: Request, ctx: Owner):
+    """One short sentence in this voice, so it can be chosen by ear."""
+    require_rate_limit(request, key_prefix="cinema_voice", max_calls=30)
+    if voice_id not in voices.PRESETS:
+        raise HTTPException(404, "Voice not found.")
+
+    def make() -> bytes | None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "sample.wav"
+            return out.read_bytes() if sound.speak(SAMPLE_LINE, out, voice=voices.PRESETS[voice_id]) else None
+
+    data = await asyncio.to_thread(make)
+    if data is None:
+        raise HTTPException(503, "No voice engine on this server.")
+    return Response(data, media_type="audio/wav", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.post("/projects/{pid}/estimate")

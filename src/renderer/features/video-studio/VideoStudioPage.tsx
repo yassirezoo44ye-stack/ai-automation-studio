@@ -133,7 +133,10 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
                 await call(`/projects/${project.id}/scenes/${id}/regenerate`, { method: "POST", body: JSON.stringify({ quality: "preview" }) });
                 await open(project.id); setTab("render");
               })} />}
-              {tab === "characters" && <CharacterLibrary characters={project.characters} onSave={c => act(async () => {
+              {tab === "characters" && <CharacterLibrary characters={project.characters} orgHeaders={headers} busy={busy || !!polling} onVoice={(id, voiceId) => act(async () => {
+                await call(`/projects/${project.id}/characters/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ voice_id: voiceId }) });
+                await open(project.id);
+              })} onSave={c => act(async () => {
                 const saved = await call<Character>("/characters", { method: "POST", body: JSON.stringify(c) });
                 setLibrary(prev => [saved, ...prev]);
               })} />}
@@ -178,7 +181,7 @@ function NewProject({ mode, projects, library, busy, onCreate }: {
         <textarea value={idea} maxLength={600} rows={3} onChange={e => setIdea(e.target.value)} placeholder={t("ideaHint")} />
       </label>
       <div className="vs-row">
-        <label>{t("duration")}<input type="number" min={6} max={120} value={duration} onChange={e => setDuration(Number(e.target.value))} /></label>
+        <label>{t("duration")}<input type="number" min={6} max={300} value={duration} onChange={e => setDuration(Number(e.target.value))} /></label>
         <label>{t("sceneCount")}<input type="number" min={1} max={12} value={scenes} onChange={e => setScenes(Number(e.target.value))} /></label>
       </div>
       {mode === "series" && (
@@ -257,20 +260,55 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate }: {
   );
 }
 
-function CharacterLibrary({ characters, onSave }: { characters: Character[]; onSave: (c: Character) => void }) {
+const VOICES: Record<string, string> = {
+  "woman-1": "ar+f3:p45:s160", "woman-2": "ar+f2:p25:s150", "woman-3": "ar+f5:p70:s170",
+  "man-1": "ar+m3:p50:s162", "man-2": "ar+m7:p15:s148", "man-3": "ar+m4:p85:s170",
+  girl: "ar+f2:p99:s170", boy: "ar+f4:p75:s176", "elder-woman": "ar+f1:p20:s136", "elder-man": "ar+m8:p35:s136",
+  robot: "ar+m5:p5:s150",
+};
+
+function CharacterLibrary({ characters, orgHeaders, busy, onVoice, onSave }: {
+  characters: Character[]; orgHeaders: Record<string, string>; busy: boolean;
+  onVoice: (id: string, voiceId: string) => void; onSave: (c: Character) => void;
+}) {
   const { t } = useTranslation("videoStudio");
+  const [failed, setFailed] = useState(false);
+  async function listen(voiceId: string) {
+    setFailed(false);
+    try {
+      const res = await apiFetch(`${BASE}/voices/${voiceId}/sample`, { headers: orgHeaders });
+      if (!res.ok) throw new Error(String(res.status));
+      const url = URL.createObjectURL(await res.blob());
+      const audio = new Audio(url);
+      audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
+    } catch { setFailed(true); }
+  }
   return (
+    <>
+    {failed && <p role="alert" className="vs-error">{t("voiceFailed")}</p>}
     <ul className="vs-chars">
-      {characters.map(c => (
+      {characters.map(c => {
+        const voiceId = Object.keys(VOICES).find(k => VOICES[k] === c.voice) ?? "";
+        return (
         <li key={c.id} className="vs-char">
           <div className="vs-swatches" aria-hidden="true">{c.palette.map(p => <span key={p} style={{ background: p }} />)}</div>
           <strong>{c.name}</strong> <span className="vs-muted">{c.role}</span>
           <p>{c.appearance}</p>
           <p className="vs-muted">{c.outfit}</p>
+          <label>{t("voice")}
+            <select value={voiceId} disabled={busy} onChange={e => onVoice(c.id, e.target.value)}>
+              {!voiceId && <option value="" disabled>{t("oldVoice")}</option>}
+              {Object.keys(VOICES).map(k => <option key={k} value={k}>{t(`voices.${k}`)}</option>)}
+            </select>
+          </label>
+          <button type="button" disabled={!voiceId} onClick={() => void listen(voiceId)}>{t("listen")}</button>
           <button type="button" onClick={() => onSave(c)}>{t("saveToLibrary")}</button>
         </li>
-      ))}
+        );
+      })}
     </ul>
+    </>
   );
 }
 
