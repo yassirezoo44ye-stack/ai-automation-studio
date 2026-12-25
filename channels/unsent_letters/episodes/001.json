@@ -1,0 +1,478 @@
+{
+ "number": 1,
+ "slug": "the-next-room",
+ "issue": "انشغال الأهل بالهاتف عن أطفالهم",
+ "title": "رسالة بالبريد… إلى أبي في الغرفة المجاورة | رسالة لم تصل ١",
+ "description": "طفل أرسل رسالة بالبريد إلى أبيه، مع أن أباه يسكن في الغرفة المجاورة.\nمن في الغرفة المجاورة ينتظرك الآن؟",
+ "tags": [
+  "رسالة لم تصل",
+  "مرسال",
+  "كرتون عربي",
+  "قصص هادفة",
+  "قضايا اجتماعية",
+  "الأسرة",
+  "تربية الأبناء",
+  "إدمان الهاتف"
+ ],
+ "first_comment": "لو كانت عندك رسالة لم تصل، لمن تكتبها؟",
+ "guests": [
+  {
+   "name": "الأب",
+   "age": "adult",
+   "gender": "male",
+   "voice": "ar+m3:p50:s162",
+   "look": {
+    "garment": "thobe",
+    "hair": "short",
+    "color": "#EFE8DA",
+    "accent": "#7A4B6E",
+    "beard": true,
+    "skin": "#CF9A6E"
+   }
+  },
+  {
+   "name": "سالم",
+   "age": "child",
+   "gender": "male",
+   "voice": "ar+f4:p75:s176",
+   "look": {
+    "age": "child",
+    "garment": "shirt",
+    "hair": "curly",
+    "color": "#F07C3E",
+    "accent": "#FFD9A0",
+    "skin": "#D9A577"
+   }
+  }
+ ],
+ "cover": {
+  "line1": "أرسلها بالبريد",
+  "line2": "إلى الغرفة المجاورة!",
+  "stage": {
+   "place": "post_office",
+   "time": "night",
+   "cast": [
+    {
+     "name": "مرسال",
+     "x": 0.5,
+     "y": 190,
+     "scale": 1.3,
+     "gesture": "letter",
+     "mood": "surprised"
+    }
+   ]
+  }
+ },
+ "scenes": [
+  {
+   "title": "العنوان الغريب",
+   "camera": "dolly",
+   "stage": {
+    "place": "post_office",
+    "time": "night",
+    "cast": [
+     {
+      "name": "مرسال",
+      "x": 0.5,
+      "gesture": "letter",
+      "mood": "surprised"
+     }
+    ],
+    "cues": [
+     {
+      "who": "مرسال",
+      "line": 1,
+      "gesture": "explain",
+      "mood": "worried"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "مرسال",
+     "line": "رسالة إلى أبي… في الغرفة المجاورة!"
+    },
+    {
+     "character": "مرسال",
+     "line": "لماذا يكتب طفلٌ بالبريد إلى رجلٍ يسكن معه؟",
+     "focus": 0.28
+    }
+   ]
+  },
+  {
+   "title": "مرسال",
+   "camera": "pan",
+   "stage": {
+    "place": "street",
+    "time": "night",
+    "banner": "رسالة لم تصل",
+    "cast": [
+     {
+      "name": "مرسال",
+      "x": 0.24,
+      "scale": 0.92,
+      "facing": 0.7
+     }
+    ],
+    "cues": [
+     {
+      "who": "مرسال",
+      "line": 0,
+      "delay": -0.2,
+      "x": 0.56
+     },
+     {
+      "who": "مرسال",
+      "line": 0,
+      "delay": 1.9,
+      "gesture": "heart",
+      "facing": 0
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "مرسال",
+     "line": "أنا مرسال. أوصل الرسائل التي لم يجرؤ أصحابها على إرسالها."
+    }
+   ]
+  },
+  {
+   "title": "الرسمة",
+   "camera": "static",
+   "stage": {
+    "place": "living_room",
+    "time": "evening",
+    "cast": [
+     {
+      "name": "الأب",
+      "x": 0.29,
+      "scale": 0.95,
+      "gesture": "phone",
+      "mood": "bored",
+      "facing": 0.2
+     },
+     {
+      "name": "سالم",
+      "x": 0.76,
+      "gesture": "drawing",
+      "mood": "happy",
+      "facing": -0.8
+     }
+    ],
+    "cues": [
+     {
+      "who": "سالم",
+      "line": 1,
+      "mood": "sad",
+      "delay": 0.7
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "سالم",
+     "line": "أبي، انظر ماذا رسمت!",
+     "focus": 0.3
+    },
+    {
+     "character": "الأب",
+     "line": "جميل، جميل. لاحقًا يا سالم.",
+     "focus": 0.25
+    }
+   ]
+  },
+  {
+   "title": "العشاء",
+   "camera": "static",
+   "stage": {
+    "place": "dining",
+    "time": "night",
+    "cast": [
+     {
+      "name": "الأب",
+      "x": 0.28,
+      "y": -30,
+      "scale": 0.95,
+      "seated": true,
+      "gesture": "phone",
+      "mood": "bored",
+      "facing": 0.2
+     },
+     {
+      "name": "سالم",
+      "x": 0.75,
+      "y": -45,
+      "seated": true,
+      "gesture": "explain",
+      "mood": "happy",
+      "facing": -0.8
+     }
+    ],
+    "cues": [
+     {
+      "who": "سالم",
+      "line": 1,
+      "gesture": "idle",
+      "mood": "sad",
+      "facing": -0.2
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "سالم",
+     "line": "أبي، اليوم في المدرسة…"
+    },
+    {
+     "character": "الأب",
+     "line": "لحظة واحدة فقط."
+    },
+    {
+     "character": "مرسال",
+     "line": "وكبرت اللحظة، حتى صارت شهرًا."
+    }
+   ]
+  },
+  {
+   "title": "القلم",
+   "camera": "dolly",
+   "stage": {
+    "place": "bedroom",
+    "time": "night",
+    "cast": [
+     {
+      "name": "سالم",
+      "x": 0.5,
+      "y": -70,
+      "seated": true,
+      "gesture": "write",
+      "mood": "sad"
+     }
+    ],
+    "cues": [
+     {
+      "who": "سالم",
+      "line": 0,
+      "delay": 1.6,
+      "mood": "neutral"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "مرسال",
+     "line": "فأخذ سالم ورقةً، وكتب ما لم يسمعه أحد."
+    }
+   ]
+  },
+  {
+   "title": "الباب",
+   "camera": "static",
+   "stage": {
+    "place": "street",
+    "time": "evening",
+    "cast": [
+     {
+      "name": "الأب",
+      "x": 0.79,
+      "scale": 0.82,
+      "gesture": "phone",
+      "mood": "bored",
+      "facing": -0.6
+     },
+     {
+      "name": "مرسال",
+      "x": 0.25,
+      "scale": 0.82,
+      "gesture": "offer",
+      "mood": "neutral",
+      "facing": 0.8
+     }
+    ],
+    "cues": [
+     {
+      "who": "الأب",
+      "line": 1,
+      "gesture": "idle",
+      "mood": "surprised",
+      "facing": -0.8
+     },
+     {
+      "who": "مرسال",
+      "line": 2,
+      "mood": "happy"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "مرسال",
+     "line": "بريدٌ لك يا سيدي."
+    },
+    {
+     "character": "الأب",
+     "line": "ممن؟",
+     "focus": 0.2
+    },
+    {
+     "character": "مرسال",
+     "line": "من رجلٍ صغير، يسكن في الغرفة المجاورة."
+    }
+   ]
+  },
+  {
+   "title": "الرسالة",
+   "camera": "dolly",
+   "stage": {
+    "place": "letter",
+    "text": "أبي العزيز، رسمتك سبع مرات. وفي كل مرة رسمت الهاتف في يدك، لأني نسيت شكل يدك من دونه."
+   },
+   "dialogue": [
+    {
+     "character": "سالم",
+     "line": "أبي العزيز، رسمتك سبع مرات."
+    },
+    {
+     "character": "سالم",
+     "line": "وفي كل مرة رسمت الهاتف في يدك، لأني نسيت شكل يدك من دونه."
+    }
+   ]
+  },
+  {
+   "title": "اليد الفارغة",
+   "camera": "static",
+   "stage": {
+    "place": "bedroom",
+    "time": "night",
+    "cast": [
+     {
+      "name": "سالم",
+      "x": 0.72,
+      "y": -70,
+      "seated": true,
+      "gesture": "write",
+      "mood": "sad"
+     },
+     {
+      "name": "الأب",
+      "x": 0.22,
+      "scale": 0.95,
+      "gesture": "idle",
+      "mood": "sad",
+      "facing": 0.7
+     }
+    ],
+    "cues": [
+     {
+      "who": "الأب",
+      "line": 0,
+      "gesture": "reach"
+     },
+     {
+      "who": "سالم",
+      "line": 0,
+      "delay": 0.5,
+      "gesture": "idle",
+      "mood": "surprised",
+      "facing": -0.8
+     },
+     {
+      "who": "سالم",
+      "line": 1,
+      "mood": "happy",
+      "gesture": "explain"
+     },
+     {
+      "who": "الأب",
+      "line": 1,
+      "delay": 0.8,
+      "mood": "happy"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "الأب",
+     "line": "سالم، هذه يدي. ارسمها كما هي.",
+     "focus": 0.08
+    },
+    {
+     "character": "سالم",
+     "line": "ابقَ هكذا، ولا تتحرك!",
+     "focus": 0.3
+    }
+   ]
+  },
+  {
+   "title": "السؤال",
+   "camera": "dolly",
+   "transition": "fade",
+   "stage": {
+    "place": "street",
+    "time": "night",
+    "cast": [
+     {
+      "name": "مرسال",
+      "x": 0.5,
+      "scale": 0.95,
+      "gesture": "explain",
+      "mood": "happy"
+     }
+    ],
+    "cues": [
+     {
+      "who": "مرسال",
+      "line": 1,
+      "gesture": "heart",
+      "mood": "neutral"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "مرسال",
+     "line": "وصلت الرسالة."
+    },
+    {
+     "character": "مرسال",
+     "line": "والآن أخبرني، من ينتظرك أنت في الغرفة المجاورة؟",
+     "focus": 0.3
+    }
+   ]
+  },
+  {
+   "title": "رسالة مرسال",
+   "camera": "close_up",
+   "transition": "fadeblack",
+   "stage": {
+    "place": "post_office",
+    "time": "night",
+    "cast": [
+     {
+      "name": "مرسال",
+      "x": 0.5,
+      "gesture": "pocket",
+      "mood": "sad"
+     }
+    ],
+    "cues": [
+     {
+      "who": "مرسال",
+      "line": 0,
+      "delay": 2.4,
+      "gesture": "heart",
+      "mood": "worried"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "مرسال",
+     "line": "أما رسالتي أنا، فليس الليلة.",
+     "focus": 0.22
+    }
+   ]
+  }
+ ]
+}

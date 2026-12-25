@@ -5,6 +5,7 @@ Everything here is FFmpeg (LGPL/GPL program, already in Flow's Docker image).
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any, Iterable
@@ -12,6 +13,7 @@ from typing import Any, Iterable
 import numpy as np
 
 from app.core.child_env import child_env
+from app.cinema.cartoon import spoken
 from app.cinema.story import LIGHTING
 
 TRANSITION_SECONDS = 0.5
@@ -110,6 +112,53 @@ def captions_ass(scenes: list[dict[str, Any]], starts: list[float], size: tuple[
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+ASSETS = Path(__file__).with_name("assets")
+CAPTION_WORDS = 5
+_MARKS = re.compile("[\u064b-\u0652]")      # vowel marks guide the voice; readers do not need them
+
+
+def cartoon_captions_ass(scenes: list[dict[str, Any]], starts: list[float], size: tuple[int, int], path: Path) -> None:
+    """Short, large phrases on screen exactly while they are spoken, above the phone app's own buttons."""
+    w, h = size
+    tall = h > w
+    font = int(w * 0.118) if tall else int(h * 0.095)
+    margin = int(h * (0.215 if tall else 0.07))
+    side = int(w * 0.09)
+    head = [
+        "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}", "WrapStyle: 0", "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
+        "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
+        "MarginR, MarginV, Encoding",
+        *(f"Style: {name},Flow Tajawal,{fs},{colour},&H000000FF,&H0030212A,&H80000000,0,0,0,0,100,100,0,0,1,"
+          f"{max(2, fs // 11)},0,{align},{side},{side},{mv},-1"
+          for name, fs, colour, align, mv in (("Say", font, "&H00FFFFFF", 2, margin),
+                                              ("Other", font, "&H007FD8FF", 2, margin),
+                                              ("Banner", int(font * 1.25), "&H007FD8FF", 8, int(h * 0.12)))),
+        "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ]
+    lead = next((d["character"] for s in scenes for d in s.get("dialogue", [])), "")
+    for scene, start in zip(scenes, starts):
+        banner = (scene.get("stage") or {}).get("banner")
+        if banner:
+            head.append(f"Dialogue: 1,{_ass_time(start + 0.5)},{_ass_time(start + min(4.2, float(scene['duration']) - 0.5))},"
+                        f"Banner,,0,0,0,,{{\\fad(250,250)}}{_ass_text(banner)}")
+        if (scene.get("stage") or {}).get("place") == "letter":
+            continue      # the words are on the page already
+        for turn, line in zip((scene.get("audio") or {}).get("turns", []), spoken(scene)):
+            words = _MARKS.sub("", line["line"]).split()
+            n = max(1, -(-len(words) // CAPTION_WORDS))
+            parts = [" ".join(words[len(words) * i // n:len(words) * (i + 1) // n]) for i in range(n)]
+            total = sum(len(p) for p in parts) or 1
+            t = turn["start"]
+            for part in parts:
+                end = t + (turn["end"] - turn["start"]) * len(part) / total
+                style = "Say" if line["character"] == lead else "Other"
+                head.append(f"Dialogue: 0,{_ass_time(start + t)},{_ass_time(start + end)},{style},,0,0,0,,{_ass_text(part)}")
+                t = end
+    path.write_text("\n".join(head) + "\n", encoding="utf-8")
+
+
 JOIN_AT_ONCE = 4   # every clip in one ffmpeg call stays open and buffered in memory
 
 
@@ -158,7 +207,7 @@ def _join_parts(clips: list[Path], durs: list[float], transitions: list[str], ou
 
 def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, int], out: Path, *,
              captions: bool = True, upscale_to: tuple[int, int] | None = None, preview: bool = False,
-             credit: str = "") -> dict[str, Any]:
+             credit: str = "", music: Path | None = None) -> dict[str, Any]:
     """Join clips with crossfades, burn captions and export an MP4."""
     durs = [float(s["duration"]) for s in scenes]
     transitions = [s.get("transition", "fade") for s in scenes]
@@ -172,14 +221,28 @@ def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, i
         post = []
         if captions:
             ass = out.with_suffix(".ass")
-            captions_ass(scenes, starts, size, ass)
-            post.append(f"ass={ass.as_posix()}")
+            if any("stage" in s for s in scenes):
+                cartoon_captions_ass(scenes, starts, size, ass)
+            else:
+                captions_ass(scenes, starts, size, ass)
+            post.append(f"ass={ass.as_posix()}:fontsdir={ASSETS.as_posix()}")
         if upscale_to and upscale_to != size:
             post.append(f"scale={upscale_to[0]}:{upscale_to[1]}:flags=lanczos,unsharp=5:5:0.6")
         post.append("fade=t=out:st=%.3f:d=0.6,format=yuv420p" % max(0.0, total - 0.6))
         filters.append(f"{v_last}{','.join(post)}[vout]")
-        _run([*_inputs(joined[0]), "-filter_complex_threads", "1", "-filter_complex", ";".join(filters),
-              "-map", "[vout]", "-map", a_last if len(joined[0]) > 1 else "0:a",
+        extra = []
+        a_out = a_last if len(joined[0]) > 1 else "0:a"
+        if music:      # the tune steps back while someone speaks
+            extra = ["-i", str(music)]
+            voice = a_last if len(joined[0]) > 1 else "[0:a]"
+            filters.append(f"{voice}aformat=channel_layouts=stereo,asplit=2[say][key]")
+            filters.append(f"[{len(joined[0])}:a]aformat=channel_layouts=stereo[tune]")
+            filters.append("[tune][key]sidechaincompress=threshold=0.03:ratio=5:attack=60:release=500[bed]")
+            filters.append("[say][bed]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-15:TP=-1.5:LRA=9,"
+                           "aresample=48000[aout]")
+            a_out = "[aout]"
+        _run([*_inputs(joined[0]), *extra, "-filter_complex_threads", "1", "-filter_complex", ";".join(filters),
+              "-map", "[vout]", "-map", a_out,
               "-c:v", "libx264", "-preset", "veryfast" if preview else "medium", "-crf", "26" if preview else "20",
               "-threads", "2", *(PREVIEW_X264 if preview else []), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
               *(["-metadata", f"comment={credit}"] if credit else []), "-t", f"{total:.3f}", str(out)], timeout=900)

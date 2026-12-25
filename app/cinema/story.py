@@ -14,7 +14,7 @@ import logging
 import re
 from typing import Any, Awaitable, Callable
 
-from app.cinema import voices
+from app.cinema import cartoon, voices
 
 log = logging.getLogger(__name__)
 LLM = Callable[[str, str], Awaitable[str]]   # (system, user) -> text
@@ -26,6 +26,7 @@ MODES: dict[str, dict[str, Any]] = {
     "series":     {"aspect": "16:9", "look": "consistent episodic look, cinematic grade", "render": "cinematic", "pace": 1.0},
     "product_ad": {"aspect": "1:1", "look": "studio product lighting, crisp highlights", "render": "product", "pace": 1.2},
     "shorts":     {"aspect": "9:16", "look": "bold vertical framing, high contrast", "render": "cinematic", "pace": 1.3},
+    "cartoon":    {"aspect": "9:16", "look": "flat vector cartoon, thick outlines, expressive faces", "render": "cartoon", "pace": 1.0},
 }
 ASPECTS = {"16:9": (1280, 720), "9:16": (720, 1280), "1:1": (1080, 1080)}
 PREVIEW_SCALE = 0.5
@@ -90,6 +91,10 @@ def build_character(raw: dict[str, Any], index: int = 0) -> dict[str, Any]:
     palette = [c for c in (raw.get("palette") or []) if re.fullmatch(r"#[0-9a-fA-F]{6}", str(c))][:3]
     palette = palette or _palette(name)
     cid = raw.get("id") or f"char-{stable_int(name, mod=10**8):08d}"
+    age, gender = str(raw.get("age") or "").lower(), str(raw.get("gender") or "").lower()
+    look = raw.get("look") if isinstance(raw.get("look"), dict) else {
+        "age": age, "hair": "long" if gender == "female" else "short", "garment": "dress" if gender == "female" else "shirt",
+        **({"hair_color": "#D9D4CF"} if age == "elder" else {})}
     signature = f"{name}: {appearance}; wearing {outfit}; colours {', '.join(palette)}"
     return {
         "id": cid,
@@ -98,6 +103,7 @@ def build_character(raw: dict[str, Any], index: int = 0) -> dict[str, Any]:
         "appearance": appearance,
         "outfit": outfit,
         "palette": palette,
+        "look": cartoon.clean_look(look, palette),
         "voice": _clean(raw.get("voice") or voices.choose(raw, set()), 20),
         "expressions": ["neutral", "smile", "surprised", "determined"],
         "seed": stable_int(cid, name),
@@ -292,14 +298,16 @@ def direct(script: dict[str, Any], *, mode: str, aspect: str | None, duration: f
             "attempts": 0,
             "version": 1,
         })
+        if preset["render"] == "cartoon":
+            scenes[-1]["stage"] = s.get("stage") or cartoon.auto_stage(s, [c["name"] for c in cast])
     return {"aspect": aspect, "resolution": ASPECTS[aspect], "style": preset["look"],
             "render_style": preset["render"], "scenes": scenes}
 
 
 def scene_fingerprint(scene: dict[str, Any], characters: list[dict[str, Any]], quality: str) -> str:
     """Content hash used to skip unchanged scenes and de-duplicate work."""
-    keys = ("prompt", "camera", "lighting", "duration", "narration", "dialogue", "framing", "seed", "version")
-    payload = {k: scene.get(k) for k in keys}
+    keys = ("prompt", "camera", "lighting", "duration", "narration", "dialogue", "framing", "seed", "version", "stage")
+    payload = {k: scene[k] for k in keys if k in scene}
     payload["chars"] = [[c["signature"], c.get("voice")] for c in characters if c["id"] in scene.get("characters", [])]
     payload["quality"] = quality
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:20]

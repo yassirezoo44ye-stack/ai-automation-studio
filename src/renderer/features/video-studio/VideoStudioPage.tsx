@@ -6,7 +6,7 @@ import type { Capabilities, Character, Mode, Project, ProjectSummary, Quality, S
 import "./video-studio.css";
 
 const BASE = "/api/cinema";
-const MODES: Mode[] = ["video", "cinematic", "anime", "series", "product_ad", "shorts"];
+const MODES: Mode[] = ["video", "cinematic", "anime", "series", "product_ad", "shorts", "cartoon"];
 const CAMERAS = ["static", "pan", "tilt", "zoom", "dolly", "tracking", "orbit", "close_up", "wide"];
 const LIGHTS = ["dawn", "day", "golden", "dusk", "night", "studio"];
 const BUSY = new Set(["queued", "running"]);
