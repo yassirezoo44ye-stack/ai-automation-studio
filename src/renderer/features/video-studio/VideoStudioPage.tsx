@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from "react-i18next";
 import { APIError, apiFetch, apiJSON } from "../../shared/utils/api";
 import { useOrg } from "../../contexts/OrgContext";
+import { ActingEngine } from "./ActingEngine";
 import type { Capabilities, Character, Mode, Project, ProjectSummary, Quality, Scene } from "./types";
 import "./video-studio.css";
 
@@ -55,7 +56,7 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
 
   const fail = useCallback((cause: unknown) => {
     const code = cause instanceof APIError ? cause.details.status : null;
-    setError(t(code === 409 ? "errors.conflict" : code === 402 ? "errors.approval" : code === 404 ? "errors.missing" : "errors.failed"));
+    setError(t(code === 409 ? "errors.conflict" : code === 402 ? "errors.approval" : code === 403 ? "errors.notAllowed" : code === 503 ? "errors.unavailable" : code === 404 ? "errors.missing" : "errors.failed"));
   }, [t]);
 
   const refreshList = useCallback(async () => {
@@ -144,6 +145,7 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
                   {t(project.problem.quality === "preview" ? "lowMemoryPreview" : "lowMemoryFinal", { free: project.problem.free_gb, need: project.problem.need_gb })}
                 </p>
               )}
+              {project.problem?.code === "acting" && !polling && <p role="alert" className="vs-error">{project.problem.message}</p>}
               {tab === "story" && project.mode === "action" && <p className="vs-muted">{t("actionHint")}</p>}
               {tab === "story" && <SceneLibrary project={project} busy={busy || !!polling} loadPicture={pictures.load}
                 onAddPictures={(id, files) => act(async () => {
@@ -167,6 +169,10 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
                 setLibrary(prev => [saved, ...prev]);
               })} />}
               {tab === "timeline" && <Timeline scenes={project.scenes} />}
+              {tab === "render" && caps?.acting?.allowed && (
+                <ActingEngine key={project.id} project={project} acting={caps.acting} busy={busy || !!polling} call={call}
+                  onProject={setProject} act={act} />
+              )}
               {tab === "render" && <RenderQueue project={project} orgHeaders={headers} busy={busy || !!polling}
                 onRender={(q: Quality) => act(async () => {
                   await call(`/projects/${project.id}/render`, { method: "POST", body: JSON.stringify({ quality: q }) });
@@ -300,11 +306,12 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate, children }: {
 }) {
   const { t } = useTranslation("videoStudio");
   const [narration, setNarration] = useState(scene.narration);
+  const [acting, setActing] = useState(scene.acting ?? "");
   const [camera, setCamera] = useState(scene.camera);
   const [lighting, setLighting] = useState(scene.lighting);
   const [dialogue, setDialogue] = useState(scene.dialogue);
   const linesChanged = dialogue.some((d, i) => d.line !== scene.dialogue[i]?.line);
-  const dirty = narration !== scene.narration || linesChanged || camera !== scene.camera || lighting !== scene.lighting;
+  const dirty = narration !== scene.narration || acting !== (scene.acting ?? "") || linesChanged || camera !== scene.camera || lighting !== scene.lighting;
   return (
     <li className="vs-scene">
       <div className="vs-scene-head">
@@ -321,6 +328,7 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate, children }: {
             onChange={e => setDialogue(prev => prev.map((x, k) => (k === i ? { ...x, line: e.target.value } : x)))} />
         </label>
       ))}
+      <label>{t("acting.direction")}<textarea rows={3} maxLength={700} value={acting} dir="auto" onChange={e => setActing(e.target.value)} /></label>
       <div className="vs-row">
         <label>{t("camera")}<select value={camera} onChange={e => setCamera(e.target.value)}>
           {CAMERAS.map(c => <option key={c} value={c}>{t(`cameras.${c}`)}</option>)}</select></label>
@@ -330,7 +338,7 @@ function SceneCard({ scene, names, busy, onSave, onRegenerate, children }: {
       {scene.qa && !scene.qa.passed && <p role="status" className="vs-error">{scene.qa.issues.join(" · ")}</p>}
       {scene.qa?.warnings?.some(w => w.includes("may be cut")) && <p role="status" className="vs-error">{t("speechCut")}</p>}
       <div className="vs-actions">
-        <button type="button" disabled={busy || !dirty} onClick={() => onSave({ narration, camera, lighting, ...(linesChanged ? { dialogue } : {}) })}>{t("saveScene")}</button>
+        <button type="button" disabled={busy || !dirty} onClick={() => onSave({ narration, ...(acting !== (scene.acting ?? "") ? { acting } : {}), camera, lighting, ...(linesChanged ? { dialogue } : {}) })}>{t("saveScene")}</button>
         <button type="button" disabled={busy} onClick={onRegenerate}>{t("regenerate")}</button>
       </div>
     </li>

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from app.cinema import pipeline
+from app.cinema import acting, pipeline
 from app.cinema.resources import probe
 
 log = logging.getLogger(__name__)
@@ -83,6 +83,16 @@ class RenderQueue:
             await self.execute(job, store)
 
     @staticmethod
+    async def _note(job: Job, store, message: str) -> None:
+        got = await store.get(job.org, job.user, job.project_id)
+        if got:
+            state = got[0]
+            state["status"] = "failed"
+            state["problem"] = {"code": "acting", "message": message}
+            pipeline._event(state, message)
+            await store.save(job.org, job.user, state)
+
+    @staticmethod
     async def _fetch_pictures(job: Job, store, state: dict[str, Any], folder: Path) -> None:
         """The owner's pictures live in the database; the render needs them as files."""
         for picture in {p for s in state.get("scenes", []) for p in s.get("pictures") or []}:
@@ -119,7 +129,12 @@ class RenderQueue:
 
             ctx = pipeline.RenderContext(
                 workdir=workdir_root() / job.project_id, checkpoint=checkpoint,
-                cancelled=lambda: job.project_id in self.cancel_flags, quality=job.quality)
+                cancelled=lambda: job.project_id in self.cancel_flags, quality=job.quality,
+                load_take=lambda key: store.get_take(job.org, job.user, job.project_id, key),
+                save_take=lambda key, data: store.add_take(job.org, job.user, job.project_id, key, data),
+                picture_link=lambda pic: (f"{acting.public_base()}/api/cinema/frames/"
+                                          f"{acting.frame_token(job.org, job.user, job.project_id, pic)}")
+                if acting.public_base() else None)
             await self._fetch_pictures(job, store, state, ctx.workdir / "pictures")
             state = await pipeline.render(state, ctx, only=job.only)
             if state["status"] == "done" and state["versions"]:
@@ -136,6 +151,9 @@ class RenderQueue:
             job.status = state["status"]
         except pipeline.ApprovalRequired:
             job.status = "awaiting_approval"
+        except acting.ActingError as exc:
+            job.status, job.error = "failed", str(exc)
+            await self._note(job, store, str(exc))
         except Exception as exc:  # noqa: BLE001 — a failed job must never stop the worker
             log.exception("cinema render failed for project %s", job.project_id)
             job.status, job.error = "failed", type(exc).__name__

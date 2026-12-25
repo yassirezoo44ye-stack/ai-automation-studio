@@ -69,6 +69,33 @@ def encode_clip(frames: Iterable[np.ndarray], size: tuple[int, int], audio: Path
         raise RuntimeError(f"encoding failed for {out.name}")
 
 
+def fit_take(take: Path, mix: Path, size: tuple[int, int], out: Path, *, duration: float, own_sound: bool,
+             narrated: bool, preview: bool) -> bool:
+    """Crop a performed clip to the film's frame and length. True when its own sound was used."""
+    w, h = size
+    info = probe(take)
+    length = float(info["format"]["duration"])
+    if length < duration - 0.6:
+        raise RuntimeError(f"the performed clip lasts {length:.1f}s, the scene needs {duration:.1f}s")
+    heard = own_sound and any(s["codec_type"] == "audio" for s in info["streams"])
+    # Up to half a second may be missing at the end: hold the last frame there.
+    video = (f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},fps={FPS},"
+             "tpad=stop_mode=clone:stop_duration=1,setsar=1,format=yuv420p[v]")
+    sound = "[1:a]apad[a]"
+    if heard:
+        own = "[0:a]aresample=48000,aformat=channel_layouts=mono,loudnorm=I=-17:TP=-2:LRA=9,apad"
+        if narrated:   # the clip steps back while the narrator speaks
+            sound = (f"{own}[o];[1:a]asplit=2[n][k];[o][k]sidechaincompress=threshold=0.04:ratio=6:attack=20:release=400[d];"
+                     "[d][n]amix=inputs=2:normalize=0,alimiter=limit=0.95:level=0[a]")
+        else:
+            sound = f"{own}[a]"
+    _run(["-threads", "1", "-i", str(take), "-i", str(mix), "-filter_complex_threads", "1", "-filter_complex", f"{video};{sound}",
+          "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast" if preview else "medium",
+          "-crf", "26" if preview else "19", "-threads", "2", *(PREVIEW_X264 if preview else []),
+          "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-t", f"{duration:.3f}", str(out)], timeout=600)
+    return heard
+
+
 def _ass_time(t: float) -> str:
     t = max(0.0, t)
     h, rem = divmod(t, 3600)

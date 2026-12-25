@@ -7,7 +7,9 @@
     "conflict": "This project changed or is busy. Reload and try again.",
     "approval": "Approve the estimated cost before this render.",
     "missing": "Not found.",
-    "failed": "Something went wrong. Try again."
+    "failed": "Something went wrong. Try again.",
+    "notAllowed": "Only the platform's administrator can use this.",
+    "unavailable": "The service did not answer. Try again soon."
   },
   "projects": "Projects",
   "noProjects": "No projects yet.",
@@ -155,5 +157,21 @@
     "elder-woman": "Older woman",
     "elder-man": "Older man",
     "robot": "Robot"
+  },
+  "acting": {
+    "title": "Real acting",
+    "what": "A video model performs every scene: face, eyes, hands, walking and speech. It is a paid service, and nothing is spent until you approve the amount.",
+    "notConnected": "Not connected yet. Add an OpenRouter key as FLOW_ACTING_API_KEY in the server settings, with a spending limit.",
+    "actor": "Performer",
+    "actorOption": "{{name}} (scenes up to {{seconds}} s)",
+    "voice": "Dialogue voice",
+    "voiceActor": "The performer's own voice",
+    "voiceFlow": "Flow's clear voice",
+    "showPrice": "Show the price",
+    "backToFree": "Back to free drawings",
+    "buy": "Approve ${{usd}} and start ({{clips}} scenes)",
+    "paid": "Every scene is ready or paid for. Producing again costs nothing.",
+    "noPicture": "{{count}} scenes have no picture, so the character's look may change there.",
+    "direction": "Acting direction"
   }
 }

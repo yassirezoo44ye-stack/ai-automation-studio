@@ -109,3 +109,29 @@ it("adds pictures to an action scene and shows them", async () => {
   await waitFor(() => expect(fetcher.mock.calls.some(([path, init]) =>
     String(path).endsWith("/projects/p1/scenes/s1/pictures") && init?.method === "POST" && init.body === file)).toBe(true));
 });
+
+it("shows the price of real acting and buys only that amount", async () => {
+  let current: Record<string, unknown> = { ...project };
+  json.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path.endsWith("/capabilities")) return { model_lab: { host: { cpu_count: 1, ram_available_gb: 1, gpu_vram_gb: 0, gpus: [] }, models: [], capabilities: {} },
+      commercial_providers: [], acting: { configured: true, allowed: true, actors: [{ id: "veo-lite", name: "Veo", max_seconds: 8 }] } };
+    if (path.endsWith("/projects")) return [{ id: "p1", title: project.title, mode: "cinematic", status: "planned", duration: 30, scenes: 1, versions: 0 }];
+    const estimate = { provider: "acting", seconds: 6, usd: 0.3, clips: 1, needs_approval: true };
+    if (path.endsWith("/engine")) {
+      current = { ...project, provider: "acting", actor: { key: "veo-lite", voice: "actor", ceiling: 0 } };
+      return { project: current, estimate };
+    }
+    if (path.endsWith("/estimate")) return estimate;
+    if (path.endsWith("/projects/p1")) return current;
+    return init ? {} : [];
+  });
+  render(<VideoStudio orgId="org-a" />);
+  fireEvent.click(await screen.findByRole("button", { name: /فانوس/ }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Render queue" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Show the price" }));
+  expect(json.mock.calls.some(([path]) => String(path).endsWith("/approvals"))).toBe(false);
+  fireEvent.click(await screen.findByRole("button", { name: /Approve \$0\.30 and start/ }));
+  await waitFor(() => expect(json).toHaveBeenCalledWith("/api/cinema/projects/p1/approvals", expect.objectContaining({
+    body: JSON.stringify({ provider: "acting", usd: 0.3, confirm: true }) })));
+  await waitFor(() => expect(json.mock.calls.some(([path]) => String(path).endsWith("/render"))).toBe(true));
+});

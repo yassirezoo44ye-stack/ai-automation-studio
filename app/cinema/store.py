@@ -14,6 +14,7 @@ MAX_RENDER_BYTES = 30 * 1024 * 1024
 KEEP_RENDERS = 3
 MAX_PROJECTS = 50
 MAX_CHARACTERS = 100
+KEEP_TAKES = 24            # paid clips per project: the current ones and recent earlier ones
 MAX_PICTURES = 48           # per project: 12 scenes of 4
 MAX_PICTURE_BYTES = 2 * 1024 * 1024
 
@@ -59,6 +60,15 @@ CREATE TABLE IF NOT EXISTS cinema_pictures (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_cinema_pictures_project ON cinema_pictures(project_id);
+CREATE TABLE IF NOT EXISTS cinema_takes (
+    project_id uuid NOT NULL REFERENCES cinema_projects(id) ON DELETE CASCADE,
+    organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    take_key text NOT NULL CHECK (length(take_key) = 32),
+    video bytea NOT NULL CHECK (octet_length(video) BETWEEN 16 AND 31457280),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (project_id, take_key)
+);
 """
 
 INTERRUPT_SQL = """
@@ -82,6 +92,8 @@ class Store(Protocol):
     async def delete(self, org: str, user: str, pid: str) -> bool: ...
     async def add_render(self, org: str, user: str, pid: str, version: int, data: bytes, meta: dict[str, Any]) -> None: ...
     async def get_render(self, org: str, user: str, pid: str, version: int) -> bytes | None: ...
+    async def add_take(self, org: str, user: str, pid: str, key: str, data: bytes) -> None: ...
+    async def get_take(self, org: str, user: str, pid: str, key: str) -> bytes | None: ...
     async def add_picture(self, org: str, user: str, pid: str, data: bytes) -> str: ...
     async def get_picture(self, org: str, user: str, pid: str, picture: str) -> bytes | None: ...
     async def delete_picture(self, org: str, user: str, pid: str, picture: str) -> bool: ...
@@ -102,6 +114,7 @@ class MemoryStore:
         self.projects: dict[tuple[str, str, str], tuple[dict[str, Any], int]] = {}
         self.renders: dict[tuple[str, str, str, int], bytes] = {}
         self.characters: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
+        self.takes: dict[tuple[str, str, str, str], bytes] = {}
         self.pictures: dict[tuple[str, str, str], dict[str, bytes]] = {}
 
     async def create(self, org, user, state):
@@ -136,6 +149,12 @@ class MemoryStore:
 
     async def get_render(self, org, user, pid, version):
         return self.renders.get((org, user, pid, version))
+
+    async def add_take(self, org, user, pid, key, data):
+        self.takes[(org, user, pid, key)] = data
+
+    async def get_take(self, org, user, pid, key):
+        return self.takes.get((org, user, pid, key))
 
     async def add_picture(self, org, user, pid, data):
         if (org, user, pid) not in self.projects:
@@ -262,6 +281,28 @@ class PostgresStore:
             return await conn.fetchval(
                 "SELECT video FROM cinema_renders WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 "
                 "AND version=$4", o, u, uuid.UUID(pid), version)
+
+    async def add_take(self, org, user, pid, key, data):
+        o, u = self._ids(org, user)
+        p = uuid.UUID(pid)
+        async with self._pool().acquire() as conn, conn.transaction():
+            owned = await conn.fetchval(
+                "SELECT 1 FROM cinema_projects WHERE organization_id=$1 AND user_id=$2 AND id=$3", o, u, p)
+            if not owned:
+                raise KeyError(pid)
+            await conn.execute(
+                "INSERT INTO cinema_takes(project_id, organization_id, user_id, take_key, video) VALUES($1,$2,$3,$4,$5) "
+                "ON CONFLICT (project_id, take_key) DO NOTHING", p, o, u, key, data)
+            await conn.execute(
+                "DELETE FROM cinema_takes WHERE project_id=$1 AND take_key NOT IN "
+                "(SELECT take_key FROM cinema_takes WHERE project_id=$1 ORDER BY created_at DESC LIMIT $2)", p, KEEP_TAKES)
+
+    async def get_take(self, org, user, pid, key):
+        o, u = self._ids(org, user)
+        async with self._pool().acquire() as conn:
+            return await conn.fetchval(
+                "SELECT video FROM cinema_takes WHERE organization_id=$1 AND user_id=$2 AND project_id=$3 AND take_key=$4",
+                o, u, uuid.UUID(pid), key)
 
     async def add_picture(self, org, user, pid, data):
         o, u = self._ids(org, user)

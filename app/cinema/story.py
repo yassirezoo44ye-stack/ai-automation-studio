@@ -15,6 +15,7 @@ import re
 from typing import Any, Awaitable, Callable
 
 from app.cinema import voices
+from app.core.ai.skills import compose_skill_system
 
 log = logging.getLogger(__name__)
 LLM = Callable[[str, str], Awaitable[str]]   # (system, user) -> text
@@ -128,8 +129,10 @@ _SYSTEM = (
     "Reply with one JSON object only: {\"title\": str, \"logline\": str, "
     "\"characters\": [{\"name\", \"role\", \"appearance\", \"outfit\", "
     "\"gender\": male|female, \"age\": child|adult|elder}], "
-    "\"scenes\": [{\"title\", \"description\", \"narration\", \"dialogue\": [{\"character\", \"line\"}], \"mood\"}]}. "
+    "\"scenes\": [{\"title\", \"description\", \"narration\", \"dialogue\": [{\"character\", \"line\"}], \"mood\", \"acting\"}]}. "
     "Narration and dialogue in the requested language, each line under 140 characters. "
+    "\"acting\" is the performance direction for that scene, in English whatever the film's language, 40 to 90 words, "
+    "written by the acting skill below. "
     "Every scene must be about the idea. If the idea is a subject rather than a story (health, history, science, "
     "safety), make an informative film: accurate, specific facts about that subject in the narration, spread over "
     "the scenes, with no invented numbers. For drugs, crime or other dangers, cover harm, warning signs and getting "
@@ -206,9 +209,10 @@ async def write_script(
         # The voice reads about 10 characters a second.
         spoken = max(60, int((float(duration) / n_scenes - 0.8) * 11))
         user += f"\nIn each scene, narration plus all dialogue together: at most {spoken} characters."
+        system = compose_skill_system(_SYSTEM, ["flow-acting-direction"]) or _SYSTEM
         for attempt in range(2):
             try:
-                text = await llm(_SYSTEM, user)
+                text = await llm(system, user)
             except Exception as exc:   # noqa: BLE001 — any LLM failure falls back to the template writer
                 log.warning("script writer failed: %s", type(exc).__name__)
                 break
@@ -234,6 +238,7 @@ async def write_script(
             "narration": _clean(s.get("narration"), 220),
             "dialogue": dialogue,
             "mood": _clean(s.get("mood"), 40),
+            "acting": _clean(s.get("acting"), 700),
         })
     while len(scenes) < n_scenes:   # LLM returned too few scenes
         scenes.append(dict(_fallback_script(idea, n_scenes, language, mode)["scenes"][len(scenes)]))
