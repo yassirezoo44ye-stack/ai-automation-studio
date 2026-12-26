@@ -97,16 +97,19 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
     d = ImageDraw.Draw(img)
     fur, belly, cloth = (_rgb(c) for c in char["palette"][:3])
     look = str(char.get("look") or "flat")
-    line = _mix(fur, (15, 12, 16), 0.72 if look == "flat" else 0.45)
-    ow = max(2, H // 230)
+    line = _mix(fur, (15, 12, 16), 0.45 if look == "soft3d" else 0.78)
+    ow = max(2, H // (230 if look == "soft3d" else 150))
     ink, cx = (30, 24, 28), W / 2
     body = H * s.size / 1.08                       # the tallest animal fills the picture
     top = H - body
     r = body * 0.185                               # a big head reads well from far away
     room = {"long": 0.27, "point": 0.09, "tuft": 0.08}.get(s.ears, 0.05) + (0.07 if s.extra in ("mane", "horns", "comb") else 0)
     r *= 1 - max(0.0, room - 0.09) * 0.9
+    tall_neck = body * 0.1 if s.extra == "hump" else 0.0
+    if tall_neck:
+        r *= 0.8
     hy = top + body * room + r
-    neck, hip, foot = hy + r * 0.82, H - body * 0.2, H * 0.985
+    neck, hip, foot = hy + r * 0.82 + tall_neck, H - body * 0.2, H * 0.985
     half = body * 0.135
     hy += r * pose.nod - body * 0.004 * pose.breath
     half_b = half * (1 + 0.025 * pose.breath)
@@ -128,17 +131,16 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
         limb([(tx, ty), (tx - half * 1.0 + wx * 0.4, ty - body * 0.05), (tx - half * 1.25 + wx, ty - body * 0.17 + wy)], half * 0.75, fur)
         oval(tx - half * 1.25 + wx * 1.2, ty - body * 0.2 + wy, half * 0.36, half * 0.42, belly, False)
     elif s.tail in ("thin", "tuft"):
-        limb([(tx, ty), (tx - half * 0.95 + wx * 0.4, ty + body * 0.01), (tx - half * 1.3 + wx * 1.3, ty - body * 0.12 + wy)], half * 0.2, fur)
+        limb([(tx, ty), (tx - half * 0.95 + wx * 0.4, ty + body * 0.01), (tx - half * 1.12 + wx * 1.1, ty - body * 0.12 + wy)], half * 0.2, fur)
         if s.tail == "tuft":
-            oval(tx - half * 1.3 + wx * 1.4, ty - body * 0.14 + wy, half * 0.27, half * 0.36, _mix(fur, (60, 30, 15), 0.55))
+            oval(tx - half * 1.12 + wx * 1.15, ty - body * 0.14 + wy, half * 0.27, half * 0.36, _mix(fur, (60, 30, 15), 0.55))
     elif s.tail == "stub":
         oval(tx - half * 0.35, ty + wy * 0.6, half * 0.34, half * 0.34, belly)
     elif s.tail == "feathers":
         for k in (-0.35, 0, 0.35):
             limb([(tx, ty - body * 0.03), (tx - half * 0.95, ty + half * k + wy * 0.7)], half * 0.32, _mix(fur, (0, 0, 0), 0.18))
     if s.extra == "hump":
-        oval(cx - half * 1.0, neck + body * 0.1, half * 0.8, half * 1.0, fur)
-        oval(cx + half * 1.0, neck + body * 0.1, half * 0.8, half * 1.0, fur)
+        oval(cx + half * 0.95, neck + body * 0.05, half * 0.95, half * 1.25, _mix(fur, (90, 60, 34), 0.22))
     if s.extra == "shell":
         oval(cx, (neck + hip) / 2, half * 1.75, (hip - neck) * 0.62, _mix(fur, (90, 60, 30), 0.55))
     if s.extra == "quills":
@@ -179,6 +181,8 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
         a = math.radians(68 - 125 * lift)
         ex, ey = sx + side * math.cos(a) * body * 0.13, sy + math.sin(a) * body * 0.13
         limb([(sx, sy), (ex, ey)], half * (0.62 if bird else 0.42), _mix(fur, (0, 0, 0), 0.1 if bird else 0.05))
+    if tall_neck:
+        limb([(cx, neck + body * 0.02), (cx, hy + r * 0.4)], half * 0.95, fur)
     d.rounded_rectangle([cx - half * 0.85, neck - body * 0.012, cx + half * 0.85, neck + body * 0.035], radius=int(body * 0.02),
                         fill=cloth, outline=line, width=ow)
 
@@ -217,6 +221,9 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
         for k in (-0.35, 0, 0.35):
             oval(cx + r * k, hy - r * (1.12 if k else 1.24), r * 0.24, r * 0.28, (206, 52, 46))
     oval(cx, hy, r * 1.04, r, fur)
+    if tall_neck:                                       # a camel's woolly forelock
+        for k in (-0.34, 0.34, 0.0):
+            oval(cx + r * k, hy - r * 0.92, r * 0.27, r * 0.24, _mix(fur, (90, 60, 34), 0.35))
     skull, cx = cx, cx + r * 0.2 * pose.look
     if s.extra == "mask":
         oval(cx, hy + r * 0.12, r * 0.8, r * 0.74, belly, False)

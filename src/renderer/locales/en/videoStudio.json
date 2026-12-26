@@ -186,7 +186,8 @@
       "mystery": "Mystery",
       "action": "Action",
       "comedy": "Comedy",
-      "science fiction": "Science fiction"
+      "science fiction": "Science fiction",
+      "tales": "Tales"
     }
   },
   "look": {
@@ -195,9 +196,9 @@
     "place": "Place",
     "hint": "A change here redraws every scene in the next render. Pictures you uploaded stay as they are.",
     "styles": {
-      "soft3d": "Soft 3D",
+      "flat": "2D cartoon",
       "story": "Picture book",
-      "flat": "Flat cartoon"
+      "soft3d": "Soft 3D"
     },
     "places": {
       "auto": "As the story says",

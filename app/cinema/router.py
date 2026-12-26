@@ -334,7 +334,7 @@ class Engine(BaseModel):
 
 
 class Look(BaseModel):
-    look: Literal["soft3d", "story", "flat"]
+    look: Literal["flat", "story", "soft3d"]
     place: Literal["", "forest", "mountains", "oldtown", "farm", "oasis", "snow", "sea", "desert", "city"] = ""
 
 

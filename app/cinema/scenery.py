@@ -26,6 +26,7 @@ class Notes:
     stars: list[tuple[float, float]] = field(default_factory=list)
     elements: list[dict] = field(default_factory=list)
     push: bool = False
+    crisp: bool = False                                                # 2D: hard-edged clouds
     surface: tuple[float, float] | None = None                          # water, from y to y
     mill: tuple[float, float, float] | None = None                      # hub x, hub y, blade length
     strings: list[tuple[tuple[float, float], tuple[float, float]]] = field(default_factory=list)    # lanterns hang here
@@ -74,7 +75,7 @@ class Scenery:
                     "dusk": (150, 104, 140)}.get(notes.lighting, (52, 62, 96))
             for k in range(5):
                 w = int(W * rnd.uniform(0.14, 0.26))
-                self.clouds.append((self._cloud(w, rnd), np.array(tint, np.float32), W * (k + rnd.random() * 0.6) / 4.2,
+                self.clouds.append((self._cloud(w, rnd, notes.crisp), np.array(tint, np.float32), W * (k + rnd.random() * 0.6) / 4.2,
                                     int(sky * rnd.uniform(0.04, 0.42)), W * rnd.uniform(0.008, 0.018)))
         self.birds = [(rnd.random() * W, sky * rnd.uniform(0.16, 0.42), W * rnd.uniform(0.035, 0.055), rnd.uniform(0, 6), H * rnd.uniform(0.010, 0.016))
                       for _ in range(4)] if not self.night and notes.kind not in ("studio", "city") else []
@@ -89,7 +90,7 @@ class Scenery:
         self.blade = tuple(int(min(255, c * 1.35 + 14)) for c in base)
 
     @staticmethod
-    def _cloud(w: int, rnd: random.Random) -> np.ndarray:
+    def _cloud(w: int, rnd: random.Random, crisp: bool) -> np.ndarray:
         h = int(w * 0.36)
         img = Image.new("L", (w, int(h * 1.12)), 0)
         d = ImageDraw.Draw(img)
@@ -97,7 +98,7 @@ class Scenery:
         for k in range(5):
             cx, r = w * (0.22 + 0.14 * k), h * rnd.uniform(0.2, 0.36) * (1.15 if k in (1, 2, 3) else 0.8)
             d.ellipse([cx - r, h * 0.6 - r, cx + r, min(h * 0.86, h * 0.6 + r)], fill=205)
-        return (np.asarray(img.filter(ImageFilter.GaussianBlur(max(1, w // 90)))).astype(np.float32) / 255)[..., None]
+        return (np.asarray(img.filter(ImageFilter.GaussianBlur(1 if crisp else max(1, w // 90)))).astype(np.float32) / 255)[..., None]
 
     def bend(self, t: float) -> tuple[np.ndarray, np.ndarray]:
         """How far the picture moves at each grid point: (dx, dy) in pixels."""

@@ -396,7 +396,7 @@ class ProceduralGenerator:
         look = str(scene.get("look") or "flat")
         place = str(scene.get("place") or "")
         kind = place if place in places.PLACES else _terrain_kind(scene.get("prompt", ""))
-        notes = Notes(kind, lighting, horizon, elements=scene_elements(scene))
+        notes = Notes(kind, lighting, horizon, elements=scene_elements(scene), crisp=look != "soft3d")
         if lighting in ("night", "dusk"):
             for _ in range(int(W * H / 9000)):
                 sx, sy = rnd.random() * W, rnd.random() * horizon * 0.9
@@ -413,9 +413,9 @@ class ProceduralGenerator:
                 r = H * 0.05 * k
                 d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(255, 236, 180, alpha))
         open_sky = np.asarray(bg).copy()
-        painted = kind in ("mountains", "oldtown", "farm", "oasis", "snow") or (kind == "forest" and look != "flat")
+        painted = kind in ("mountains", "oldtown", "farm", "oasis", "snow", "forest")
         if painted:
-            bg = places.paint(bg, kind, lighting, notes, int(scene.get("seed", 0)))
+            bg = places.paint(bg, kind, lighting, notes, int(scene.get("seed", 0)), soft=look == "soft3d")
             d = ImageDraw.Draw(bg, "RGBA")
         for layer in range(0 if painted else 3):   # far → near, each darker: gives the depth model clear cues
             t = layer / 2
@@ -445,8 +445,6 @@ class ProceduralGenerator:
                     x += bw + 3
                 continue
             col = _mix(_mix(bottom, (194, 150, 98), 0.6), (70, 45, 30), t)
-            if kind == "forest":
-                col = _mix(_mix((96, 158, 84), bottom, 0.35 if lighting in ("night", "dusk") else 0.15), (34, 74, 42), t)
             if kind == "studio":
                 col = _mix((70, 70, 70), (25, 25, 25), t)
             pts = [(0, H)]
@@ -456,16 +454,6 @@ class ProceduralGenerator:
                 pts.append((xi, base_y - amp * math.sin(xi / W * (3 + layer) * 3.14 + phase)))
             pts.append((W, H))
             d.polygon(pts, fill=col + (255,))
-            if kind == "forest" and layer < 2:
-                for k in range(9):
-                    tx = W * (k + rnd.uniform(0.2, 0.8)) / 9
-                    th = H * rnd.uniform(0.2, 0.32) * (1 + layer * 0.25)
-                    ty = base_y + amp * 0.6
-                    notes.trees.append((tx, ty, th))
-                    leaf = _mix(col, (24, 66, 38), 0.35 + 0.2 * layer)
-                    d.rectangle([tx - W * 0.006, ty - th * 0.45, tx + W * 0.006, ty], fill=_mix((104, 72, 46), col, 0.3) + (255,))
-                    for ox, oy, rr in ((0, 0.8, 0.3), (-0.2, 0.62, 0.24), (0.2, 0.62, 0.24)):
-                        d.ellipse([tx + (ox - rr) * th, ty - (oy + rr) * th, tx + (ox + rr) * th, ty - (oy - rr) * th], fill=leaf + (255,))
         for el in notes.elements:
             _draw_element(d, el, W, H, horizon, rnd)
             if el["kind"] == "palm":

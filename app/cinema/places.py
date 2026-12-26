@@ -34,9 +34,10 @@ _TINT: dict[str, tuple[RGB, float]] = {
 
 
 class _Canvas:
-    """Draws at twice the size, with soft light from the upper left."""
+    """Draws at twice the size: plain 2D colours, or (``soft``) lit from the upper left."""
 
-    def __init__(self, bg: Image.Image, light: str):
+    def __init__(self, bg: Image.Image, light: str, soft: bool):
+        self.soft = soft
         self.W, self.H = bg.size
         self.img = bg.resize((self.W * 2, self.H * 2), Image.BILINEAR)
         self.d = ImageDraw.Draw(self.img, "RGBA")
@@ -51,6 +52,8 @@ class _Canvas:
 
     def poly(self, pts: list[tuple[float, float]], top: RGB, bottom: RGB | None = None) -> None:
         """A shape filled from one colour down to another."""
+        if bottom is not None and not self.soft:
+            top, bottom = _mix(top, bottom, 0.4), None
         top, pts = self.tint(top), self.p(pts)
         if bottom is None:
             self.d.polygon(pts, fill=top + (255,))
@@ -70,6 +73,11 @@ class _Canvas:
         self.poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], top, bottom)
 
     def ball(self, x: float, y: float, r: float, c: RGB, flat: float = 1.0) -> None:
+        if not self.soft:
+            for s, q, tone in ((1.0, 0.0, _mix(c, (10, 24, 44), 0.26)), (0.88, 0.1, c)):
+                self.d.ellipse([(x - q * r - s * r) * 2, (y - (q + s) * r * flat) * 2, (x - q * r + s * r) * 2, (y - (q - s) * r * flat) * 2],
+                               fill=self.tint(tone) + (255,))
+            return
         dark, bright = self.tint(_mix(c, (10, 24, 34), 0.34)), self.tint(_mix(c, (255, 246, 190), 0.3))
         for k in range(12):
             t = k / 11
@@ -155,9 +163,9 @@ def _house(c: _Canvas, x: float, ground: float, w: float, h: float, wall: RGB, r
     c.box(door + dw * 0.48, ground - dh, door + dw * 0.52, ground, (28, 56, 66))
 
 
-def paint(bg: Image.Image, kind: str, light: str, notes: Any, seed: int) -> Image.Image:
+def paint(bg: Image.Image, kind: str, light: str, notes: Any, seed: int, soft: bool = False) -> Image.Image:
     """Draw the place on a finished sky; ``notes`` learns what can move."""
-    c, rnd = _Canvas(bg, light), random.Random(seed)
+    c, rnd = _Canvas(bg, light, soft), random.Random(seed)
     W, H = c.W, c.H
     hz, night = notes.horizon, light in ("night", "dusk")
     haze: RGB = (190, 208, 226)

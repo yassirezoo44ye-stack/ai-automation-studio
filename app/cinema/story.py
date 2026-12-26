@@ -216,6 +216,9 @@ def _parse_json(text: str) -> dict[str, Any] | None:
     return data
 
 
+MAX_READY_SCENES = 20        # a finished collection of tales may be longer than what the AI writer is asked for
+
+
 async def write_script(
     idea: str, *, n_scenes: int = 5, language: str = "ar", mode: str = "cinematic",
     llm: LLM | None = None, previous: dict[str, Any] | None = None, duration: float = 60.0,
@@ -223,7 +226,7 @@ async def write_script(
 ) -> dict[str, Any]:
     """Return a script dict. ``previous`` continues a series with the same cast; ``ready`` is a finished script."""
     idea = _clean(idea, 600)
-    n_scenes = max(1, min(int(n_scenes), 12))
+    n_scenes = max(1, min(int(n_scenes), MAX_READY_SCENES if ready else 12))
     script = {**ready, "writer": "flow-story"} if ready else None
     if script is None and llm is not None:
         cont = ""
@@ -270,7 +273,7 @@ async def write_script(
         })
     while len(scenes) < n_scenes:   # LLM returned too few scenes
         scenes.append(dict(_fallback_script(idea, n_scenes, language, mode)["scenes"][len(scenes)]))
-    raw_cast = [c for c in (script.get("characters") or []) if isinstance(c, dict)][:6]
+    raw_cast = [c for c in (script.get("characters") or []) if isinstance(c, dict)][:10 if ready else 6]
     cast = [build_character(c, i) for i, c in enumerate(raw_cast)]
     voices.assign(cast, raw_cast)
     return {

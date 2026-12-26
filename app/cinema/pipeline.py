@@ -21,7 +21,7 @@ from app.cinema.generator import Keyframe, ProceduralGenerator, character_sheet,
 from app.cinema.model_lab import record_benchmark
 from app.cinema.motion import animate, grey, interpolate, track_motion
 from app.cinema.resources import measure, peak_rss_mb, release_memory, probe
-from app.cinema.story import ASPECTS, MODES, PREVIEW_SCALE, LLM, direct, scene_fingerprint, write_script
+from app.cinema.story import ASPECTS, MAX_READY_SCENES, MODES, PREVIEW_SCALE, LLM, direct, scene_fingerprint, write_script
 from app.cinema import providers
 
 STAGES = ("idea", "script", "storyboard", "characters", "voice", "scenes", "editing", "quality", "export")
@@ -61,7 +61,7 @@ def new_project(idea: str, *, mode: str = "cinematic", aspect: str | None = None
         "look": look if look in looks.LOOKS else looks.default_for(mode), "place": place if place in places.PLACES else "",
         "id": str(uuid.uuid4()), "title": title[:80], "idea": idea[:600], "mode": mode,
         "aspect": aspect if aspect in ASPECTS else MODES[mode]["aspect"], "language": language[:8],
-        "duration": max(6.0, min(float(duration), 300.0)), "n_scenes": max(1, min(int(scenes), 12)),
+        "duration": max(6.0, min(float(duration), 300.0)), "n_scenes": max(1, min(int(scenes), MAX_READY_SCENES)),
         "budget_usd": max(0.0, float(budget_usd)), "provider": provider,
         "status": "draft", "stages": {s: {"status": "pending"} for s in STAGES},
         "characters": [], "scenes": [], "storyboard": {}, "script": {},
@@ -304,7 +304,8 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     clip = work / f"clip-v{scene.get('version', 1)}.mp4"
     with measure(metrics, "motion_and_encode"):
         composer.encode_clip(watched(), size, Path(audio["path"]), clip, fps=fps, duration=float(scene["duration"]),
-                             lighting=scene["lighting"], style=style, preview=not final)
+                             lighting=scene["lighting"], preview=not final,
+                             style="clean" if drawn["look"] == "flat" and style == "cinematic" and not pictures and not fight else style)
     tracking = track_motion(sample)
     sims = {}
     for sp in kf.sprites:

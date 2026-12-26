@@ -1,5 +1,5 @@
 export type Mode = "video" | "cinematic" | "anime" | "action" | "series" | "product_ad" | "shorts";
-export const LOOKS = ["soft3d", "story", "flat"] as const;
+export const LOOKS = ["flat", "story", "soft3d"] as const;
 export type Look = (typeof LOOKS)[number];
 export const PLACES = ["", "mountains", "oldtown", "farm", "oasis", "snow", "forest", "sea", "desert", "city"] as const;
 export type Quality = "preview" | "final" | "enhanced";

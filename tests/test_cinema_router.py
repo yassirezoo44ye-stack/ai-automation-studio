@@ -132,7 +132,7 @@ async def test_character_voice_can_be_changed_by_its_owner_only(client):
         assert (await c.patch(url, json={"voice_id": "man-1"}, headers={"X-Fixture-User": OTHER})).status_code == 404
         assert len((await c.get("/api/cinema/voices")).json()) == 11
         look = f"/api/cinema/projects/{p['id']}/look"
-        assert p["look"] == "soft3d" and p["place"] == ""
+        assert p["look"] == "flat" and p["place"] == ""
         r = await c.put(look, json={"look": "story", "place": "oasis"})
         assert r.status_code == 200 and (r.json()["look"], r.json()["place"]) == ("story", "oasis")
         assert [s["version"] for s in r.json()["scenes"]] > [s["version"] for s in p["scenes"]]

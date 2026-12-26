@@ -1,6 +1,6 @@
 """Drawing styles for Flow's own films.
 
-``flat``    clean flat shapes with outlines
+``flat``    a 2D cartoon: outlines, plain colours and one hard shadow (the default)
 ``soft3d``  rounded, lit figures, like soft clay puppets
 ``story``   paper and washed colour, like a picture book
 """
@@ -16,13 +16,13 @@ try:
 except ImportError:                       # drawn flat when OpenCV is missing
     cv2 = None
 
-LOOKS = ("soft3d", "story", "flat")
-DEFAULT = "soft3d"
+LOOKS = ("flat", "story", "soft3d")
+DEFAULT = "flat"
 _LIGHT = np.array([-0.47, -0.62, 0.63], np.float32)
 
 
 def default_for(mode: str) -> str:
-    return "flat" if mode in ("anime", "action") else DEFAULT
+    return DEFAULT
 
 
 @lru_cache(maxsize=1)
@@ -34,10 +34,12 @@ def _felt() -> np.ndarray:
 
 def finish(img: Image.Image, size: tuple[int, int], line: tuple[int, ...], look: str) -> Image.Image:
     """Bring a large drawing to its final size; in ``soft3d`` every outlined part becomes a rounded, lit volume."""
-    if look != "soft3d" or cv2 is None:
+    if cv2 is None:
         return img.resize(size, Image.LANCZOS)
     big = np.asarray(img)
     part = ((big[..., 3] > 128) & (np.abs(big[..., :3].astype(np.int16) - np.array(line[:3], np.int16)).max(axis=2) > 2)).astype(np.uint8) * 255
+    if look != "soft3d":
+        return _cel(big, part).resize(size, Image.LANCZOS)
     small = np.asarray(img.resize(size, Image.LANCZOS)).copy()
     part = (cv2.resize(part, size, interpolation=cv2.INTER_AREA) > 150).astype(np.uint8)
     w, h = size
@@ -52,6 +54,19 @@ def finish(img: Image.Image, size: tuple[int, int], line: tuple[int, ...], look:
     shine = (lit ** 16 * 20 * (part > 0))[..., None]
     small[..., :3] = np.clip(small[..., :3] * shade[..., None] + shine, 0, 255).astype(np.uint8)
     return Image.fromarray(small)
+
+
+def _cel(big: np.ndarray, part: np.ndarray) -> Image.Image:
+    """One hard-edged shadow on the lower right of every outlined part, as painted on a cartoon cel."""
+    h, w = part.shape
+    dx, dy = max(2, int(h * 0.016)), max(2, int(h * 0.013))
+    solid = cv2.morphologyEx(part, cv2.MORPH_OPEN, np.ones((max(3, h // 90),) * 2, np.uint8))      # thin lines take no shadow
+    ahead = np.zeros_like(solid)
+    ahead[:h - dy, :w - dx] = solid[dy:, dx:]
+    out = big.copy()
+    dark = (solid > 0) & (ahead == 0)
+    out[dark, :3] = (out[dark, :3] * np.array([0.8, 0.78, 0.86])).astype(np.uint8)
+    return Image.fromarray(out)
 
 
 @lru_cache(maxsize=2)

@@ -788,15 +788,20 @@ def test_the_text_names_the_place(text, kind):
     assert places.kind_of(text) == kind
 
 
-def test_soft_figures_are_lit_from_the_upper_left_and_flat_ones_are_not():
-    def ball(look):
+def test_2d_is_the_default_and_uses_plain_colours():
+    def colours(look):
         char = {**build_character({"name": "A", "species": "bear"}), "look": look}
-        a = np.asarray(paint_character(char, 360, style="cinematic")).astype(int)
-        fur = a[..., 3] > 250
-        body = a[190:240].astype(int)
-        xs = np.where(fur[215])[0]
-        return body[25, xs[0] + 6:xs[0] + 14, :3].mean() - body[25, xs[-1] - 14:xs[-1] - 6, :3].mean()
-    assert ball("soft3d") > ball("flat") + 8
+        a = np.asarray(paint_character(char, 360, style="cinematic"))
+        return len(np.unique(a[a[..., 3] > 250][:, :3] // 8, axis=0))
+    assert pipeline.new_project("fable")["look"] == "flat"
+    assert colours("flat") * 1.5 < colours("soft3d")
+
+
+def test_one_film_can_hold_several_tales():
+    script = stories.get("the-promise")["script"]
+    kinds = [places.kind_of(s["description"]) for s in script["scenes"]]
+    assert len(script["scenes"]) == 17 and len(script["characters"]) == 9
+    assert {"oasis", "snow", "oldtown", "farm", "mountains"} <= set(kinds)
 
 
 def test_changing_the_look_draws_every_scene_again():
@@ -804,7 +809,7 @@ def test_changing_the_look_draws_every_scene_again():
     before = [s["version"] for s in state["scenes"]]
     pipeline.set_look(state, state["look"], "")
     assert [s["version"] for s in state["scenes"]] == before              # nothing changed
-    pipeline.set_look(state, "flat", "farm")
+    pipeline.set_look(state, "story", "farm")
     assert all(s["version"] > v for s, v in zip(state["scenes"], before))
     with pytest.raises(ValueError):
         pipeline.set_look(state, "oil", "")
