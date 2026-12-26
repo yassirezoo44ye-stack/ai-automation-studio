@@ -1,4 +1,7 @@
 export type Mode = "video" | "cinematic" | "anime" | "action" | "series" | "product_ad" | "shorts";
+export const LOOKS = ["flat", "story", "soft3d"] as const;
+export type Look = (typeof LOOKS)[number];
+export const PLACES = ["", "mountains", "oldtown", "farm", "oasis", "snow", "forest", "sea", "desert", "city"] as const;
 export type Quality = "preview" | "final" | "enhanced";
 
 export interface Character {
@@ -23,10 +26,12 @@ export interface Project {
   series?: { episode: number };
   script?: { ai_failed?: boolean };
   provider?: string;
+  look?: Look; place?: string;
   actor?: { key: string; voice: "actor" | "flow"; ceiling: number };
   problem?: { code: string; quality?: Quality; free_gb?: number; need_gb?: number; message?: string };
   queue: { status: string; position: number | null } | null;
 }
+export interface Story { id: string; title: string; logline: string; mode: Mode; genre: string; characters: number; scenes: number; seconds: number }
 export interface Estimate { provider: string; seconds: number; usd: number | null; needs_approval: boolean; clips?: number }
 export interface ProjectSummary { id: string; title: string; mode: Mode; status: string; duration: number; scenes: number; versions: number }
 export interface ModelRow {

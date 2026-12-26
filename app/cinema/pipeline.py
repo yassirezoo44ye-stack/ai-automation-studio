@@ -16,12 +16,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterator
 
-from app.cinema import acting, action, composer, quality, score, sound, upscale, vision
+from app.cinema import acting, action, composer, looks, places, quality, score, sound, upscale, vision
 from app.cinema.generator import Keyframe, ProceduralGenerator, character_sheet, paint_character, pick_image_generator
 from app.cinema.model_lab import record_benchmark
 from app.cinema.motion import animate, grey, interpolate, track_motion
 from app.cinema.resources import measure, peak_rss_mb, release_memory, probe
-from app.cinema.story import ASPECTS, MODES, PREVIEW_SCALE, LLM, direct, scene_fingerprint, write_script
+from app.cinema.story import ASPECTS, MAX_READY_SCENES, MODES, PREVIEW_SCALE, LLM, direct, scene_fingerprint, write_script
 from app.cinema import providers
 
 STAGES = ("idea", "script", "storyboard", "characters", "voice", "scenes", "editing", "quality", "export")
@@ -55,12 +55,13 @@ def _event(state: dict[str, Any], msg: str) -> None:
 
 def new_project(idea: str, *, mode: str = "cinematic", aspect: str | None = None, language: str = "ar",
                 duration: float = 30.0, scenes: int = 5, budget_usd: float = 0.0, title: str = "",
-                provider: str = "flow-native", series: dict[str, Any] | None = None) -> dict[str, Any]:
+                provider: str = "flow-native", series: dict[str, Any] | None = None, look: str = "", place: str = "") -> dict[str, Any]:
     mode = mode if mode in MODES else "cinematic"
     return {
+        "look": look if look in looks.LOOKS else looks.default_for(mode), "place": place if place in places.PLACES else "",
         "id": str(uuid.uuid4()), "title": title[:80], "idea": idea[:600], "mode": mode,
         "aspect": aspect if aspect in ASPECTS else MODES[mode]["aspect"], "language": language[:8],
-        "duration": max(6.0, min(float(duration), 300.0)), "n_scenes": max(1, min(int(scenes), 12)),
+        "duration": max(6.0, min(float(duration), 300.0)), "n_scenes": max(1, min(int(scenes), MAX_READY_SCENES)),
         "budget_usd": max(0.0, float(budget_usd)), "provider": provider,
         "status": "draft", "stages": {s: {"status": "pending"} for s in STAGES},
         "characters": [], "scenes": [], "storyboard": {}, "script": {},
@@ -70,13 +71,15 @@ def new_project(idea: str, *, mode: str = "cinematic", aspect: str | None = None
     }
 
 
-async def plan(state: dict[str, Any], *, llm: LLM | None = None, previous: dict[str, Any] | None = None) -> dict[str, Any]:
+async def plan(state: dict[str, Any], *, llm: LLM | None = None, previous: dict[str, Any] | None = None,
+               ready: dict[str, Any] | None = None) -> dict[str, Any]:
     """Idea → script → storyboard → character bible (no media yet, no cost)."""
     m = state.setdefault("metrics", {})
     state["stages"]["idea"] = {"status": "done"}
     with measure(m, "script"):
         script = await write_script(state["idea"], n_scenes=state["n_scenes"], language=state["language"],
-                                    mode=state["mode"], llm=llm, previous=previous, duration=state["duration"])
+                                    mode=state["mode"], llm=llm, previous=previous, duration=state["duration"],
+                                    ready=ready)
     state["script"] = {k: script[k] for k in ("title", "logline", "writer", "ai_failed")}
     state["title"] = state["title"] or script["title"]
     state["characters"] = script["characters"]
@@ -118,6 +121,18 @@ def set_voice(state: dict[str, Any], character_id: str, voice: str) -> dict[str,
                 edit_scene(state, scene["id"], {})
         _event(state, f"{char['name']} has a new voice.")
     return char
+
+
+def set_look(state: dict[str, Any], look: str, place: str) -> None:
+    """Change the drawing style and where the film happens (an empty place follows the text). Every scene is drawn again."""
+    if look not in looks.LOOKS or place not in ("", *places.PLACES):
+        raise ValueError("Unknown style or place.")
+    if (state.get("look") or "flat", state.get("place") or "") == (look, place):
+        return
+    state["look"], state["place"] = look, place
+    for scene in state["scenes"]:
+        edit_scene(state, scene["id"], {})
+    _event(state, f"Style {look}, place {place or 'as written'}.")
 
 
 def mark_for_regeneration(state: dict[str, Any], scene_id: str) -> None:
@@ -219,6 +234,7 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     work.mkdir(parents=True, exist_ok=True)
     chars = state["characters"]
     style = state["storyboard"]["render_style"]
+    drawn = {**scene, "look": state.get("look") or "flat", "place": state.get("place") or ""}
     metrics: dict[str, Any] = {}
     notes = []
     pictures = _pictures(scene, ctx)
@@ -227,10 +243,10 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
         try:
             if pictures:   # the owner's own pictures come before anything Flow draws
                 generator = PictureGenerator(pictures[0])
-            kf = generator.keyframe(scene, chars, size=size, style=style, overscan=1.3)
+            kf = generator.keyframe(drawn, chars, size=size, style=style, overscan=1.3)
         except Exception as exc:  # noqa: BLE001 — provider outage: fall back to Flow's own painter
             notes.append(f"{getattr(generator, 'id', 'generator')} failed ({type(exc).__name__}); used flow-procedural")
-            kf = ProceduralGenerator().keyframe(scene, chars, size=size, style=style, overscan=1.3)
+            kf = ProceduralGenerator().keyframe(drawn, chars, size=size, style=style, overscan=1.3)
     need = (int(size[0] * 1.3), int(size[1] * 1.3))
     if (kf.background.width < need[0] * 0.75 or kf.background.height < need[1] * 0.75) and upscale.available():
         with measure(metrics, "keyframe_upscale"):   # e.g. a 512 px diffusion keyframe for a 720p shot
@@ -260,6 +276,7 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     # memory (hundreds of MB) is more than a small server has.
     frames: Iterator[Any] = animate(kf, move=scene["camera"], duration=float(scene["duration"]), fps=fps,
                                     out_size=motion_size, envelope=audio["envelope"], speakers=audio["speakers"],
+                                    turns=audio["turns"],
                                     particles=PARTICLES.get(scene.get("beat", "")))
     if fight:
         frames = action.frames(pictures, shots, size, duration=float(scene["duration"]), beat=scene.get("beat", ""),
@@ -287,7 +304,8 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     clip = work / f"clip-v{scene.get('version', 1)}.mp4"
     with measure(metrics, "motion_and_encode"):
         composer.encode_clip(watched(), size, Path(audio["path"]), clip, fps=fps, duration=float(scene["duration"]),
-                             lighting=scene["lighting"], style=style, preview=not final)
+                             lighting=scene["lighting"], preview=not final,
+                             style="clean" if drawn["look"] == "flat" and style == "cinematic" and not pictures and not fight else style)
     tracking = track_motion(sample)
     sims = {}
     for sp in kf.sprites:
@@ -412,12 +430,12 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
             (ctx.workdir / "characters").mkdir(exist_ok=True)
             for ch in state["characters"]:
                 sheet = ctx.workdir / "characters" / f"{ch['id']}.png"
-                character_sheet(ch, style=state["storyboard"]["render_style"]).save(sheet)
+                character_sheet({**ch, "look": state.get("look") or "flat"}, style=state["storyboard"]["render_style"]).save(sheet)
                 ch["sheet"] = str(sheet)
                 import numpy as np  # noqa: PLC0415
 
                 refs[ch["id"]] = vision.colour_signature(np.asarray(paint_character(
-                    ch, 240, style=state["storyboard"]["render_style"])))
+                    {**ch, "look": state.get("look") or "flat"}, 240, style=state["storyboard"]["render_style"])))
         _check(ctx)
         # Voice first, so scene lengths follow the speech.
         voice_lines: dict[str, dict[str, Any]] = {}

@@ -72,6 +72,19 @@ it("fixes one line of dialogue and leaves the other as it was", async () => {
   expect(JSON.parse(String(patch?.[1]?.body)).dialogue).toEqual([{ character: "سلمى", line: "جملة صحيحة" }, dialogue[1]]);
 });
 
+it("changes the drawing style and the place", async () => {
+  const base = json.getMockImplementation()!;
+  json.mockImplementation(async (path: string, init?: RequestInit) =>
+    path.endsWith("/look") ? { ...project, look: "flat", place: "oasis" } : base(path, init));
+  render(<VideoStudio orgId="org-a" />);
+  fireEvent.change(await screen.findByPlaceholderText("One or two sentences about your story"), { target: { value: "A lighthouse story" } });
+  fireEvent.click(screen.getByRole("button", { name: "Plan the film" }));
+  fireEvent.change(await screen.findByLabelText("Place"), { target: { value: "oasis" } });
+  await waitFor(() => expect(json).toHaveBeenCalledWith("/api/cinema/projects/p1/look",
+    expect.objectContaining({ method: "PUT", body: JSON.stringify({ look: "flat", place: "oasis" }) })));
+  await waitFor(() => expect(screen.getByLabelText("Place")).toHaveValue("oasis"));
+});
+
 it("changes a character's voice", async () => {
   const base = json.getMockImplementation()!;
   json.mockImplementation(async (path: string, init?: RequestInit) => path.endsWith("/characters/c1") ? {} : base(path, init));

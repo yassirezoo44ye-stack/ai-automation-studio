@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { APIError, apiFetch, apiJSON } from "../../shared/utils/api";
 import { useOrg } from "../../contexts/OrgContext";
 import { ActingEngine } from "./ActingEngine";
-import type { Capabilities, Character, Mode, Project, ProjectSummary, Quality, Scene } from "./types";
+import { LOOKS, PLACES } from "./types";
+import type { Capabilities, Character, Mode, Project, ProjectSummary, Quality, Scene, Story } from "./types";
 import "./video-studio.css";
 
 const BASE = "/api/cinema";
@@ -26,6 +27,7 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
   const [project, setProject] = useState<Project | null>(null);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [library, setLibrary] = useState<Character[]>([]);
+  const [stories, setStories] = useState<Story[]>([]);
   const [tab, setTab] = useState<Tab>("story");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,6 +71,7 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
     call<ProjectSummary[]>("/projects").then(setProjects).catch(fail);
     call<Capabilities>("/capabilities").then(setCaps).catch(() => undefined);
     call<Character[]>("/characters").then(setLibrary).catch(() => undefined);
+    call<Story[]>("/stories").then(setStories).catch(() => undefined);
   }, [orgId, call, fail]);
 
   const open = useCallback(async (id: string) => {
@@ -89,6 +92,10 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
     setBusy(true); setError("");
     try { await fn(); } catch (e) { fail(e); } finally { setBusy(false); }
   }
+
+  const saveLook = (p: Project, look: string, place: string) => void act(async () => {
+    setProject(await call<Project>(`/projects/${p.id}/look`, { method: "PUT", body: JSON.stringify({ look, place }) }));
+  });
 
   if (!orgId) return <div className="vs-empty">{t("noOrg")}</div>;
 
@@ -112,6 +119,26 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
             const p = await call<Project>("/projects", { method: "POST", body: JSON.stringify(body) });
             setProject(p); setTab("story"); await refreshList();
           })} />
+          {stories.length > 0 && (
+            <details className="vs-stories" open={projects.length < 2}>
+              <summary>{t("stories.title")}</summary>
+              <p className="vs-muted">{t("stories.what")}</p>
+              <ul className="vs-list">
+                {stories.map(s => (
+                  <li key={s.id}>
+                    <button type="button" disabled={busy} onClick={() => void act(async () => {
+                      const p = await call<Project>(`/stories/${s.id}/projects`, { method: "POST" });
+                      setProject(p); setTab("story"); await refreshList();
+                    })}>
+                      <strong>{s.title}</strong>
+                      <span>{s.logline}</span>
+                      <span>{t(`stories.genres.${s.genre}`)} · {t("stories.length", { characters: s.characters, scenes: s.scenes, seconds: s.seconds })}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <h2>{t("projects")}</h2>
           {projects.length === 0 ? <p className="vs-muted">{t("noProjects")}</p> : (
             <ul className="vs-list">
@@ -147,6 +174,22 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
               )}
               {project.problem?.code === "acting" && !polling && <p role="alert" className="vs-error">{project.problem.message}</p>}
               {tab === "story" && project.mode === "action" && <p className="vs-muted">{t("actionHint")}</p>}
+              {tab === "story" && (
+                <fieldset className="vs-look" disabled={busy || !!polling}>
+                  <legend>{t("look.title")}</legend>
+                  <label>{t("look.style")}
+                    <select value={project.look ?? "flat"} onChange={e => saveLook(project, e.target.value, project.place ?? "")}>
+                      {LOOKS.map(k => <option key={k} value={k}>{t(`look.styles.${k}`)}</option>)}
+                    </select>
+                  </label>
+                  <label>{t("look.place")}
+                    <select value={project.place ?? ""} onChange={e => saveLook(project, project.look ?? "flat", e.target.value)}>
+                      {PLACES.map(k => <option key={k} value={k}>{t(`look.places.${k || "auto"}`)}</option>)}
+                    </select>
+                  </label>
+                  <p className="vs-muted">{t("look.hint")}</p>
+                </fieldset>
+              )}
               {tab === "story" && <SceneLibrary project={project} busy={busy || !!polling} loadPicture={pictures.load}
                 onAddPictures={(id, files) => act(async () => {
                   try { for (const file of files) await pictures.add(project.id, id, file); }

@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app.cinema import acting, model_lab, pipeline, providers, sound, voices
+from app.cinema import acting, model_lab, pipeline, stories, providers, sound, voices
 from app.cinema.motion import CAPABILITIES as MOTION_CAPS
 from app.cinema.queue import MIN_FREE_RAM_GB, QUEUE, Job
 from app.cinema.pictures import BadPicture, prepare
@@ -198,6 +198,29 @@ async def create_project(body: CreateProject, request: Request, ctx: Owner, stor
     return _public(state)
 
 
+@router.get("/stories")
+async def list_stories(ctx: Owner):
+    """Flow's own original stories, ready to become a film."""
+    return stories.catalogue()
+
+
+@router.post("/stories/{story_id}/projects", status_code=201)
+async def create_from_story(story_id: str, request: Request, ctx: Owner, store: StoreDep):
+    require_rate_limit(request, key_prefix="cinema_story", max_calls=20)
+    story = stories.get(story_id)
+    if story is None:
+        raise HTTPException(404, "Story not found.")
+    script = story["script"]
+    state = pipeline.new_project(story["idea"], mode=story["mode"], duration=story["seconds"],
+                                 scenes=len(script["scenes"]), title=script["title"])
+    await pipeline.plan(state, ready=script)
+    try:
+        await store.create(ctx.org_id, ctx.user_id, state)
+    except Conflict:
+        raise HTTPException(409, "Project limit reached. Delete an old project first.") from None
+    return _public(state)
+
+
 @router.get("/projects/{pid}")
 async def get_project(pid: uuid.UUID, ctx: Owner, store: StoreDep, response: Response):
     response.headers["Cache-Control"] = "private, no-store"
@@ -308,6 +331,25 @@ class Engine(BaseModel):
     engine: Literal["flow", "acting"]
     actor: Literal["veo-lite", "veo-fast", "wan", "grok-lite"] = "veo-lite"
     voice: Literal["actor", "flow"] = "actor"      # who speaks: the performer, or Flow's clear voice
+
+
+class Look(BaseModel):
+    look: Literal["flat", "story", "soft3d"]
+    place: Literal["", "forest", "mountains", "oldtown", "farm", "oasis", "snow", "sea", "desert", "city"] = ""
+
+
+@router.put("/projects/{pid}/look")
+async def set_look(pid: uuid.UUID, body: Look, ctx: Owner, store: StoreDep):
+    """The film's drawing style and place. Its scenes are drawn again in the next render."""
+    if _busy(pid):
+        raise HTTPException(409, "Wait for the current render to finish or cancel it.")
+    state, rev = await _load(store, ctx, pid)
+    pipeline.set_look(state, body.look, body.place)
+    try:
+        await store.save(ctx.org_id, ctx.user_id, state, rev)
+    except Conflict:
+        raise HTTPException(409, "The project changed. Reload and try again.") from None
+    return _public(state)
 
 
 @router.put("/projects/{pid}/engine")

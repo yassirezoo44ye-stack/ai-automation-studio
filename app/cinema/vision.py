@@ -70,7 +70,7 @@ def depth_layout(frame: np.ndarray) -> dict[str, Any]:
 
 
 def colour_signature(image: np.ndarray) -> np.ndarray:
-    """Normalised hue/saturation histogram of non-background pixels."""
+    """Normalised histogram of non-background pixels: hue and saturation, and brightness for greys and whites."""
     rgb = image[..., :3].astype(np.float32) / 255
     if image.shape[-1] == 4:
         mask = image[..., 3] > 128
@@ -83,7 +83,8 @@ def colour_signature(image: np.ndarray) -> np.ndarray:
     hue = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) / 6
     keep = mask & (sat > 0.15)
     hist, _, _ = np.histogram2d(hue[keep], sat[keep], bins=(18, 4), range=((0, 1), (0, 1)))
-    hist = hist.flatten()
+    greys, _ = np.histogram(mx[mask & (sat <= 0.15)], bins=4, range=(0, 1))   # a grey animal is mostly these
+    hist = np.concatenate([hist.flatten(), greys])
     return hist / (hist.sum() or 1)
 
 

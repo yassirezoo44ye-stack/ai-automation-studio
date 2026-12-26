@@ -131,6 +131,13 @@ async def test_character_voice_can_be_changed_by_its_owner_only(client):
         assert (await c.patch(url, json={"voice_id": "../../x"})).status_code == 422
         assert (await c.patch(url, json={"voice_id": "man-1"}, headers={"X-Fixture-User": OTHER})).status_code == 404
         assert len((await c.get("/api/cinema/voices")).json()) == 11
+        look = f"/api/cinema/projects/{p['id']}/look"
+        assert p["look"] == "flat" and p["place"] == ""
+        r = await c.put(look, json={"look": "story", "place": "oasis"})
+        assert r.status_code == 200 and (r.json()["look"], r.json()["place"]) == ("story", "oasis")
+        assert [s["version"] for s in r.json()["scenes"]] > [s["version"] for s in p["scenes"]]
+        assert (await c.put(look, json={"look": "story", "place": "moonbase"})).status_code == 422
+        assert (await c.put(look, json={"look": "flat"}, headers={"X-Fixture-User": OTHER})).status_code == 404
         assert (await c.get("/api/cinema/voices/nobody/sample")).status_code == 404
 
 
@@ -178,3 +185,14 @@ async def test_pictures_are_fetched_for_the_render(tmp_path):
     job = cq.Job(ORG, OWNER, state["id"])
     await cq.RenderQueue._fetch_pictures(job, store, {"scenes": [{"pictures": [picture]}, {}]}, tmp_path / "pics")
     assert (tmp_path / "pics" / f"{picture}.jpg").read_bytes() == b"jpeg"
+
+
+@pytest.mark.asyncio
+async def test_a_ready_story_becomes_a_project(client):
+    c, _, _ = client
+    async with c:
+        listed = (await c.get("/api/cinema/stories")).json()
+        assert len(listed) >= 6 and all(s["title"] and s["logline"] for s in listed)
+        r = await c.post(f"/api/cinema/stories/{listed[0]['id']}/projects")
+        assert r.status_code == 201 and r.json()["title"] == listed[0]["title"] and len(r.json()["scenes"]) == listed[0]["scenes"]
+        assert (await c.post("/api/cinema/stories/nope/projects")).status_code == 404
