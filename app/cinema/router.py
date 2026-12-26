@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app.cinema import acting, model_lab, pipeline, providers, sound, voices
+from app.cinema import acting, model_lab, pipeline, stories, providers, sound, voices
 from app.cinema.motion import CAPABILITIES as MOTION_CAPS
 from app.cinema.queue import MIN_FREE_RAM_GB, QUEUE, Job
 from app.cinema.pictures import BadPicture, prepare
@@ -191,6 +191,29 @@ async def create_project(body: CreateProject, request: Request, ctx: Owner, stor
         if chosen:
             previous = {"characters": [build_character(c, k) for k, c in enumerate(chosen)], "summary": ""}
     await pipeline.plan(state, llm=_llm_for(ctx) if body.use_ai_writer else None, previous=previous)
+    try:
+        await store.create(ctx.org_id, ctx.user_id, state)
+    except Conflict:
+        raise HTTPException(409, "Project limit reached. Delete an old project first.") from None
+    return _public(state)
+
+
+@router.get("/stories")
+async def list_stories(ctx: Owner):
+    """Flow's own original stories, ready to become a film."""
+    return stories.catalogue()
+
+
+@router.post("/stories/{story_id}/projects", status_code=201)
+async def create_from_story(story_id: str, request: Request, ctx: Owner, store: StoreDep):
+    require_rate_limit(request, key_prefix="cinema_story", max_calls=20)
+    story = stories.get(story_id)
+    if story is None:
+        raise HTTPException(404, "Story not found.")
+    script = story["script"]
+    state = pipeline.new_project(story["idea"], mode=story["mode"], duration=story["seconds"],
+                                 scenes=len(script["scenes"]), title=script["title"])
+    await pipeline.plan(state, ready=script)
     try:
         await store.create(ctx.org_id, ctx.user_id, state)
     except Conflict:

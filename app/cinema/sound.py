@@ -177,6 +177,7 @@ def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path,
         tempo = min(MAX_TEMPO, speech_len / budget)
     env = [0.0] * int(dur * 25 + 1)
     speakers: list[str] = []
+    turns: list[tuple[str, float, float]] = []
     voice_track = work / "voice.wav"
     if parts:
         inputs, filters, t = [], [], LEAD_IN
@@ -186,6 +187,7 @@ def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path,
             filters.append(f"[{i}]atempo={tempo:.3f},adelay={delay}|{delay}[a{i}]")
             if part["who"]:
                 speakers.append(part["who"])
+                turns.append((part["who"], round(t, 3), round(t + part["seconds"] / tempo, 3)))
                 start = t * 25
                 for j, v in enumerate(envelope(Path(part["path"]))):
                     idx = int(start + j / tempo)
@@ -212,5 +214,5 @@ def mix_scene(scene: dict[str, Any], lines: dict[str, Any], work: Path,
         f"[1]volume={0.8 if cues is not None else 0.5}[b];[0][b]amix=inputs=2:normalize=0,alimiter=limit=0.95[m]",
         "-map", "[m]", "-t", f"{dur:.3f}", "-ar", str(RATE), "-ac", "1", str(final))
     return {"path": str(final), "voice_backend": lines.get("voice_backend"), "tempo": round(tempo, 3),
-            "speech_seconds": round(speech_len / tempo, 2), "envelope": env, "speakers": speakers,
+            "speech_seconds": round(speech_len / tempo, 2), "envelope": env, "speakers": speakers, "turns": turns,
             "fits": speech_len / tempo <= budget + 0.05}

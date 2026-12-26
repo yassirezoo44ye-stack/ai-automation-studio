@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import shutil
 import wave
 from pathlib import Path
@@ -12,9 +13,9 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app.cinema import action, composer, model_lab, neural_voice, pictures, pipeline, providers, score, sound, vision, voices
+from app.cinema import action, animals, composer, model_lab, neural_voice, pictures, pipeline, providers, puppets, score, sound, stories, vision, voices
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
-from app.cinema.motion import camera_path, interpolate, interpolate_pair, track_motion, Particles
+from app.cinema.motion import animate, camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
 from app.cinema.story import build_character, write_script
 
@@ -215,7 +216,7 @@ class _Black(ProceduralGenerator):
     def keyframe(self, *a, **k):
         kf = super().keyframe(*a, **k)
         kf.background = Image.new("RGB", kf.background.size, (0, 0, 0))
-        kf.sprites = []
+        kf.sprites, kf.notes = [], None
         return kf
 
 
@@ -647,3 +648,135 @@ def test_large_films_are_joined_in_rounds_of_two(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("*part*"))
     reds = [f.mean(axis=(0, 1))[0] for f in composer.sample_frames(tmp_path / "film.mp4", 5, (32, 18))]
     assert reds == sorted(reds) and reds[-1] - reds[0] > 120      # every clip is there, in order
+
+
+@pytest.mark.parametrize("entry", stories.catalogue(), ids=lambda e: e["id"])
+def test_ready_stories_become_complete_films(entry):
+    ready = stories.get(entry["id"])
+    script = ready["script"]
+    state = pipeline.new_project(ready["idea"], mode=ready["mode"], duration=ready["seconds"], scenes=len(script["scenes"]))
+    asyncio.run(pipeline.plan(state, ready=script))
+    assert state["mode"] == entry["mode"] and state["title"] == entry["title"] and state["script"]["writer"] == "flow-story"
+    names = {c["name"] for c in state["characters"]}
+    assert len({c["voice"] for c in state["characters"]}) == len(names) >= 2       # nobody shares a voice
+    for planned, written in zip(state["scenes"], script["scenes"], strict=True):
+        for field in ("narration", "description", "acting", "dialogue", "lighting"):
+            assert planned[field] == written[field]          # nothing was cut on the way
+        assert planned["narration"] or planned["dialogue"]
+        assert all(d["character"] in names for d in planned["dialogue"])
+        assert 25 <= len(planned["acting"].split()) <= 90 and not re.search(r"[A-Za-z0-9]", planned["narration"])
+
+
+def test_unknown_story():
+    assert stories.get("nope") is None
+
+
+def test_characters_are_drawn_as_they_are_described():
+    def person(**kw):
+        return build_character({"name": "سالم", "palette": ["#23345f", "#9aa3ad", "#e0b04a"], **kw})
+
+    def paint(c):
+        return np.asarray(paint_character(c, 240, style="cinematic")).astype(int)
+
+    plain, old = paint(person()), paint(person(age="elder", appearance="white beard"))
+    chin = (slice(44, 54), slice(58, 74))
+    assert old[chin][..., :3].mean() > plain[chin][..., :3].mean() + 25
+    child = paint(person(age="child"))
+    first_row = [int(np.argmax(a[..., 3].max(axis=1) > 0)) for a in (plain, child)]
+    assert first_row[1] > first_row[0] + 30                     # a child is shorter
+    coat = build_character({"name": "ليلى", "outfit": "burgundy coat, white scarf"})
+    assert coat["palette"][:2] == ["#6d1f33", "#ece8de"]        # the colours written in the description
+
+
+@pytest.mark.parametrize("move", ["zoom", "dolly", "orbit", "tracking"])
+def test_a_close_up_never_cuts_the_head(move):
+    char = build_character({"name": "A", "palette": ["#ff0000", "#00ff00", "#0000ff"], "appearance": "white hair"})
+    scene = {"framing": "close", "lighting": "studio", "characters": [char["id"]], "prompt": "studio", "seed": 1}
+    kf = ProceduralGenerator().keyframe(scene, [char], size=(320, 180), style="cinematic")
+    last = list(animate(kf, move=move, duration=2, fps=4, out_size=(320, 180)))[-1]
+    assert (last[:7].astype(int).min(axis=2) < 200).all()       # the white hair starts below the top edge
+
+
+# ── Talking animals and several characters ───────────────────────────────────
+
+@pytest.mark.parametrize("species", sorted(animals.SPECIES))
+def test_every_animal_is_drawn_whole_and_can_speak(species):
+    char = build_character({"name": "A", "species": species})
+    quiet, speaking = (np.asarray(paint_character(char, 240, style="cinematic", mouth_open=m)).astype(int) for m in (False, True))
+    assert quiet.shape[0] == 240 and (quiet != speaking).any()
+    assert not quiet[0, :, 3].any()                             # ears and horns stay inside the picture
+
+
+def test_an_animal_is_told_from_a_person():
+    def species(**kw):
+        return build_character(kw).get("species")
+
+    assert species(name="بندق", appearance="brown bear, sleepy eyes") == "bear"
+    assert species(name="الأرنبة لولو") == "rabbit" and species(name="القط") == "cat"
+    assert species(name="سالم", appearance="old man with a fox scarf") is None
+    assert species(name="ليلى", appearance="tall woman, cat-like eyes") is None
+    assert species(name="Bolt", appearance="small robot, dog ears") is None
+    assert species(name="أسد", species="human") is None         # a boy may be called Asad
+
+
+def _direct(turns, *, ids="ab", seconds=6.0, **kw):
+    d = puppets.Director(list(ids), [0.25, 0.75][:len(ids)], duration=seconds, seed=3, aspect=16 / 9, turns=turns,
+                         envelope=[1.0] * 400, **kw)
+    return [d.frame(i / 24, 1 / 24) for i in range(int(seconds * 24))]
+
+
+def test_only_the_one_who_speaks_opens_his_mouth():
+    frames = _direct([("a", 1.0, 2.5), ("b", 3.0, 4.5)])
+    mouth = np.array([[p.pose.mouth for p in f] for f in frames])
+    assert mouth[24:60, 0].max() > 0.7 and mouth[24:60, 1].max() == 0
+    assert mouth[72:108, 1].max() > 0.7 and mouth[72:108, 0].max() == 0 and mouth[:24].max() == 0
+    assert frames[55][1].pose.look < -0.3 and frames[100][0].pose.look > 0.3      # each looks at the speaker
+
+
+def test_characters_live_and_never_jump():
+    frames = _direct([("a", 1.0, 2.5)])
+    for field in ("breath", "tail", "gait", "left"):
+        assert np.ptp([f[1].pose.__dict__[field] for f in frames]) > 0.05, field
+    for k in (0, 1):
+        for name, limit in (("look", 0.5), ("left", 0.3), ("right", 0.3)):
+            assert np.abs(np.diff([f[k].pose.__dict__[name] for f in frames])).max() < limit
+        assert np.abs(np.diff([f[k].dx for f in frames])).max() < 0.03          # at most a run
+
+
+@pytest.mark.parametrize("text, action", [("الأسد يدفع الصخرة", "push"), ("بندق يمشي نائمًا", "asleep"), ("هند وبذور يمشيان", "walk"),
+                                          ("مرزوق يغني على المسرح", "sing"), ("كلهم يحتفلون", "joy"), ("الماء يجري", "")])
+def test_the_description_sets_the_action(text, action):
+    assert puppets.action_of({"description": text}) == action
+
+
+@pytest.mark.parametrize("place", ["forest", "sea", "desert", "city"])
+@pytest.mark.parametrize("light", ["day", "night"])
+def test_the_background_itself_moves(place, light):
+    scene = {"framing": "wide", "lighting": light, "characters": [], "prompt": place, "seed": 1}
+    kf = ProceduralGenerator().keyframe(scene, [], size=(320, 180), style="cinematic")
+    a, *_, b = animate(kf, move="static", duration=3, fps=4, out_size=(320, 180))
+    assert (np.abs(a.astype(int) - b.astype(int)).max(axis=2) > 6).mean() > 0.002
+
+
+@pytest.mark.parametrize("move", ["pan", "tracking", "orbit", "zoom"])
+def test_four_characters_stay_in_the_picture(move):
+    cast = [build_character({"name": n, "species": s, "palette": ["#ff00ff"] * 3}, i)
+            for i, (n, s) in enumerate(zip("ABCD", ("lion", "fox", "rabbit", "owl")))]
+    scene = {"framing": "medium", "lighting": "day", "characters": [c["id"] for c in cast], "prompt": "forest", "seed": 1}
+    kf = ProceduralGenerator().keyframe(scene, cast, size=(320, 180), style="cinematic")
+    assert len(kf.sprites) == 4
+    for f in list(animate(kf, move=move, duration=5, fps=4, out_size=(320, 180)))[12:]:        # after the last one walked in
+        f = f.astype(int)
+        pink = (f[..., 0] > 200) & (f[..., 1] < 60) & (f[..., 2] > 200)
+        assert not pink[60:110, :1].any() and not pink[60:110, -1:].any()
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg missing")
+def test_small_animals_pass_the_consistency_check(tmp_path):
+    script = {"title": "T", "logline": "L",
+              "characters": [{"name": "فرفورة", "species": "mouse", "outfit": "yellow scarf"}, {"name": "هزبر", "species": "lion"}],
+              "scenes": [{"title": "A", "description": "فرفورة وهزبر في الغابة", "narration": "", "dialogue": []}] * 2}
+    state = pipeline.new_project("fable", duration=6, scenes=2)
+    asyncio.run(pipeline.plan(state, ready=script))
+    asyncio.run(pipeline.render(state, pipeline.RenderContext(workdir=tmp_path, quality="preview")))
+    assert state["status"] == "done", state["events"][-3:]

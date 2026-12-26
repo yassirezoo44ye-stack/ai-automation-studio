@@ -70,13 +70,15 @@ def new_project(idea: str, *, mode: str = "cinematic", aspect: str | None = None
     }
 
 
-async def plan(state: dict[str, Any], *, llm: LLM | None = None, previous: dict[str, Any] | None = None) -> dict[str, Any]:
+async def plan(state: dict[str, Any], *, llm: LLM | None = None, previous: dict[str, Any] | None = None,
+               ready: dict[str, Any] | None = None) -> dict[str, Any]:
     """Idea → script → storyboard → character bible (no media yet, no cost)."""
     m = state.setdefault("metrics", {})
     state["stages"]["idea"] = {"status": "done"}
     with measure(m, "script"):
         script = await write_script(state["idea"], n_scenes=state["n_scenes"], language=state["language"],
-                                    mode=state["mode"], llm=llm, previous=previous, duration=state["duration"])
+                                    mode=state["mode"], llm=llm, previous=previous, duration=state["duration"],
+                                    ready=ready)
     state["script"] = {k: script[k] for k in ("title", "logline", "writer", "ai_failed")}
     state["title"] = state["title"] or script["title"]
     state["characters"] = script["characters"]
@@ -260,6 +262,7 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     # memory (hundreds of MB) is more than a small server has.
     frames: Iterator[Any] = animate(kf, move=scene["camera"], duration=float(scene["duration"]), fps=fps,
                                     out_size=motion_size, envelope=audio["envelope"], speakers=audio["speakers"],
+                                    turns=audio["turns"],
                                     particles=PARTICLES.get(scene.get("beat", "")))
     if fight:
         frames = action.frames(pictures, shots, size, duration=float(scene["duration"]), beat=scene.get("beat", ""),

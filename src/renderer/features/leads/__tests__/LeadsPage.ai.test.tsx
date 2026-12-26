@@ -80,8 +80,10 @@ describe("LeadsPage — AI", () => {
     const call = mockFetch.mock.calls.find(([p]) => String(p) === "/api/leads/l1/ai-followup");
     expect(call?.[1]?.body).toBe(JSON.stringify({ language: "en" }));
     expect(mockFetch.mock.calls.some(([p]) => /send/.test(String(p)))).toBe(false);
-    fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => {   // the dialog can be on screen a moment before it listens for Escape
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
   });
 
   it("re-scores a lead with AI and moves it to its new column", async () => {

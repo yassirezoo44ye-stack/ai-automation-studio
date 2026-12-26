@@ -14,7 +14,7 @@ import logging
 import re
 from typing import Any, Awaitable, Callable
 
-from app.cinema import voices
+from app.cinema import animals, voices
 from app.core.ai.skills import compose_skill_system
 
 log = logging.getLogger(__name__)
@@ -83,6 +83,21 @@ def _palette(name: str) -> list[str]:
     return out
 
 
+_COLOURS = (
+    (r"navy|dark blue|كحلي", "#23345f"), (r"\bblue|أزرق", "#2f6db5"), (r"burgundy|عنابي", "#6d1f33"), (r"\bred|أحمر", "#b8322f"),
+    (r"orange|برتقالي", "#e07b28"), (r"yellow|أصفر", "#e8b83a"), (r"green|أخضر", "#2f7d55"), (r"teal|فيروزي", "#1f7f86"),
+    (r"purple|بنفسجي", "#6a4a9c"), (r"pink|وردي", "#d9799b"), (r"gr[ea]y|رمادي", "#8b9098"), (r"white|أبيض", "#ece8de"),
+    (r"black|أسود", "#2a2c33"), (r"brown|leather|بني", "#7a5234"), (r"sand|beige|بيج", "#d3b27c"),
+)
+
+
+def _palette_from_words(outfit: str, name: str) -> list[str]:
+    """The colours named in the outfit, in the order they are written; the name's own colours fill the rest."""
+    found = sorted((m.start(), c) for pattern, c in _COLOURS if (m := re.search(pattern, outfit, re.I)))
+    colours = list(dict.fromkeys(c for _, c in found))
+    return (colours + _palette(name))[:3] if colours else _palette(name)
+
+
 def _hsl_hex(h: float, s: float, lum: float) -> str:
     s, lum = s / 100, lum / 100
     c = (1 - abs(2 * lum - 1)) * s
@@ -99,7 +114,11 @@ def build_character(raw: dict[str, Any], index: int = 0) -> dict[str, Any]:
     appearance = _clean(raw.get("appearance") or "calm eyes, short dark hair", 160)
     outfit = _clean(raw.get("outfit") or "plain jacket", 120)
     palette = [c for c in (raw.get("palette") or []) if re.fullmatch(r"#[0-9a-fA-F]{6}", str(c))][:3]
-    palette = palette or _palette(name)
+    species = animals.species_of({**raw, "name": name, "appearance": appearance})
+    if species:
+        fur = animals.SPECIES[species]
+        palette = palette if len(palette) == 3 else [fur.fur, fur.belly, *(palette or _palette_from_words(outfit, name))][:3]
+    palette = palette or _palette_from_words(outfit, name)
     cid = raw.get("id") or f"char-{stable_int(name, mod=10**8):08d}"
     signature = f"{name}: {appearance}; wearing {outfit}; colours {', '.join(palette)}"
     return {
@@ -109,7 +128,9 @@ def build_character(raw: dict[str, Any], index: int = 0) -> dict[str, Any]:
         "appearance": appearance,
         "outfit": outfit,
         "palette": palette,
+        **({"species": species} if species else {}),
         "voice": _clean(raw.get("voice") or voices.choose(raw, set()), 20),
+        **{k: str(raw[k])[:12] for k in ("gender", "age") if raw.get(k)},
         "expressions": ["neutral", "smile", "surprised", "determined"],
         "seed": stable_int(cid, name),
         "signature": signature,
@@ -128,11 +149,14 @@ _SYSTEM = (
     "Never reuse existing characters, brands, songs or copyrighted scripts. "
     "Reply with one JSON object only: {\"title\": str, \"logline\": str, "
     "\"characters\": [{\"name\", \"role\", \"appearance\", \"outfit\", "
-    "\"gender\": male|female, \"age\": child|adult|elder}], "
+    "\"gender\": male|female, \"age\": child|adult|elder, "
+    "\"species\": human, robot or one of " + ", ".join(animals.SPECIES) + "}], "
     "\"scenes\": [{\"title\", \"description\", \"narration\", \"dialogue\": [{\"character\", \"line\"}], \"mood\", \"acting\"}]}. "
     "Narration and dialogue in the requested language, each line under 140 characters. "
     "\"acting\" is the performance direction for that scene, in English whatever the film's language, 40 to 90 words, "
     "written by the acting skill below. "
+    "Use two to five characters who talk to each other: most scenes hold an exchange of two or three short lines between "
+    "different characters. Fables and children's stories may have talking animals. "
     "Every scene must be about the idea. If the idea is a subject rather than a story (health, history, science, "
     "safety), make an informative film: accurate, specific facts about that subject in the narration, spread over "
     "the scenes, with no invented numbers. For drugs, crime or other dangers, cover harm, warning signs and getting "
@@ -193,12 +217,13 @@ def _parse_json(text: str) -> dict[str, Any] | None:
 async def write_script(
     idea: str, *, n_scenes: int = 5, language: str = "ar", mode: str = "cinematic",
     llm: LLM | None = None, previous: dict[str, Any] | None = None, duration: float = 60.0,
+    ready: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Return a script dict. ``previous`` continues a series with the same cast."""
+    """Return a script dict. ``previous`` continues a series with the same cast; ``ready`` is a finished script."""
     idea = _clean(idea, 600)
     n_scenes = max(1, min(int(n_scenes), 12))
-    script = None
-    if llm is not None:
+    script = {**ready, "writer": "flow-story"} if ready else None
+    if script is None and llm is not None:
         cont = ""
         if previous:
             cast = ", ".join(c["name"] for c in previous.get("characters", []))
@@ -239,6 +264,7 @@ async def write_script(
             "dialogue": dialogue,
             "mood": _clean(s.get("mood"), 40),
             "acting": _clean(s.get("acting"), 700),
+            **({"lighting": s["lighting"]} if s.get("lighting") in LIGHTING else {}),
         })
     while len(scenes) < n_scenes:   # LLM returned too few scenes
         scenes.append(dict(_fallback_script(idea, n_scenes, language, mode)["scenes"][len(scenes)]))
@@ -252,7 +278,7 @@ async def write_script(
         "scenes": scenes,
         "writer": script.get("writer", "flow-template"),
         # The template knows nothing about the idea; the studio tells the user.
-        "ai_failed": llm is not None and script.get("writer") != "llm",
+        "ai_failed": llm is not None and script.get("writer") not in ("llm", "flow-story"),
     }
 
 
@@ -283,10 +309,15 @@ def direct(script: dict[str, Any], *, mode: str, aspect: str | None, duration: f
     for i, (s, dur) in enumerate(zip(script["scenes"], _durations(duration, n))):
         beat = BEATS[min(i * len(BEATS) // n, len(BEATS) - 1)]
         framing, camera, light = BEAT_SHOTS[beat]
+        light = s.get("lighting") or light
         in_scene = [by_name[d["character"]]["id"] for d in s["dialogue"] if d["character"] in by_name]
         if not in_scene and chars:
             in_scene = [chars[0]["id"]]
-        in_scene = list(dict.fromkeys(in_scene))
+        seen = f"{s.get('description', '')} {s.get('narration', '')}"      # present although silent
+        in_scene += [c["id"] for c in chars if any(
+            re.search(rf"(?<!\w)[ولبف]?{re.escape(w)}(?!\w)", seen)
+            for w in {c["name"], *(p for p in c["name"].split() if len(p) > 3)})]
+        in_scene = list(dict.fromkeys(in_scene))[:4]
         cast = [c for c in chars if c["id"] in in_scene]
         prompt = ", ".join(filter(None, [
             s["description"] or s["title"], f"{framing} shot", f"camera {camera}",
