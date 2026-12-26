@@ -17,6 +17,7 @@ from typing import Any, Iterable, Iterator
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from app.cinema import looks
 from app.cinema.generator import Keyframe
 from app.cinema.model_lab import get_model, weights_path
 from app.cinema.puppets import Director
@@ -230,7 +231,7 @@ def animate(kf: Keyframe, *, move: str, duration: float, fps: int, out_size: tup
                 sprite = sprite.transform((sw + 2 * pad, sh), Image.AFFINE, (1, act.lean, -act.lean * sh - pad, 0, 1, 0), Image.BILINEAR)
                 sw += 2 * pad
             img.paste(sprite, (int(px - sw / 2), int(ground - act.lift * oh - sh)), sprite)
-        out = np.asarray(img).copy()
+        out = looks.page(np.asarray(img), kf.look).copy()
         if sim is not None:
             sim.step(1 / fps)
             sim.draw(out)

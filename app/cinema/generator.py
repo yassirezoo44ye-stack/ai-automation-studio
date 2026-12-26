@@ -21,7 +21,7 @@ from typing import Any, Callable
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from app.cinema import animals
+from app.cinema import animals, looks, places
 from app.cinema.model_lab import get_model, status_for, weights_path
 from app.cinema.puppets import Pose, action_of
 from app.cinema.scenery import Notes
@@ -58,6 +58,7 @@ class Keyframe:
     seed: int = 0
     notes: Notes | None = None    # what the painter drew, so that the scenery can move
     action: str = ""              # what the characters do: walk, push, sing ...
+    look: str = "flat"            # drawing style, see looks.py
 
     def flatten(self) -> Image.Image:
         frame = self.background.convert("RGBA")
@@ -218,7 +219,7 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, expression: 
         for by in (neck + H * 0.1, neck + H * 0.24):
             for k in (-0.75, -0.25, 0.25, 0.75):
                 d.ellipse([cx + half * k - H * 0.007, by, cx + half * k + H * 0.007, by + H * 0.014], fill=dark + (255,))
-        return img.resize((int(out_h * 0.55), out_h), Image.LANCZOS)
+        return looks.finish(img, (int(out_h * 0.55), out_h), line, str(char.get("look") or "flat"))
     cx += head_r * 0.16 * pose.look                    # the face turns further than the head
     brow = {"surprised": -0.12, "smile": -0.03}.get(expression, 0.0)
     for side in (-1, 1):
@@ -240,7 +241,7 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, expression: 
         d.arc([cx - head_r * 0.3, my - head_r * 0.22, cx + head_r * 0.3, my + head_r * 0.18], 20, 160, fill=lip, width=max(3, int(head_r * 0.08)))
     else:
         d.line([cx - head_r * 0.2, my + head_r * 0.06, cx + head_r * 0.2, my + head_r * 0.06], fill=lip, width=max(3, int(head_r * 0.07)))
-    return img.resize((int(out_h * 0.55), out_h), Image.LANCZOS)
+    return looks.finish(img, (int(out_h * 0.55), out_h), line, str(char.get("look") or "flat"))
 
 
 def character_sheet(char: dict[str, Any], *, style: str = "cinematic", height: int = 360) -> Image.Image:
@@ -306,7 +307,9 @@ def _draw_element(d: ImageDraw.ImageDraw, el: dict[str, Any], W: int, H: int, ho
         return
     if el["kind"] == "rock":
         d.polygon([(x - W * 0.12, base), (x - W * 0.1, base - H * 0.16), (x - W * 0.03, base - H * 0.25), (x + W * 0.06, base - H * 0.22),
-                   (x + W * 0.12, base - H * 0.08), (x + W * 0.13, base)], fill=(122, 122, 128, 255), outline=(70, 70, 78, 255), width=5)
+                   (x + W * 0.12, base - H * 0.08), (x + W * 0.13, base)], fill=(122, 122, 128, 255), outline=(84, 84, 92, 255), width=3)
+        d.polygon([(x - W * 0.1, base - H * 0.16), (x - W * 0.03, base - H * 0.25), (x + W * 0.06, base - H * 0.22), (x - W * 0.01, base - H * 0.15)], fill=(164, 164, 170, 255))
+        d.polygon([(x + W * 0.06, base - H * 0.22), (x + W * 0.12, base - H * 0.08), (x + W * 0.13, base), (x + W * 0.04, base), (x - W * 0.01, base - H * 0.15)], fill=(94, 94, 104, 255))
         return
     if el["kind"] == "river":
         far = [(W * k / 24, H * (0.7 + 0.01 * math.sin(k * 0.9))) for k in range(25)]
@@ -362,8 +365,9 @@ def _draw_element(d: ImageDraw.ImageDraw, el: dict[str, Any], W: int, H: int, ho
 
 def _terrain_kind(prompt: str) -> str:
     p = prompt.lower()
-    if re.search(r"forest|jungle|meadow|farm|مزرعة|مسرح|غابة|الغابة|مرج|بستان", p):
-        return "forest"
+    place = places.kind_of(p)
+    if place:
+        return place
     if re.search(r"sea|ocean|بحر|بحّار|شاطئ|ميناء|boat|قارب", p):
         return "sea"
     if re.search(r"city|street|مدينة|شارع|برج|tower", p):
@@ -389,7 +393,10 @@ class ProceduralGenerator:
         d = ImageDraw.Draw(bg, "RGBA")
         horizon = H * (0.62 if scene.get("framing") != "close" else 0.72)
         lighting = scene.get("lighting", "day")
-        notes = Notes(_terrain_kind(scene.get("prompt", "")), lighting, horizon, elements=scene_elements(scene))
+        look = str(scene.get("look") or "flat")
+        place = str(scene.get("place") or "")
+        kind = place if place in places.PLACES else _terrain_kind(scene.get("prompt", ""))
+        notes = Notes(kind, lighting, horizon, elements=scene_elements(scene))
         if lighting in ("night", "dusk"):
             for _ in range(int(W * H / 9000)):
                 sx, sy = rnd.random() * W, rnd.random() * horizon * 0.9
@@ -405,9 +412,12 @@ class ProceduralGenerator:
             for k, alpha in ((3.0, 30), (2.0, 50), (1.0, 255)):
                 r = H * 0.05 * k
                 d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(255, 236, 180, alpha))
-        kind = notes.kind
         open_sky = np.asarray(bg).copy()
-        for layer in range(3):   # far → near, each darker: gives the depth model clear cues
+        painted = kind in ("mountains", "oldtown", "farm", "oasis", "snow") or (kind == "forest" and look != "flat")
+        if painted:
+            bg = places.paint(bg, kind, lighting, notes, int(scene.get("seed", 0)))
+            d = ImageDraw.Draw(bg, "RGBA")
+        for layer in range(0 if painted else 3):   # far → near, each darker: gives the depth model clear cues
             t = layer / 2
             base_y = horizon + (H - horizon) * 0.25 * layer
             if kind == "sea" and layer == 2:          # the shore, where people stand
@@ -465,15 +475,15 @@ class ProceduralGenerator:
         if style == "cinematic":
             bg = bg.filter(ImageFilter.GaussianBlur(radius=0.6))
         sprites = []
-        cast = [c for c in characters if c["id"] in scene.get("characters", [])]
+        cast = [{**c, "look": look} for c in characters if c["id"] in scene.get("characters", [])]
         size_factor = {"wide": 0.38, "medium": 0.55, "close": 0.8}.get(scene.get("framing", "medium"), 0.55)
         if len(cast) > 1:                  # several people share the frame: nobody is cut
             size_factor = min(size_factor, {2: 0.6, 3: 0.52}.get(len(cast), 0.47))
-        places = {1: (0.5,), 2: (0.34, 0.66), 3: (0.21, 0.5, 0.79)}.get(len(cast), (0.14, 0.38, 0.62, 0.86))
+        spots = {1: (0.5,), 2: (0.34, 0.66), 3: (0.21, 0.5, 0.79)}.get(len(cast), (0.14, 0.38, 0.62, 0.86))
         action = action_of(scene)
         notes.push = action == "push"
         if action == "push" and any(e["kind"] == "rock" for e in notes.elements):
-            places = {1: (0.33,), 2: (0.16, 0.34)}.get(len(cast), places)       # behind the rock, not in front of it
+            spots = {1: (0.33,), 2: (0.16, 0.34)}.get(len(cast), spots)       # behind the rock, not in front of it
         for i, char in enumerate(cast[:4]):
             ch = int(size[1] * size_factor)
             if len(cast) == 1 and char.get("species") in animals.SPECIES:
@@ -484,9 +494,9 @@ class ProceduralGenerator:
             paint = functools.partial(_paint_pose, char, style, expr)
             still = paint(Pose(blink=action == "asleep"), ch)
             head = still.getbbox()[1]             # empty space above a small figure is not part of it
-            sprites.append(Sprite(char["id"], still.crop((0, head, still.width, still.height)), x=places[i],
+            sprites.append(Sprite(char["id"], still.crop((0, head, still.width, still.height)), x=spots[i],
                                   y=0.92 if scene.get("framing") == "close" else 0.86, paint=paint, height=ch, empty=head / ch))
-        return Keyframe(bg, sprites, self.id, scene.get("seed", 0), notes, action)
+        return Keyframe(bg, sprites, self.id, scene.get("seed", 0), notes, action, look)
 
 
 class DiffusersImageGenerator:

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { APIError, apiFetch, apiJSON } from "../../shared/utils/api";
 import { useOrg } from "../../contexts/OrgContext";
 import { ActingEngine } from "./ActingEngine";
+import { LOOKS, PLACES } from "./types";
 import type { Capabilities, Character, Mode, Project, ProjectSummary, Quality, Scene, Story } from "./types";
 import "./video-studio.css";
 
@@ -92,6 +93,10 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
     try { await fn(); } catch (e) { fail(e); } finally { setBusy(false); }
   }
 
+  const saveLook = (p: Project, look: string, place: string) => void act(async () => {
+    setProject(await call<Project>(`/projects/${p.id}/look`, { method: "PUT", body: JSON.stringify({ look, place }) }));
+  });
+
   if (!orgId) return <div className="vs-empty">{t("noOrg")}</div>;
 
   return (
@@ -169,6 +174,22 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
               )}
               {project.problem?.code === "acting" && !polling && <p role="alert" className="vs-error">{project.problem.message}</p>}
               {tab === "story" && project.mode === "action" && <p className="vs-muted">{t("actionHint")}</p>}
+              {tab === "story" && (
+                <fieldset className="vs-look" disabled={busy || !!polling}>
+                  <legend>{t("look.title")}</legend>
+                  <label>{t("look.style")}
+                    <select value={project.look ?? "flat"} onChange={e => saveLook(project, e.target.value, project.place ?? "")}>
+                      {LOOKS.map(k => <option key={k} value={k}>{t(`look.styles.${k}`)}</option>)}
+                    </select>
+                  </label>
+                  <label>{t("look.place")}
+                    <select value={project.place ?? ""} onChange={e => saveLook(project, project.look ?? "flat", e.target.value)}>
+                      {PLACES.map(k => <option key={k} value={k}>{t(`look.places.${k || "auto"}`)}</option>)}
+                    </select>
+                  </label>
+                  <p className="vs-muted">{t("look.hint")}</p>
+                </fieldset>
+              )}
               {tab === "story" && <SceneLibrary project={project} busy={busy || !!polling} loadPicture={pictures.load}
                 onAddPictures={(id, files) => act(async () => {
                   try { for (const file of files) await pictures.add(project.id, id, file); }

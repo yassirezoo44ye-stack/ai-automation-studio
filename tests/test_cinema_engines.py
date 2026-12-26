@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app.cinema import action, animals, composer, model_lab, neural_voice, pictures, pipeline, providers, puppets, score, sound, stories, vision, voices
+from app.cinema import action, animals, composer, model_lab, neural_voice, pictures, pipeline, places, providers, puppets, score, sound, stories, vision, voices
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
 from app.cinema.motion import animate, camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
@@ -749,10 +749,10 @@ def test_the_description_sets_the_action(text, action):
     assert puppets.action_of({"description": text}) == action
 
 
-@pytest.mark.parametrize("place", ["forest", "sea", "desert", "city"])
+@pytest.mark.parametrize("place", places.PLACES)
 @pytest.mark.parametrize("light", ["day", "night"])
 def test_the_background_itself_moves(place, light):
-    scene = {"framing": "wide", "lighting": light, "characters": [], "prompt": place, "seed": 1}
+    scene = {"framing": "wide", "lighting": light, "characters": [], "place": place, "look": "soft3d", "seed": 1}
     kf = ProceduralGenerator().keyframe(scene, [], size=(320, 180), style="cinematic")
     a, *_, b = animate(kf, move="static", duration=3, fps=4, out_size=(320, 180))
     assert (np.abs(a.astype(int) - b.astype(int)).max(axis=2) > 6).mean() > 0.002
@@ -780,3 +780,31 @@ def test_small_animals_pass_the_consistency_check(tmp_path):
     asyncio.run(pipeline.plan(state, ready=script))
     asyncio.run(pipeline.render(state, pipeline.RenderContext(workdir=tmp_path, quality="preview")))
     assert state["status"] == "done", state["events"][-3:]
+
+
+@pytest.mark.parametrize("text, kind", [("الأسد في الوادي بين الجبال", "mountains"), ("في الحي القديم", "oldtown"), ("واحة هادئة", "oasis"),
+                                        ("ساحة المزرعة", "farm"), ("قرية ثلجية", "snow"), ("الثلج يتساقط", "snow"), ("في الغابة", "forest")])
+def test_the_text_names_the_place(text, kind):
+    assert places.kind_of(text) == kind
+
+
+def test_soft_figures_are_lit_from_the_upper_left_and_flat_ones_are_not():
+    def ball(look):
+        char = {**build_character({"name": "A", "species": "bear"}), "look": look}
+        a = np.asarray(paint_character(char, 360, style="cinematic")).astype(int)
+        fur = a[..., 3] > 250
+        body = a[190:240].astype(int)
+        xs = np.where(fur[215])[0]
+        return body[25, xs[0] + 6:xs[0] + 14, :3].mean() - body[25, xs[-1] - 14:xs[-1] - 6, :3].mean()
+    assert ball("soft3d") > ball("flat") + 8
+
+
+def test_changing_the_look_draws_every_scene_again():
+    state = plan_state(scenes=3)
+    before = [s["version"] for s in state["scenes"]]
+    pipeline.set_look(state, state["look"], "")
+    assert [s["version"] for s in state["scenes"]] == before              # nothing changed
+    pipeline.set_look(state, "flat", "farm")
+    assert all(s["version"] > v for s, v in zip(state["scenes"], before))
+    with pytest.raises(ValueError):
+        pipeline.set_look(state, "oil", "")

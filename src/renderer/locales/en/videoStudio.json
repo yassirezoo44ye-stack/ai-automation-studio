@@ -188,5 +188,28 @@
       "comedy": "Comedy",
       "science fiction": "Science fiction"
     }
+  },
+  "look": {
+    "title": "Film style and place",
+    "style": "Drawing style",
+    "place": "Place",
+    "hint": "A change here redraws every scene in the next render. Pictures you uploaded stay as they are.",
+    "styles": {
+      "soft3d": "Soft 3D",
+      "story": "Picture book",
+      "flat": "Flat cartoon"
+    },
+    "places": {
+      "auto": "As the story says",
+      "mountains": "Mountain valley",
+      "oldtown": "Old Gulf quarter",
+      "farm": "Farm",
+      "oasis": "Oasis",
+      "snow": "Snowy village",
+      "forest": "Forest",
+      "sea": "Seashore",
+      "desert": "Desert",
+      "city": "City"
+    }
   }
 }

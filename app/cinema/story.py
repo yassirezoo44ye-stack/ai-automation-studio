@@ -157,6 +157,8 @@ _SYSTEM = (
     "written by the acting skill below. "
     "Use two to five characters who talk to each other: most scenes hold an exchange of two or three short lines between "
     "different characters. Fables and children's stories may have talking animals. "
+    "Name the place in every description, for example a mountain valley, old quarter, farm, oasis, snowy village, forest, "
+    "seashore, desert or city. "
     "Every scene must be about the idea. If the idea is a subject rather than a story (health, history, science, "
     "safety), make an informative film: accurate, specific facts about that subject in the narration, spread over "
     "the scenes, with no invented numbers. For drugs, crime or other dangers, cover harm, warning signs and getting "

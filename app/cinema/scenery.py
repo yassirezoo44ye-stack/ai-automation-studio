@@ -26,6 +26,10 @@ class Notes:
     stars: list[tuple[float, float]] = field(default_factory=list)
     elements: list[dict] = field(default_factory=list)
     push: bool = False
+    surface: tuple[float, float] | None = None                          # water, from y to y
+    mill: tuple[float, float, float] | None = None                      # hub x, hub y, blade length
+    strings: list[tuple[tuple[float, float], tuple[float, float]]] = field(default_factory=list)    # lanterns hang here
+    smoke: list[tuple[float, float]] = field(default_factory=list)
 
 
 class Scenery:
@@ -39,11 +43,12 @@ class Scenery:
         self.gx = gx
         self.wind = np.zeros((gh, gw), np.float32)
         for x, ground, tall in notes.trees:
-            up = np.clip((ground - gy) / tall, 0, 1.25) ** 1.4
+            high = (ground - gy) / tall
+            up = np.clip(high, 0, 1.1) ** 1.4 * np.clip((1.4 - high) / 0.25, 0, 1)      # the sky above stays still
             side = np.clip(1.6 - np.abs(gx - x) / (tall * 0.45), 0, 1)
             self.wind = np.maximum(self.wind, up * side * (gy < ground))
         self.water = np.zeros((gh, gw), np.float32)
-        self.surface: tuple[float, float] | None = None
+        self.surface: tuple[float, float] | None = notes.surface
         kinds = {e["kind"]: e for e in notes.elements}
         if notes.kind == "sea":
             self.surface = (notes.horizon + (H - notes.horizon) * 0.27, H * 0.775)
@@ -72,13 +77,14 @@ class Scenery:
                 self.clouds.append((self._cloud(w, rnd), np.array(tint, np.float32), W * (k + rnd.random() * 0.6) / 4.2,
                                     int(sky * rnd.uniform(0.04, 0.42)), W * rnd.uniform(0.008, 0.018)))
         self.birds = [(rnd.random() * W, sky * rnd.uniform(0.16, 0.42), W * rnd.uniform(0.035, 0.055), rnd.uniform(0, 6), H * rnd.uniform(0.010, 0.016))
-                      for _ in range(4)] if not self.night and notes.kind in ("forest", "sea", "desert") else []
+                      for _ in range(4)] if not self.night and notes.kind not in ("studio", "city") else []
         self.glints = [(rnd.random() * W, rnd.random(), rnd.uniform(0.02, 0.05) * W, rnd.uniform(0.7, 1.3)) for _ in range(34)] if self.surface else []
-        forest = notes.kind == "forest" and "stage" not in kinds
+        forest = notes.kind in ("forest", "mountains", "farm") and "stage" not in kinds
+        self.flakes = [(rnd.random() * W, rnd.random(), rnd.uniform(0.05, 0.12), rnd.uniform(0.0018, 0.0045) * H, rnd.uniform(0, 6)) for _ in range(130)] if notes.kind == "snow" else []
         self.grass = [(rnd.random() * W, H * rnd.uniform(0.8, 0.93), H * rnd.uniform(0.016, 0.034), rnd.randint(0, 9)) for _ in range(90)] if forest else []
         self.leaves = [(rnd.random() * W, rnd.random(), rnd.uniform(0.05, 0.1), rnd.uniform(0, 6)) for _ in range(9)] if forest and not self.night else []
         self.flies = [(rnd.random() * W, H * rnd.uniform(0.45, 0.85), rnd.uniform(0, 6), rnd.uniform(0.5, 1.1)) for _ in range(22)] if forest and self.night else []
-        self.sand = [(rnd.random() * W, H * rnd.uniform(0.68, 0.92), rnd.uniform(0.05, 0.12) * W) for _ in range(16)] if notes.kind == "desert" else []
+        self.sand = [(rnd.random() * W, H * rnd.uniform(0.68, 0.92), rnd.uniform(0.05, 0.12) * W) for _ in range(16)] if notes.kind in ("desert", "oasis") else []
         base = bg[int(H * 0.86), W // 2].astype(int) if forest else (0, 0, 0)
         self.blade = tuple(int(min(255, c * 1.35 + 14)) for c in base)
 
@@ -132,6 +138,36 @@ class Scenery:
             flap = math.sin(t * 8 + ph) if math.sin(t * 0.9 + ph) > -0.4 else 0.25      # flap, then glide
             d.line([(x - size * 1.5, y - size * flap), (x - size * 0.6, y - size * 0.35 * flap - size * 0.2), (x, y),
                     (x + size * 0.6, y - size * 0.35 * flap - size * 0.2), (x + size * 1.5, y - size * flap)], fill=(48, 48, 62, 230), width=thin + 1, joint="curve")
+        if self.notes.mill:
+            mx, my, reach = self.notes.mill
+            sail, frame_ = ((104, 104, 136), (74, 70, 96)) if self.night else ((250, 246, 236), (150, 112, 84))
+            for k in range(4):
+                a = t * 0.55 + k * math.pi / 2
+                ux, uy = math.cos(a), math.sin(a)
+                d.polygon([(mx + ux * reach * f - uy * reach * s, my + uy * reach * f + ux * reach * s) for f, s in ((0.16, 0), (1, 0), (1, 0.17), (0.16, 0.13))],
+                          fill=sail + (240,), outline=frame_ + (255,))
+                d.line([mx, my, mx + ux * reach, my + uy * reach], fill=frame_ + (255,), width=thin + 2)
+            d.ellipse([mx - reach * 0.06, my - reach * 0.06, mx + reach * 0.06, my + reach * 0.06], fill=frame_ + (255,))
+        for (ax, ay), (bx, by) in self.notes.strings:
+            wire = [(W * (ax + (bx - ax) * f), H * (ay + (by - ay) * f + 0.055 * math.sin(math.pi * f)) + H * 0.003 * math.sin(t * 1.3 + f * 5)) for f in (k / 12 for k in range(13))]
+            d.line(wire, fill=(70, 50, 46, 255), width=thin)
+            for k in range(1, 12, 2):
+                x, y = wire[k]
+                x += H * 0.006 * math.sin(t * 1.7 + k)
+                r, colour = H * 0.014, ((255, 206, 104), (238, 112, 84), (92, 190, 186))[k // 2 % 3]
+                if self.night:
+                    glow = int(40 + 14 * math.sin(t * 5 + k * 2))
+                    d.ellipse([x - r * 3.4, y - r * 2.2, x + r * 3.4, y + r * 4.6], fill=colour + (glow,))
+                d.polygon([(x, y), (x + r * 0.8, y + r * 0.8), (x + r * 0.5, y + r * 2.3), (x - r * 0.5, y + r * 2.3), (x - r * 0.8, y + r * 0.8)], fill=colour + (255,), outline=(90, 60, 44, 255))
+        for sx, sy in self.notes.smoke:
+            for k in range(6):
+                f = (t * 0.16 + k / 6) % 1
+                x, y, r = sx + W * 0.03 * f + W * 0.004 * math.sin(t + k * 2), sy - H * 0.13 * f, H * (0.008 + 0.022 * f)
+                d.ellipse([x - r, y - r, x + r, y + r], fill=(236, 238, 246, int(120 * (1 - f))))
+        for x0, start, speed, r, ph in self.flakes:
+            f = (start + speed * t) % 1
+            x, y = (x0 + W * 0.02 * math.sin(t * 0.9 + ph)) % W, H * f
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, 225))
         if self.surface:
             top, bottom = self.surface
             for x0, depth, length, speed in self.glints:

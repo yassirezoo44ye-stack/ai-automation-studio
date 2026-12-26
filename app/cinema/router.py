@@ -333,6 +333,25 @@ class Engine(BaseModel):
     voice: Literal["actor", "flow"] = "actor"      # who speaks: the performer, or Flow's clear voice
 
 
+class Look(BaseModel):
+    look: Literal["soft3d", "story", "flat"]
+    place: Literal["", "forest", "mountains", "oldtown", "farm", "oasis", "snow", "sea", "desert", "city"] = ""
+
+
+@router.put("/projects/{pid}/look")
+async def set_look(pid: uuid.UUID, body: Look, ctx: Owner, store: StoreDep):
+    """The film's drawing style and place. Its scenes are drawn again in the next render."""
+    if _busy(pid):
+        raise HTTPException(409, "Wait for the current render to finish or cancel it.")
+    state, rev = await _load(store, ctx, pid)
+    pipeline.set_look(state, body.look, body.place)
+    try:
+        await store.save(ctx.org_id, ctx.user_id, state, rev)
+    except Conflict:
+        raise HTTPException(409, "The project changed. Reload and try again.") from None
+    return _public(state)
+
+
 @router.put("/projects/{pid}/engine")
 async def set_engine(pid: uuid.UUID, body: Engine, ctx: Owner, store: StoreDep):
     """Choose Flow's free engines or paid real acting. Choosing spends nothing."""

@@ -12,6 +12,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from app.cinema import looks
 from app.cinema.puppets import Pose
 
 RGB = tuple[int, int, int]
@@ -95,7 +96,8 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     fur, belly, cloth = (_rgb(c) for c in char["palette"][:3])
-    line = _mix(fur, (15, 12, 16), 0.72)
+    look = str(char.get("look") or "flat")
+    line = _mix(fur, (15, 12, 16), 0.72 if look == "flat" else 0.45)
     ow = max(2, H // 230)
     ink, cx = (30, 24, 28), W / 2
     body = H * s.size / 1.08                       # the tallest animal fills the picture
@@ -295,4 +297,4 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
         cy = hy - r * 0.8
         d.ellipse([cx - r * 0.95, cy - r * 0.14, cx + r * 0.95, cy + r * 0.16], fill=cloth, outline=line, width=ow)
         d.rounded_rectangle([cx - r * 0.56, cy - r * 0.62, cx + r * 0.56, cy + r * 0.04], radius=int(r * 0.2), fill=cloth, outline=line, width=ow)
-    return img.resize((int(out_h * 0.62), out_h), Image.LANCZOS)
+    return looks.finish(img, (int(out_h * 0.62), out_h), line, look)
