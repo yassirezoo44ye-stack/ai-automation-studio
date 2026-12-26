@@ -262,6 +262,7 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     # memory (hundreds of MB) is more than a small server has.
     frames: Iterator[Any] = animate(kf, move=scene["camera"], duration=float(scene["duration"]), fps=fps,
                                     out_size=motion_size, envelope=audio["envelope"], speakers=audio["speakers"],
+                                    turns=audio["turns"],
                                     particles=PARTICLES.get(scene.get("beat", "")))
     if fight:
         frames = action.frames(pictures, shots, size, duration=float(scene["duration"]), beat=scene.get("beat", ""),

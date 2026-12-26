@@ -127,7 +127,7 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
                     })}>
                       <strong>{s.title}</strong>
                       <span>{s.logline}</span>
-                      <span>{t(`stories.genres.${s.genre}`)} · {t("stories.length", { scenes: s.scenes, seconds: s.seconds })}</span>
+                      <span>{t(`stories.genres.${s.genre}`)} · {t("stories.length", { characters: s.characters, scenes: s.scenes, seconds: s.seconds })}</span>
                     </button>
                   </li>
                 ))}

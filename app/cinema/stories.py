@@ -1,6 +1,8 @@
 """Original stories written for Flow, ready to become a film without an AI writer.
 
-Each scene is (title, what is seen, light, narration, speaker, line, acting).
+Each scene is (title, what is seen, light, narration, speaker, line, acting), or
+(title, what is seen, light, narration, [(speaker, line), ...], acting) when several
+characters talk to each other.
 The Arabic is plain Modern Standard Arabic because Flow's voice reads that best.
 """
 from __future__ import annotations
@@ -11,7 +13,7 @@ from app.cinema.voices import PRESETS
 
 SECONDS_PER_SCENE = 11
 
-_Scene = tuple[str, str, str, str, str, str, str]
+_Scene = tuple[Any, ...]
 
 
 def _who(name: str, role: str, gender: str, age: str, looks: str, outfit: str, *palette: str) -> dict[str, Any]:
@@ -20,6 +22,147 @@ def _who(name: str, role: str, gender: str, age: str, looks: str, outfit: str, *
 
 
 _STORIES: list[dict[str, Any]] = [
+    {
+        "id": "honey-thief", "mode": "cinematic", "genre": "mystery", "title": "من أخذ العسل؟", "pace": 14,
+        "logline": "ثعلبة محققة وأصدقاؤها يبحثون عن سارق العسل، والأثر يقود إلى آخر من يتوقعونه.",
+        "cast": [
+            _who("بندق", "lead", "male", "adult", "brown bear, sleepy eyes, round belly", "green waistcoat",
+                 "#80583a", "#cfa67c", "#3f8a63"),
+            _who("نبيهة", "support", "female", "adult", "red fox, clever narrow eyes", "blue waistcoat",
+                 "#d9662b", "#f7ead9", "#2f6d8f"),
+            _who("لولو", "support", "female", "child", "small white rabbit, very long ears", "pink scarf",
+                 "#e6dfd6", "#ffffff", "#d96a8f"),
+            _who("حكيم", "mentor", "male", "elder", "old owl, wise calm eyes", "round glasses",
+                 "#8a6a4a", "#e9d6b4", "#8a4fa0"),
+        ],
+        "scenes": [
+            ("الصرخة", "بندق أمام بيته في الغابة وقت الشروق", "dawn",
+             "في صباح هادئ، أيقظت صرخة واحدة كل من في الغابة.", [("بندق", "عسلي! لقد سرقوا عسلي!")],
+             "The bear bursts out of his door holding an empty lid. He looks left, right, then inside the lid, as if the honey could be hiding there. His lower lip starts to shake."),
+            ("التجمع", "نبيهة ولولو وحكيم يقفون مع بندق في الغابة", "day",
+             "", [("لولو", "من يسرق دبًا؟ هذا مخيف!"), ("نبيهة", "لا تخافوا. لكل سارق أثر."), ("بندق", "كانت الجرة ممتلئة أمس.")],
+             "The rabbit hides behind her own ears. The fox walks slowly around the bear, hands behind her back, and sniffs once. The bear shows with his paws how big the jar was, a little bigger each time."),
+            ("الأثر", "نبيهة ولولو تفحصان الأرض قرب جرة عسل فارغة في الغابة", "day",
+             "وجدت نبيهة الجرة الفارغة خلف الشجرة.", [("نبيهة", "انظري، آثار أقدام كبيرة."), ("لولو", "إذن السارق وحش كبير!")],
+             "The fox kneels and measures a footprint with her paw. The rabbit puts her own tiny foot inside it and gasps. She jumps onto the fox's back and will not come down."),
+            ("المشتبه الأول", "حكيم ونبيهة ولولو تحت شجرة كبيرة في الغابة", "golden",
+             "", [("نبيهة", "يا حكيم، أنت لا تنام الليل. ماذا رأيت؟"), ("حكيم", "رأيت ظلًا كبيرًا يمشي وعيناه مغمضتان."),
+                  ("لولو", "وحش يمشي وهو نائم؟")],
+             "The owl cleans his glasses before he answers, enjoying the attention. He turns only his head, very far. The rabbit copies him and almost falls over. The fox stops writing and looks up."),
+            ("الخطة", "الأصدقاء الأربعة بندق ونبيهة ولولو وحكيم حول جرة عسل في الغابة", "dusk",
+             "وضعت نبيهة جرة جديدة، ودقيقًا أبيض على الأرض.", [("نبيهة", "الليلة سنعرف الحقيقة."), ("بندق", "سأمسك به بيدي!")],
+             "The fox pours flour in a careful circle. The bear practises catching the thief, hugging the air, then hugs a tree by mistake. The owl shakes his head. The rabbit claps without sound."),
+            ("الانتظار", "نبيهة ولولو وحكيم مختبئون في الغابة ليلًا", "night",
+             "انتصف الليل، ونامت الغابة كلها.", [("لولو", "أسمع خطوات تقترب."), ("حكيم", "هذا هو الظل نفسه.")],
+             "Three pairs of eyes blink in the dark, one after the other. The rabbit holds the fox's sleeve. The owl leans forward and slowly puts on his glasses. Nobody breathes."),
+            ("الظل", "بندق يمشي نائمًا نحو جرة عسل في الغابة ليلًا", "night",
+             "خرج الظل من بين الأشجار، يمشي ببطء، ويشخر.", [("بندق", "عسل لذيذ. لا تخبروا بندق.")],
+             "The bear walks with his arms in front of him and his eyes shut. He pats the air until he finds the jar, smiles like a baby, and licks one finger after another without waking."),
+            ("المواجهة", "بندق ونبيهة ولولو وحكيم حول الجرة في الغابة ليلًا", "night",
+             "", [("لولو", "بندق! السارق هو أنت!"), ("بندق", "أنا؟ مستحيل، أنا نائم!"), ("نبيهة", "نعم، وهذه هي المشكلة.")],
+             "The bear wakes with honey on his nose. He looks at his white feet, at the footprints, and back at his feet. His ears drop. The rabbit points with her whole arm. The fox hides a smile."),
+            ("الاعتذار", "بندق وحكيم ولولو في الغابة وقت الشروق", "dawn",
+             "خجل بندق، فقد كاد يتهم أصدقاءه جميعًا.", [("بندق", "سامحوني. بحثت عن اللص في كل مكان إلا عندي."),
+                                                      ("حكيم", "من يعترف بخطئه لا يخسر أصدقاءه.")],
+             "The bear turns his empty jar in his hands and speaks to the ground. The owl lays a wing on his shoulder. The rabbit takes the jar, wipes it with her scarf, and gives it back."),
+            ("الحل", "بندق ونبيهة ولولو وحكيم يضحكون في الغابة وقت الغروب", "golden",
+             "ومنذ ذلك اليوم، ينام بندق وفي قدمه جرس صغير.", [("لولو", "وإذا رن الجرس؟"), ("نبيهة", "نأكل العسل معه!")],
+             "The bear shakes his foot to show the bell and is very proud of it. The rabbit dances to the sound. The fox bows like an actress. All of them laugh, and the owl laughs last."),
+        ],
+    },
+    {
+        "id": "donkey-song", "mode": "cinematic", "genre": "comedy", "title": "أجمل صوت في المزرعة", "pace": 14,
+        "logline": "حمار يحلم بالغناء، والكل يضحك عليه، حتى جاء الضباب.",
+        "cast": [
+            _who("مرزوق", "lead", "male", "adult", "grey donkey, big hopeful eyes", "red waistcoat",
+                 "#8d8783", "#dcd5cc", "#b8433a"),
+            _who("ديدو", "rival", "male", "adult", "white rooster, proud chest", "gold crown",
+                 "#efe7dc", "#ffffff", "#c98a2a"),
+            _who("مشمشة", "support", "female", "adult", "orange cat, lazy smile", "purple scarf",
+                 "#e2a04c", "#fbeedb", "#8a4fa0"),
+            _who("زبدة", "support", "female", "child", "little white goat, bright eyes", "green scarf",
+                 "#e6e0d6", "#ffffff", "#3f8a63"),
+        ],
+        "scenes": [
+            ("الإعلان", "ديدو على مسرح المزرعة أمام مشمشة وزبدة ومرزوق", "day",
+             "في المزرعة، أعلن الديك عن حفل كبير.", [("ديدو", "الليلة سنختار أجمل صوت!"), ("مرزوق", "أنا أيضًا سأغني!")],
+             "The rooster walks along the stage as if it were a palace. He opens one wing for silence that was already there. At the back, the donkey raises his hoof and knocks over a bucket."),
+            ("الضحك", "ديدو ومشمشة ومرزوق في ساحة المزرعة", "day",
+             "", [("ديدو", "أنت؟ صوتك يخيف الغيوم!"), ("مشمشة", "وأنا أحتاج إلى النوم، أرجوك."), ("مرزوق", "لكني أغني من قلبي.")],
+             "The rooster laughs with his whole chest. The cat covers her ears before anything has happened. The donkey smiles to be polite, then the smile goes, and he studies his own hooves."),
+            ("الصديقة", "زبدة تجلس مع مرزوق خلف المسرح وقت الغروب", "golden",
+             "جلس مرزوق وحده خلف المسرح.", [("زبدة", "أنا أحب صوتك. أسمعه من بعيد فأعرف أنك بخير."), ("مرزوق", "شكرًا يا صغيرة.")],
+             "The little goat sits down beside him and swings her legs. She does not look at him while she speaks. He turns his head slowly, wipes his nose, and moves over to give her more room."),
+            ("الحفل", "ديدو يغني على مسرح المزرعة أمام مشمشة", "dusk",
+             "بدأ الحفل، وغنى الديك أغنيته المعروفة.", [("ديدو", "صوتي هو الشمس!"), ("مشمشة", "والشمس تغيب الآن، فاختصر.")],
+             "The rooster sings with closed eyes and one wing on his heart. The cat claps twice, slowly, and yawns. He holds the last note too long, turns red, and has to lean on the curtain."),
+            ("الضباب", "ضباب كثيف يغطي المزرعة، ومشمشة وديدو يبحثان", "night",
+             "وفجأة، نزل ضباب كثيف، واختفى كل شيء.", [("مشمشة", "أين زبدة؟ كانت هنا قبل قليل!"), ("ديدو", "زبدة! أين أنت؟")],
+             "The cat stands up, fully awake for the first time today. She turns in a circle, one paw stretched out in front of her. The rooster calls, listens, calls again; his crown slips over one eye."),
+            ("التائهة", "زبدة وحدها في الغابة ليلًا", "night",
+             "كانت زبدة قد تبعت فراشة إلى طرف الغابة.", [("زبدة", "لا أرى الطريق. أنا خائفة.")],
+             "She takes two steps, stops, and takes one back. She holds her scarf with both hands. A branch cracks and she sits down quickly, making herself as small as she can."),
+            ("المحاولة", "ديدو ومرزوق ومشمشة على مسرح المزرعة ليلًا", "night",
+             "", [("ديدو", "ناديت كثيرًا، وصوتي لا يصل."), ("مشمشة", "نحتاج إلى صوت أقوى."), ("مرزوق", "ابتعدوا قليلًا.")],
+             "The rooster's voice breaks and he looks at the floor. The cat turns slowly toward the donkey. He takes one deep breath, then another. They both put their paws over their ears, this time hoping."),
+            ("الأغنية", "مرزوق يغني بكل قوته على المسرح ليلًا", "night",
+             "غنى مرزوق كما لم يغن من قبل، فاهتزت الأشجار.", [("مرزوق", "يا زبدة! تعالي نحو صوتي!")],
+             "He plants his feet, closes his eyes, and sings from his belly. The lamp shakes. The curtain moves. He forgets that anyone is watching, and for once he is not trying to be beautiful."),
+            ("العودة", "زبدة ومرزوق وديدو ومشمشة قرب المسرح ليلًا", "night",
+             "ومن قلب الضباب، ظهرت زبدة وهي تركض.", [("زبدة", "سمعتك! عرفت أنك بخير، فعرفت الطريق."), ("مرزوق", "وأنا الآن بخير فعلًا.")],
+             "She runs straight into him and he nearly falls backwards. He lowers his head until it touches hers. The cat pretends to have something in her eye. The rooster takes off his crown."),
+            ("الجائزة", "ديدو يقدم التاج إلى مرزوق على المسرح أمام مشمشة وزبدة", "dawn",
+             "", [("ديدو", "أجمل صوت هو الذي يعيد الغائب. التاج لك."), ("مشمشة", "مبروك. لكن لا تغن قبل الظهر!")],
+             "The rooster holds out the crown with both wings and means it. The donkey bends so that he can reach. It hangs from one ear. The cat bows, then points at the sun and at her pillow."),
+        ],
+    },
+    {
+        "id": "small-stone", "mode": "cinematic", "genre": "adventure", "title": "الصخرة والفأرة", "pace": 14,
+        "logline": "صخرة تسد النهر، والأقوياء يعجزون عنها، وفأرة صغيرة ترى ما لم يره أحد.",
+        "cast": [
+            _who("فرفورة", "lead", "female", "child", "tiny grey mouse, quick bright eyes", "yellow scarf",
+                 "#a7a3a8", "#eadfe0", "#e0b030"),
+            _who("هزبر", "support", "male", "adult", "golden lion, huge dark mane", "red waistcoat",
+                 "#d99b45", "#f3dcab", "#b8433a"),
+            _who("صابر", "support", "male", "elder", "grey elephant, gentle old eyes", "blue scarf",
+                 "#8f98a6", "#c3c9d2", "#2f6d8f"),
+            _who("هدوء", "mentor", "female", "elder", "green turtle, slow smile", "round glasses",
+                 "#7fa65a", "#e2dba4", "#8a4fa0"),
+        ],
+        "scenes": [
+            ("العطش", "هزبر وصابر وهدوء في الغابة أمام نهر جاف", "day",
+             "استيقظت الغابة ذات يوم، فلم تجد ماء في النهر.", [("صابر", "أين ذهب الماء؟"), ("هدوء", "سقطت صخرة وسدت الطريق.")],
+             "The elephant lowers his trunk to the river bed and lifts only dust. He blinks at it. The turtle arrives last, as always, and is the only one who already knows. The lion's jaw tightens."),
+            ("الملك", "هزبر أمام صخرة كبيرة في الغابة ومعه صابر وفرفورة", "day",
+             "", [("هزبر", "ابتعدوا! أنا أقوى من أي صخرة!"), ("فرفورة", "هل يمكنني أن أساعد؟"), ("هزبر", "أنت؟ أنت أصغر من مخلبي.")],
+             "The lion rolls his shoulders for the audience. The mouse pulls at his tail to be noticed. He bends down, looks for her, finds her at last, and compares her with one claw. She does not step back."),
+            ("المحاولة الأولى", "هزبر يدفع صخرة كبيرة في الغابة", "day",
+             "دفع الأسد الصخرة بكل قوته، فلم تتحرك.", [("هزبر", "إنها عنيدة جدًا!")],
+             "He pushes with his paws, then with his back, then with his forehead. His feet slide and dig two lines in the ground. He stops, breathes hard, and pretends that he was only testing it."),
+            ("المحاولة الثانية", "صابر وهزبر معًا أمام صخرة كبيرة في الغابة", "golden",
+             "ثم جاء الفيل، ودفعا معًا حتى الغروب.", [("صابر", "ظهري يؤلمني يا صديقي."), ("هزبر", "لا أحد يستطيع. انتهى الأمر.")],
+             "The elephant leans his head on the rock and shuts his eyes. They count with nods and push together. Nothing. They slide down side by side and sit there, two big backs against one stone."),
+            ("النظرة", "فرفورة وهدوء قرب صخرة كبيرة في الغابة وقت الغروب", "dusk",
+             "وحدها فرفورة كانت تنظر إلى الأسفل.", [("فرفورة", "هناك حصاة صغيرة تحت الصخرة."), ("هدوء", "وماذا تفعل الحصاة؟"),
+                                                 ("فرفورة", "تمسكها كلها!")],
+             "The mouse lies flat on her stomach and looks under the rock with one eye closed. She draws it in the sand with a finger. The turtle follows the drawing, and her smile grows very slowly."),
+            ("الخوف", "فرفورة وصابر وهدوء في الغابة ليلًا", "night",
+             "", [("صابر", "المكان ضيق وخطير يا صغيرة."), ("فرفورة", "أنا خائفة، لكن الغابة عطشى."), ("هدوء", "الشجاع يخاف أيضًا، ثم يمشي.")],
+             "The elephant puts his trunk in front of her like a gate. She rests both hands on it. Her knees shake and she looks at them, annoyed. The turtle takes off her glasses and waits."),
+            ("الاعتذار", "هزبر وفرفورة وجهًا لوجه في الغابة ليلًا", "night",
+             "قبل أن تدخل، انحنى الأسد أمامها.", [("هزبر", "سخرت منك، وأنا آسف. سأبقى هنا حتى تخرجي."), ("فرفورة", "إذن لن أتأخر.")],
+             "The lion lowers himself until his chin touches the ground and their eyes are level. He has to look for the words. She pats his nose, once, like a queen, and ties her scarf tighter."),
+            ("تحت الصخرة", "فرفورة وحدها تحت صخرة كبيرة في الغابة ليلًا", "night",
+             "زحفت في الظلام، ودفعت الحصاة مرة، ومرتين.", [("فرفورة", "تحركي، تحركي، من أجلهم!")],
+             "She crawls on her elbows. She pushes with her hands, turns around, and pushes with her feet. Dust falls on her ears. She stops, hears the elephant breathing outside, and pushes again."),
+            ("الماء", "هزبر وصابر وفرفورة وهدوء في الغابة والماء يجري وقت الشروق", "dawn",
+             "تدحرجت الصخرة، وعاد النهر يغني.", [("صابر", "الماء! لقد عاد الماء!"), ("هزبر", "أين فرفورة؟"), ("فرفورة", "أنا هنا، خلفك!")],
+             "The elephant throws water into the air like a child. The lion does not celebrate; he turns over leaves and stones. A small wet mouse taps his heel. He turns twice before he thinks of looking down."),
+            ("العرش", "فرفورة وهزبر وصابر وهدوء يحتفلون في الغابة والماء يجري وقت الغروب", "golden",
+             "ومن يومها، صار للملك مستشارة بحجم حبة الجوز.", [("هزبر", "ماذا نفعل اليوم يا مستشارتي؟"), ("فرفورة", "نسمع الصغار أولًا.")],
+             "She sits on the lion's paw as if it were a throne and thinks for a long time, for show. He waits, very serious. The turtle and the elephant look at each other and try not to laugh."),
+        ],
+    },
     {
         "id": "last-light", "mode": "cinematic", "genre": "suspense", "title": "ضوء المنارة",
         "logline": "حارسة منارة وحيدة ترى إشارة من قارب اختفى قبل عشرين عامًا.",
@@ -239,9 +382,18 @@ _STORIES: list[dict[str, Any]] = [
 ]
 
 
+def _lines(scene: _Scene) -> list[dict[str, str]]:
+    talk = scene[4] if isinstance(scene[4], list) else [(scene[4], scene[5])]
+    return [{"character": who, "line": line} for who, line in talk if line]
+
+
+def _seconds(story: dict[str, Any]) -> int:
+    return len(story["scenes"]) * story.get("pace", SECONDS_PER_SCENE)
+
+
 def catalogue() -> list[dict[str, Any]]:
     return [{"id": s["id"], "title": s["title"], "logline": s["logline"], "mode": s["mode"], "genre": s["genre"],
-             "scenes": len(s["scenes"]), "seconds": len(s["scenes"]) * SECONDS_PER_SCENE} for s in _STORIES]
+             "scenes": len(s["scenes"]), "seconds": _seconds(s), "characters": len(s["cast"])} for s in _STORIES]
 
 
 def get(story_id: str) -> dict[str, Any] | None:
@@ -250,12 +402,12 @@ def get(story_id: str) -> dict[str, Any] | None:
     if story is None:
         return None
     return {
-        "mode": story["mode"], "seconds": len(story["scenes"]) * SECONDS_PER_SCENE, "idea": story["logline"],
+        "mode": story["mode"], "seconds": _seconds(story), "idea": story["logline"],
         "script": {
             "title": story["title"], "logline": story["logline"], "characters": [dict(c) for c in story["cast"]],
             "scenes": [{
-                "title": title, "description": seen, "lighting": light, "narration": narration,
-                "dialogue": [{"character": who, "line": line}] if line else [], "mood": story["genre"], "acting": acting,
-            } for title, seen, light, narration, who, line, acting in story["scenes"]],
+                "title": scene[0], "description": scene[1], "lighting": scene[2], "narration": scene[3],
+                "dialogue": _lines(scene), "mood": story["genre"], "acting": scene[-1],
+            } for scene in story["scenes"]],
         },
     }

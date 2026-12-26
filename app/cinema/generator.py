@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from app.cinema import animals
 from app.cinema.model_lab import get_model, status_for, weights_path
 from app.cinema.story import LIGHTING
 
@@ -39,6 +40,8 @@ class Sprite:
     character_id: str
     image: Image.Image            # RGBA, mouth closed
     image_open: Image.Image       # RGBA, mouth open (for lip sync)
+    image_blink: Image.Image      # RGBA, eyes closed
+    image_say: Image.Image        # RGBA, speaking with the mouth closed between syllables
     x: float                      # centre, as a fraction of frame width
     y: float                      # feet, as a fraction of frame height
     scale: float = 1.0
@@ -65,8 +68,11 @@ class Keyframe:
 # ── Character painter ────────────────────────────────────────────────────────
 
 def paint_character(char: dict[str, Any], height: int, *, style: str, mouth_open: bool = False,
-                    expression: str = "neutral") -> Image.Image:
+                    expression: str = "neutral", blink: bool = False, wave: float = 0.0) -> Image.Image:
     """Draw the same character identically every time (palette + seed fixed)."""
+    species = animals.species_of(char)
+    if species:
+        return animals.paint(char, species, height, mouth_open=mouth_open, expression=expression, blink=blink, wave=wave)
     rnd = random.Random(char["seed"])
     w = int(height * 0.55)
     img = Image.new("RGBA", (w, height), (0, 0, 0, 0))
@@ -90,7 +96,7 @@ def paint_character(char: dict[str, Any], height: int, *, style: str, mouth_open
         d.line([cx, body_top, cx, body_top - r * 0.5], fill=second + (255,), width=max(2, height // 60))
         d.ellipse([cx - r * 0.12, body_top - r * 0.62, cx + r * 0.12, body_top - r * 0.38], fill=main + (255,))
         return img
-    return _paint_person(char, height, style=style, mouth_open=mouth_open, expression=expression, rnd=rnd)
+    return _paint_person(char, height, style=style, mouth_open=mouth_open, expression=expression, blink=blink, wave=wave, rnd=rnd)
 
 
 _LOOK = {
@@ -111,7 +117,7 @@ _HAIR = ((r"white hair|شعر أبيض", (236, 234, 228)), (r"silver|grey hair|g
 
 
 def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: bool, expression: str,
-                  rnd: random.Random) -> Image.Image:
+                  blink: bool, wave: float, rnd: random.Random) -> Image.Image:
     """A simple figure that follows the written description: age, hair, beard, headscarf, coat or robe."""
     out_h, height = height, height * 2       # drawn at twice the size: smooth edges
     W = int(height * 0.55)
@@ -146,12 +152,15 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: 
         d.ellipse([x - half * (0.42 if side > 0 else 0.62), foot - H * 0.03, x + half * (0.62 if side > 0 else 0.42), foot],
                   fill=(38, 32, 34, 255))
         sx, ex = cx + side * half * 0.95, cx + side * half * 1.4
+        lift = wave * H * 0.17 if side > 0 else 0.0    # a gesture with one hand
+        ex += lift * 0.35
+        reach = hip - H * 0.05 - lift
         arm = max(4, int(half * 0.5))
-        d.line([sx, neck + H * 0.055, ex, hip - H * 0.05], fill=dark + (255,), width=arm, joint="curve")
-        for px, py in ((sx, neck + H * 0.055), (ex, hip - H * 0.05)):
+        d.line([sx, neck + H * 0.055, ex, reach], fill=dark + (255,), width=arm, joint="curve")
+        for px, py in ((sx, neck + H * 0.055), (ex, reach)):
             d.ellipse([px - arm / 2, py - arm / 2, px + arm / 2, py + arm / 2], fill=dark + (255,))
         hand = arm * 0.42
-        d.ellipse([ex - hand, hip - H * 0.05 + arm * 0.2, ex + hand, hip - H * 0.05 + arm * 0.2 + hand * 2], fill=skin + (255,))
+        d.ellipse([ex - hand, reach + arm * 0.2, ex + hand, reach + arm * 0.2 + hand * 2], fill=skin + (255,))
     hem = foot - H * 0.05 if has["robe"] else hip + H * (0.16 if has["coat"] else 0.02)
     flare = 1.35 if has["robe"] else 1.15 if has["coat"] else 1.0
     d.rectangle([cx - head_r * 0.32, neck - head_r * 0.3, cx + head_r * 0.32, neck + H * 0.03], fill=_mix(skin, (0, 0, 0), 0.12) + (255,))
@@ -198,8 +207,11 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: 
     for side in (-1, 1):
         ex, ey = cx + side * head_r * 0.38, head_cy + head_r * 0.06
         ew, eh = head_r * 0.2, head_r * (0.2 if expression == "surprised" else 0.14)
-        d.ellipse([ex - ew, ey - eh, ex + ew, ey + eh], fill=(250, 250, 246, 255))
-        d.ellipse([ex - eh * 0.75, ey - eh * 0.8, ex + eh * 0.75, ey + eh * 0.8], fill=(30, 22, 22, 255))
+        if blink:
+            d.arc([ex - ew, ey - eh, ex + ew, ey + eh * 0.6], 15, 165, fill=(30, 22, 22, 255), width=max(3, int(head_r * 0.06)))
+        else:
+            d.ellipse([ex - ew, ey - eh, ex + ew, ey + eh], fill=(250, 250, 246, 255))
+            d.ellipse([ex - eh * 0.75, ey - eh * 0.8, ex + eh * 0.75, ey + eh * 0.8], fill=(30, 22, 22, 255))
         by = ey - head_r * (0.3 - brow)
         d.line([ex - ew, by, ex + ew, by], fill=_mix(hair, (0, 0, 0), 0.25) + (255,), width=max(2, int(head_r * 0.08)))
     d.line([cx, head_cy + head_r * 0.12, cx - head_r * 0.07, head_cy + head_r * 0.3], fill=_mix(skin, (0, 0, 0), 0.25) + (255,), width=max(2, int(head_r * 0.05)))
@@ -231,6 +243,11 @@ ELEMENT_WORDS = {
     "boat": r"boat|ship|قارب|سفينة",
     "palm": r"palm|نخل",
     "lantern": r"lantern|فانوس",
+    "pot": r"cooking pot|cauldron|قدر كبير|قدر الطبخ",
+    "jar": r"honey jar|جرة عسل|جرار العسل",
+    "rock": r"boulder|صخرة كبيرة|صخرة ضخمة",
+    "stage": r"\bstage\b|مسرح",
+    "river": r"flowing river|الماء يجري",
 }
 
 
@@ -246,7 +263,7 @@ def scene_elements(scene: dict[str, Any]) -> list[dict[str, Any]]:
         return out
     text = f"{scene.get('prompt', '')} {scene.get('description', '')}"
     lit = scene.get("beat") in ("climax", "resolution")
-    defaults = {"lighthouse": 0.78, "boat": 0.2, "palm": 0.12, "lantern": 0.62}
+    defaults = {"lighthouse": 0.78, "boat": 0.2, "palm": 0.12, "lantern": 0.62, "pot": 0.5, "jar": 0.5, "rock": 0.5, "stage": 0.5, "river": 0.5}
     return [{"kind": k, "x": defaults[k], "scale": 1.0, "on": lit}
             for k, pat in ELEMENT_WORDS.items() if re.search(pat, text, re.I)]
 
@@ -254,6 +271,37 @@ def scene_elements(scene: dict[str, Any]) -> list[dict[str, Any]]:
 def _draw_element(d: ImageDraw.ImageDraw, el: dict[str, Any], W: int, H: int, horizon: float, rnd: random.Random) -> None:
     x = el["x"] * W
     k = el["scale"]
+    base = H * 0.8
+    if el["kind"] == "pot":
+        d.polygon([(x - W * 0.05, base), (x, base - H * 0.05), (x + W * 0.05, base)], fill=(226, 112, 40, 255))
+        d.pieslice([x - W * 0.07, base - H * 0.22, x + W * 0.07, base - H * 0.01], 0, 180, fill=(52, 52, 60, 255))
+        d.ellipse([x - W * 0.075, base - H * 0.14, x + W * 0.075, base - H * 0.09], fill=(196, 126, 60, 255), outline=(38, 38, 46, 255), width=5)
+        return
+    if el["kind"] == "jar":
+        d.rounded_rectangle([x - W * 0.028, base - H * 0.12, x + W * 0.028, base], radius=int(W * 0.012), fill=(236, 168, 44, 255),
+                            outline=(120, 76, 20, 255), width=4)
+        d.rectangle([x - W * 0.03, base - H * 0.14, x + W * 0.03, base - H * 0.115], fill=(150, 96, 48, 255))
+        return
+    if el["kind"] == "rock":
+        d.polygon([(x - W * 0.12, base), (x - W * 0.1, base - H * 0.16), (x - W * 0.03, base - H * 0.25), (x + W * 0.06, base - H * 0.22),
+                   (x + W * 0.12, base - H * 0.08), (x + W * 0.13, base)], fill=(122, 122, 128, 255), outline=(70, 70, 78, 255), width=5)
+        return
+    if el["kind"] == "river":
+        far = [(W * k / 24, H * (0.7 + 0.01 * math.sin(k * 0.9))) for k in range(25)]
+        near = [(px, py + H * 0.085) for px, py in reversed(far)]
+        d.polygon([*far, *near], fill=(62, 142, 204, 255))
+        for _ in range(26):
+            rx, ry = rnd.uniform(0, W), rnd.uniform(H * 0.72, H * 0.765)
+            d.line([rx, ry, rx + W * 0.04, ry], fill=(176, 220, 244, 255), width=max(2, H // 240))
+        return
+    if el["kind"] == "stage":
+        d.rectangle([W * 0.12, base - H * 0.02, W * 0.88, H], fill=(128, 78, 46, 255))
+        for k in range(12):
+            d.line([W * (0.12 + 0.0633 * k), base - H * 0.02, W * (0.12 + 0.0633 * k), H], fill=(96, 56, 34, 255), width=4)
+        for side in (0, 1):
+            d.rectangle([W * (0.12 + 0.68 * side), H * 0.12, W * (0.2 + 0.68 * side), base], fill=(168, 44, 48, 255))
+        d.rectangle([W * 0.12, H * 0.1, W * 0.88, H * 0.17], fill=(142, 34, 40, 255))
+        return
     if el["kind"] == "lighthouse":
         top, base = horizon - H * 0.42 * k, horizon + H * 0.02
         half_b, half_t = W * 0.035 * k, W * 0.022 * k
@@ -292,6 +340,8 @@ def _draw_element(d: ImageDraw.ImageDraw, el: dict[str, Any], W: int, H: int, ho
 
 def _terrain_kind(prompt: str) -> str:
     p = prompt.lower()
+    if re.search(r"forest|jungle|meadow|farm|مزرعة|مسرح|غابة|الغابة|مرج|بستان", p):
+        return "forest"
     if re.search(r"sea|ocean|بحر|بحّار|شاطئ|ميناء|boat|قارب", p):
         return "sea"
     if re.search(r"city|street|مدينة|شارع|برج|tower", p):
@@ -353,6 +403,8 @@ class ProceduralGenerator:
                     x += bw + 3
                 continue
             col = _mix(_mix(bottom, (194, 150, 98), 0.6), (70, 45, 30), t)
+            if kind == "forest":
+                col = _mix(_mix((96, 158, 84), bottom, 0.35 if lighting in ("night", "dusk") else 0.15), (34, 74, 42), t)
             if kind == "studio":
                 col = _mix((70, 70, 70), (25, 25, 25), t)
             pts = [(0, H)]
@@ -362,6 +414,15 @@ class ProceduralGenerator:
                 pts.append((xi, base_y - amp * math.sin(xi / W * (3 + layer) * 3.14 + phase)))
             pts.append((W, H))
             d.polygon(pts, fill=col + (255,))
+            if kind == "forest" and layer < 2:
+                for k in range(9):
+                    tx = W * (k + rnd.uniform(0.2, 0.8)) / 9
+                    th = H * rnd.uniform(0.2, 0.32) * (1 + layer * 0.25)
+                    ty = base_y + amp * 0.6
+                    leaf = _mix(col, (24, 66, 38), 0.35 + 0.2 * layer)
+                    d.rectangle([tx - W * 0.006, ty - th * 0.45, tx + W * 0.006, ty], fill=_mix((104, 72, 46), col, 0.3) + (255,))
+                    for ox, oy, rr in ((0, 0.8, 0.3), (-0.2, 0.62, 0.24), (0.2, 0.62, 0.24)):
+                        d.ellipse([tx + (ox - rr) * th, ty - (oy + rr) * th, tx + (ox + rr) * th, ty - (oy - rr) * th], fill=leaf + (255,))
         for el in scene_elements(scene):
             _draw_element(d, el, W, H, horizon, rnd)
         if style == "cinematic":
@@ -369,13 +430,23 @@ class ProceduralGenerator:
         sprites = []
         cast = [c for c in characters if c["id"] in scene.get("characters", [])]
         size_factor = {"wide": 0.38, "medium": 0.55, "close": 0.8}.get(scene.get("framing", "medium"), 0.55)
-        for i, char in enumerate(cast):
+        if len(cast) > 1:                  # several people share the frame: nobody is cut
+            size_factor = min(size_factor, {2: 0.6, 3: 0.52}.get(len(cast), 0.47))
+        places = {1: (0.5,), 2: (0.34, 0.66), 3: (0.21, 0.5, 0.79)}.get(len(cast), (0.14, 0.38, 0.62, 0.86))
+        asleep = len(cast) == 1 and re.search(r"نائم|asleep|sleepwalk", str(scene.get("description") or ""), re.I) is not None
+        for i, char in enumerate(cast[:4]):
             ch = int(size[1] * size_factor)
+            if len(cast) == 1 and char.get("species") in animals.SPECIES:
+                ch = int(ch / max(0.5, animals.SPECIES[char["species"]].size))       # alone, a mouse fills the picture too
             expr = {"climax": "surprised", "resolution": "smile"}.get(scene.get("beat", ""), "neutral")
-            closed = paint_character(char, ch, style=style, expression=expr)
-            opened = paint_character(char, ch, style=style, expression=expr, mouth_open=True)
-            x = 0.5 if len(cast) == 1 else 0.36 + 0.28 * i
-            sprites.append(Sprite(char["id"], closed, opened, x=x, y=0.92 if scene.get("framing") == "close" else 0.86))
+            closed = paint_character(char, ch, style=style, expression=expr, blink=asleep)
+            opened = paint_character(char, ch, style=style, expression=expr, mouth_open=True, wave=0.5, blink=asleep)
+            shut = paint_character(char, ch, style=style, expression=expr, blink=True)
+            say = paint_character(char, ch, style=style, expression=expr, wave=0.5, blink=asleep)
+            head = closed.getbbox()[1]             # empty space above a small figure is not part of it
+            closed, opened, shut, say = (p.crop((0, head, p.width, p.height)) for p in (closed, opened, shut, say))
+            x = places[i]
+            sprites.append(Sprite(char["id"], closed, opened, shut, say, x=x, y=0.92 if scene.get("framing") == "close" else 0.86))
         return Keyframe(bg, sprites, self.id, scene.get("seed", 0))
 
 

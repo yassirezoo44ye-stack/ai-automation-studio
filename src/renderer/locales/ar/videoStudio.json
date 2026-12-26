@@ -179,7 +179,7 @@
   "stories": {
     "title": "قصص جاهزة",
     "what": "قصص أصلية كاملة بمشاهدها وحوارها. اختر واحدة وتصير مشروعًا تقدر تعدّله.",
-    "length": "{{scenes}} مشاهد، نحو {{seconds}} ثانية",
+    "length": "{{characters}} شخصيات، {{scenes}} مشاهد، نحو {{seconds}} ثانية",
     "genres": {
       "suspense": "تشويق",
       "adventure": "مغامرة",

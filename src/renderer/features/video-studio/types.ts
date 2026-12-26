@@ -27,7 +27,7 @@ export interface Project {
   problem?: { code: string; quality?: Quality; free_gb?: number; need_gb?: number; message?: string };
   queue: { status: string; position: number | null } | null;
 }
-export interface Story { id: string; title: string; logline: string; mode: Mode; genre: string; scenes: number; seconds: number }
+export interface Story { id: string; title: string; logline: string; mode: Mode; genre: string; characters: number; scenes: number; seconds: number }
 export interface Estimate { provider: string; seconds: number; usd: number | null; needs_approval: boolean; clips?: number }
 export interface ProjectSummary { id: string; title: string; mode: Mode; status: string; duration: number; scenes: number; versions: number }
 export interface ModelRow {

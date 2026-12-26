@@ -179,7 +179,7 @@
   "stories": {
     "title": "Ready stories",
     "what": "Complete original stories in Arabic, with scenes and dialogue. Pick one and it becomes a project you can edit.",
-    "length": "{{scenes}} scenes, about {{seconds}} s",
+    "length": "{{characters}} characters, {{scenes}} scenes, about {{seconds}} s",
     "genres": {
       "suspense": "Suspense",
       "adventure": "Adventure",

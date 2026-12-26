@@ -13,9 +13,9 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app.cinema import action, composer, model_lab, neural_voice, pictures, pipeline, providers, score, sound, stories, vision, voices
+from app.cinema import action, animals, composer, model_lab, neural_voice, pictures, pipeline, providers, score, sound, stories, vision, voices
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
-from app.cinema.motion import camera_path, interpolate, interpolate_pair, track_motion, Particles
+from app.cinema.motion import animate, camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
 from app.cinema.story import build_character, write_script
 
@@ -658,7 +658,7 @@ def test_ready_stories_become_complete_films(entry):
     asyncio.run(pipeline.plan(state, ready=script))
     assert state["mode"] == entry["mode"] and state["title"] == entry["title"] and state["script"]["writer"] == "flow-story"
     names = {c["name"] for c in state["characters"]}
-    assert len({c["voice"] for c in state["characters"]}) == len(names) == 2
+    assert len({c["voice"] for c in state["characters"]}) == len(names) >= 2       # nobody shares a voice
     for planned, written in zip(state["scenes"], script["scenes"], strict=True):
         for field in ("narration", "description", "acting", "dialogue", "lighting"):
             assert planned[field] == written[field]          # nothing was cut on the way
@@ -693,6 +693,64 @@ def test_a_close_up_never_cuts_the_head(move):
     char = build_character({"name": "A", "palette": ["#ff0000", "#00ff00", "#0000ff"], "appearance": "white hair"})
     scene = {"framing": "close", "lighting": "studio", "characters": [char["id"]], "prompt": "studio", "seed": 1}
     kf = ProceduralGenerator().keyframe(scene, [char], size=(320, 180), style="cinematic")
-    from app.cinema.motion import animate
     last = list(animate(kf, move=move, duration=2, fps=4, out_size=(320, 180)))[-1]
     assert (last[:7].astype(int).min(axis=2) < 200).all()       # the white hair starts below the top edge
+
+
+# ── Talking animals and several characters ───────────────────────────────────
+
+@pytest.mark.parametrize("species", sorted(animals.SPECIES))
+def test_every_animal_is_drawn_whole_and_can_speak(species):
+    char = build_character({"name": "A", "species": species})
+    quiet, speaking = (np.asarray(paint_character(char, 240, style="cinematic", mouth_open=m)).astype(int) for m in (False, True))
+    assert quiet.shape[0] == 240 and (quiet != speaking).any()
+    assert not quiet[0, :, 3].any()                             # ears and horns stay inside the picture
+
+
+def test_an_animal_is_told_from_a_person():
+    def species(**kw):
+        return build_character(kw).get("species")
+
+    assert species(name="بندق", appearance="brown bear, sleepy eyes") == "bear"
+    assert species(name="الأرنبة لولو") == "rabbit" and species(name="القط") == "cat"
+    assert species(name="سالم", appearance="old man with a fox scarf") is None
+    assert species(name="ليلى", appearance="tall woman, cat-like eyes") is None
+    assert species(name="Bolt", appearance="small robot, dog ears") is None
+    assert species(name="أسد", species="human") is None         # a boy may be called Asad
+
+
+def test_only_the_one_who_speaks_opens_his_mouth():
+    cast = [build_character({"name": n, "species": s}, i) for i, (n, s) in enumerate((("A", "lion"), ("B", "owl")))]
+    scene = {"framing": "medium", "lighting": "day", "characters": [c["id"] for c in cast], "prompt": "forest", "seed": 1}
+    kf = ProceduralGenerator().keyframe(scene, cast, size=(320, 180), style="cinematic")
+
+    def frame(turns):
+        return next(iter(animate(kf, move="static", duration=1, fps=4, out_size=(320, 180), envelope=[1.0] * 30,
+                                 speakers=[c["id"] for c in cast], turns=turns))).astype(int)
+
+    changed = np.abs(frame([(cast[0]["id"], 0, 1)]) - frame([])).sum(axis=(0, 2))
+    assert changed[:150].sum() > 0 and changed[180:].sum() == 0
+
+
+@pytest.mark.parametrize("move", ["pan", "tracking", "orbit", "zoom"])
+def test_four_characters_stay_in_the_picture(move):
+    cast = [build_character({"name": n, "species": s, "palette": ["#ff00ff"] * 3}, i)
+            for i, (n, s) in enumerate(zip("ABCD", ("lion", "fox", "rabbit", "owl")))]
+    scene = {"framing": "medium", "lighting": "day", "characters": [c["id"] for c in cast], "prompt": "forest", "seed": 1}
+    kf = ProceduralGenerator().keyframe(scene, cast, size=(320, 180), style="cinematic")
+    assert len(kf.sprites) == 4
+    for f in animate(kf, move=move, duration=1, fps=4, out_size=(320, 180)):
+        f = f.astype(int)
+        pink = (f[..., 0] > 200) & (f[..., 1] < 60) & (f[..., 2] > 200)
+        assert not pink[60:110, :1].any() and not pink[60:110, -1:].any()
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg missing")
+def test_small_animals_pass_the_consistency_check(tmp_path):
+    script = {"title": "T", "logline": "L",
+              "characters": [{"name": "فرفورة", "species": "mouse", "outfit": "yellow scarf"}, {"name": "هزبر", "species": "lion"}],
+              "scenes": [{"title": "A", "description": "فرفورة وهزبر في الغابة", "narration": "", "dialogue": []}] * 2}
+    state = pipeline.new_project("fable", duration=6, scenes=2)
+    asyncio.run(pipeline.plan(state, ready=script))
+    asyncio.run(pipeline.render(state, pipeline.RenderContext(workdir=tmp_path, quality="preview")))
+    assert state["status"] == "done", state["events"][-3:]

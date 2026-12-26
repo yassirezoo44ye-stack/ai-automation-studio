@@ -14,7 +14,7 @@ import logging
 import re
 from typing import Any, Awaitable, Callable
 
-from app.cinema import voices
+from app.cinema import animals, voices
 from app.core.ai.skills import compose_skill_system
 
 log = logging.getLogger(__name__)
@@ -114,6 +114,10 @@ def build_character(raw: dict[str, Any], index: int = 0) -> dict[str, Any]:
     appearance = _clean(raw.get("appearance") or "calm eyes, short dark hair", 160)
     outfit = _clean(raw.get("outfit") or "plain jacket", 120)
     palette = [c for c in (raw.get("palette") or []) if re.fullmatch(r"#[0-9a-fA-F]{6}", str(c))][:3]
+    species = animals.species_of({**raw, "name": name, "appearance": appearance})
+    if species:
+        fur = animals.SPECIES[species]
+        palette = palette if len(palette) == 3 else [fur.fur, fur.belly, *(palette or _palette_from_words(outfit, name))][:3]
     palette = palette or _palette_from_words(outfit, name)
     cid = raw.get("id") or f"char-{stable_int(name, mod=10**8):08d}"
     signature = f"{name}: {appearance}; wearing {outfit}; colours {', '.join(palette)}"
@@ -124,6 +128,7 @@ def build_character(raw: dict[str, Any], index: int = 0) -> dict[str, Any]:
         "appearance": appearance,
         "outfit": outfit,
         "palette": palette,
+        **({"species": species} if species else {}),
         "voice": _clean(raw.get("voice") or voices.choose(raw, set()), 20),
         **{k: str(raw[k])[:12] for k in ("gender", "age") if raw.get(k)},
         "expressions": ["neutral", "smile", "surprised", "determined"],
@@ -144,11 +149,14 @@ _SYSTEM = (
     "Never reuse existing characters, brands, songs or copyrighted scripts. "
     "Reply with one JSON object only: {\"title\": str, \"logline\": str, "
     "\"characters\": [{\"name\", \"role\", \"appearance\", \"outfit\", "
-    "\"gender\": male|female, \"age\": child|adult|elder}], "
+    "\"gender\": male|female, \"age\": child|adult|elder, "
+    "\"species\": human, robot or one of " + ", ".join(animals.SPECIES) + "}], "
     "\"scenes\": [{\"title\", \"description\", \"narration\", \"dialogue\": [{\"character\", \"line\"}], \"mood\", \"acting\"}]}. "
     "Narration and dialogue in the requested language, each line under 140 characters. "
     "\"acting\" is the performance direction for that scene, in English whatever the film's language, 40 to 90 words, "
     "written by the acting skill below. "
+    "Use two to five characters who talk to each other: most scenes hold an exchange of two or three short lines between "
+    "different characters. Fables and children's stories may have talking animals. "
     "Every scene must be about the idea. If the idea is a subject rather than a story (health, history, science, "
     "safety), make an informative film: accurate, specific facts about that subject in the narration, spread over "
     "the scenes, with no invented numbers. For drugs, crime or other dangers, cover harm, warning signs and getting "
@@ -309,7 +317,7 @@ def direct(script: dict[str, Any], *, mode: str, aspect: str | None, duration: f
         in_scene += [c["id"] for c in chars if any(
             re.search(rf"(?<!\w)[ولبف]?{re.escape(w)}(?!\w)", seen)
             for w in {c["name"], *(p for p in c["name"].split() if len(p) > 3)})]
-        in_scene = list(dict.fromkeys(in_scene))[:3]
+        in_scene = list(dict.fromkeys(in_scene))[:4]
         cast = [c for c in chars if c["id"] in in_scene]
         prompt = ", ".join(filter(None, [
             s["description"] or s["title"], f"{framing} shot", f"camera {camera}",

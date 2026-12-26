@@ -159,8 +159,9 @@ def _warp(bg: np.ndarray, depth: np.ndarray | None, cam: dict[str, float],
 
 def animate(kf: Keyframe, *, move: str, duration: float, fps: int, out_size: tuple[int, int],
             envelope: list[float] | None = None, speakers: list[str] | None = None,
+            turns: list[tuple[str, float, float]] | None = None,
             particles: str | None = None) -> Iterator[np.ndarray]:
-    """Yield RGB frames (H, W, 3) for one scene."""
+    """Yield RGB frames (H, W, 3) for one scene. ``turns`` says who speaks when: (character, start, end)."""
     bg = np.asarray(kf.background.convert("RGB"))
     depth, method = estimate_depth(kf.background)
     if kf.generator == "flow-procedural" and method != "gradient":
@@ -180,19 +181,31 @@ def animate(kf: Keyframe, *, move: str, duration: float, fps: int, out_size: tup
         frame = _warp(bg, depth, cam, out_size).copy()
         img = Image.fromarray(frame).convert("RGBA")
         sec = i / fps
+        # characters sit on the near plane: they move with the camera pan (parallax = near)
+        stand = [sp.x * ow - cam["x"] * ow * 1.6
+                 + ((t - 0.5) * ow * 0.04 * (1 if k % 2 == 0 else -1) if move in ("tracking", "pan") else 0)
+                 for k, sp in enumerate(kf.sprites)]
+        if len(stand) > 1:                     # a group moves together, so the camera never leaves one outside
+            half = [sp.image.width * cam["zoom"] * sp.scale * 0.46 for sp in kf.sprites]
+            left, right = min(p - h for p, h in zip(stand, half)), max(p + h for p, h in zip(stand, half))
+            shift = max(0.0, -left) - max(0.0, right - ow)
+            stand = [p + shift for p in stand]
         for k, sp in enumerate(kf.sprites):
             talking = False
-            if envelope and sp.character_id in speakers:
+            his_turn = (any(who == sp.character_id and a <= sec < b for who, a, b in turns)
+                        if turns is not None else sp.character_id in speakers)
+            if envelope and his_turn:
                 idx = min(len(envelope) - 1, int(sec * 25))
                 talking = envelope[idx] > 0.25 and int(sec * 4 + 1e-6) % 2 == 0
-            src = sp.image_open if talking else sp.image
+            blinking = (sec + k * 1.3) % (3.1 + 0.4 * k) < 0.14
+            src = sp.image_open if talking else sp.image_say if his_turn else sp.image_blink if blinking else sp.image
             scale = cam["zoom"] * sp.scale
             sw, sh = max(1, int(src.width * scale)), max(1, int(src.height * scale))
             sprite = src.resize((sw, sh), Image.BILINEAR)
             bob = math.sin(sec * 2 * math.pi * 0.9 + k) * oh * 0.006
-            walk = (t - 0.5) * ow * 0.04 * (1 if k % 2 == 0 else -1) if move in ("tracking", "pan") else 0
-            # characters sit on the near plane: they move with the camera pan (parallax = near)
-            px = sp.x * ow - cam["x"] * ow * 1.6 + walk
+            if his_turn:                       # the speaker moves with the words; the others listen
+                bob = -abs(math.sin(sec * 2 * math.pi * 1.4)) * oh * 0.014
+            px = stand[k]
             py = sp.y * oh + bob
             # When the figure outgrows the frame, let the legs leave it, never the head.
             py += max(0.0, oh * 0.05 - (py - sh))
