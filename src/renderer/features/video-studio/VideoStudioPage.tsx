@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { APIError, apiFetch, apiJSON } from "../../shared/utils/api";
 import { useOrg } from "../../contexts/OrgContext";
 import { ActingEngine } from "./ActingEngine";
-import type { Capabilities, Character, Mode, Project, ProjectSummary, Quality, Scene } from "./types";
+import type { Capabilities, Character, Mode, Project, ProjectSummary, Quality, Scene, Story } from "./types";
 import "./video-studio.css";
 
 const BASE = "/api/cinema";
@@ -26,6 +26,7 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
   const [project, setProject] = useState<Project | null>(null);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [library, setLibrary] = useState<Character[]>([]);
+  const [stories, setStories] = useState<Story[]>([]);
   const [tab, setTab] = useState<Tab>("story");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,6 +70,7 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
     call<ProjectSummary[]>("/projects").then(setProjects).catch(fail);
     call<Capabilities>("/capabilities").then(setCaps).catch(() => undefined);
     call<Character[]>("/characters").then(setLibrary).catch(() => undefined);
+    call<Story[]>("/stories").then(setStories).catch(() => undefined);
   }, [orgId, call, fail]);
 
   const open = useCallback(async (id: string) => {
@@ -112,6 +114,26 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
             const p = await call<Project>("/projects", { method: "POST", body: JSON.stringify(body) });
             setProject(p); setTab("story"); await refreshList();
           })} />
+          {stories.length > 0 && (
+            <details className="vs-stories" open={projects.length < 2}>
+              <summary>{t("stories.title")}</summary>
+              <p className="vs-muted">{t("stories.what")}</p>
+              <ul className="vs-list">
+                {stories.map(s => (
+                  <li key={s.id}>
+                    <button type="button" disabled={busy} onClick={() => void act(async () => {
+                      const p = await call<Project>(`/stories/${s.id}/projects`, { method: "POST" });
+                      setProject(p); setTab("story"); await refreshList();
+                    })}>
+                      <strong>{s.title}</strong>
+                      <span>{s.logline}</span>
+                      <span>{t(`stories.genres.${s.genre}`)} · {t("stories.length", { scenes: s.scenes, seconds: s.seconds })}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <h2>{t("projects")}</h2>
           {projects.length === 0 ? <p className="vs-muted">{t("noProjects")}</p> : (
             <ul className="vs-list">

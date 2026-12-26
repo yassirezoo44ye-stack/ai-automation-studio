@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import shutil
 import wave
 from pathlib import Path
@@ -12,7 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app.cinema import action, composer, model_lab, neural_voice, pictures, pipeline, providers, score, sound, vision, voices
+from app.cinema import action, composer, model_lab, neural_voice, pictures, pipeline, providers, score, sound, stories, vision, voices
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
 from app.cinema.motion import camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
@@ -647,3 +648,24 @@ def test_large_films_are_joined_in_rounds_of_two(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("*part*"))
     reds = [f.mean(axis=(0, 1))[0] for f in composer.sample_frames(tmp_path / "film.mp4", 5, (32, 18))]
     assert reds == sorted(reds) and reds[-1] - reds[0] > 120      # every clip is there, in order
+
+
+@pytest.mark.parametrize("entry", stories.catalogue(), ids=lambda e: e["id"])
+def test_ready_stories_become_complete_films(entry):
+    ready = stories.get(entry["id"])
+    script = ready["script"]
+    state = pipeline.new_project(ready["idea"], mode=ready["mode"], duration=ready["seconds"], scenes=len(script["scenes"]))
+    asyncio.run(pipeline.plan(state, ready=script))
+    assert state["mode"] == entry["mode"] and state["title"] == entry["title"] and state["script"]["writer"] == "flow-story"
+    names = {c["name"] for c in state["characters"]}
+    assert len({c["voice"] for c in state["characters"]}) == len(names) == 2
+    for planned, written in zip(state["scenes"], script["scenes"], strict=True):
+        for field in ("narration", "description", "acting", "dialogue", "lighting"):
+            assert planned[field] == written[field]          # nothing was cut on the way
+        assert planned["narration"] or planned["dialogue"]
+        assert all(d["character"] in names for d in planned["dialogue"])
+        assert 25 <= len(planned["acting"].split()) <= 90 and not re.search(r"[A-Za-z0-9]", planned["narration"])
+
+
+def test_unknown_story():
+    assert stories.get("nope") is None

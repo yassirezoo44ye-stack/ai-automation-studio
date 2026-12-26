@@ -51,3 +51,4 @@
 .vs-picture-add:focus-within { outline: 2px solid currentcolor; outline-offset: 2px; }
 .vs-acting { display: grid; gap: .6rem; padding: .9rem; border: 1px solid var(--border, #3333); border-radius: 10px; }
 .vs-acting h3 { margin: 0; }
+.vs-stories summary { cursor: pointer; font-weight: 700; padding-block: .4rem; }

@@ -178,3 +178,14 @@ async def test_pictures_are_fetched_for_the_render(tmp_path):
     job = cq.Job(ORG, OWNER, state["id"])
     await cq.RenderQueue._fetch_pictures(job, store, {"scenes": [{"pictures": [picture]}, {}]}, tmp_path / "pics")
     assert (tmp_path / "pics" / f"{picture}.jpg").read_bytes() == b"jpeg"
+
+
+@pytest.mark.asyncio
+async def test_a_ready_story_becomes_a_project(client):
+    c, _, _ = client
+    async with c:
+        listed = (await c.get("/api/cinema/stories")).json()
+        assert len(listed) >= 6 and all(s["title"] and s["logline"] for s in listed)
+        r = await c.post(f"/api/cinema/stories/{listed[0]['id']}/projects")
+        assert r.status_code == 201 and r.json()["title"] == listed[0]["title"] and len(r.json()["scenes"]) == listed[0]["scenes"]
+        assert (await c.post("/api/cinema/stories/nope/projects")).status_code == 404

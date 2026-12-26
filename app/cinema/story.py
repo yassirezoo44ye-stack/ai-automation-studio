@@ -193,12 +193,13 @@ def _parse_json(text: str) -> dict[str, Any] | None:
 async def write_script(
     idea: str, *, n_scenes: int = 5, language: str = "ar", mode: str = "cinematic",
     llm: LLM | None = None, previous: dict[str, Any] | None = None, duration: float = 60.0,
+    ready: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Return a script dict. ``previous`` continues a series with the same cast."""
+    """Return a script dict. ``previous`` continues a series with the same cast; ``ready`` is a finished script."""
     idea = _clean(idea, 600)
     n_scenes = max(1, min(int(n_scenes), 12))
-    script = None
-    if llm is not None:
+    script = {**ready, "writer": "flow-story"} if ready else None
+    if script is None and llm is not None:
         cont = ""
         if previous:
             cast = ", ".join(c["name"] for c in previous.get("characters", []))
@@ -239,6 +240,7 @@ async def write_script(
             "dialogue": dialogue,
             "mood": _clean(s.get("mood"), 40),
             "acting": _clean(s.get("acting"), 700),
+            **({"lighting": s["lighting"]} if s.get("lighting") in LIGHTING else {}),
         })
     while len(scenes) < n_scenes:   # LLM returned too few scenes
         scenes.append(dict(_fallback_script(idea, n_scenes, language, mode)["scenes"][len(scenes)]))
@@ -252,7 +254,7 @@ async def write_script(
         "scenes": scenes,
         "writer": script.get("writer", "flow-template"),
         # The template knows nothing about the idea; the studio tells the user.
-        "ai_failed": llm is not None and script.get("writer") != "llm",
+        "ai_failed": llm is not None and script.get("writer") not in ("llm", "flow-story"),
     }
 
 
@@ -283,6 +285,7 @@ def direct(script: dict[str, Any], *, mode: str, aspect: str | None, duration: f
     for i, (s, dur) in enumerate(zip(script["scenes"], _durations(duration, n))):
         beat = BEATS[min(i * len(BEATS) // n, len(BEATS) - 1)]
         framing, camera, light = BEAT_SHOTS[beat]
+        light = s.get("lighting") or light
         in_scene = [by_name[d["character"]]["id"] for d in s["dialogue"] if d["character"] in by_name]
         if not in_scene and chars:
             in_scene = [chars[0]["id"]]
