@@ -669,3 +669,30 @@ def test_ready_stories_become_complete_films(entry):
 
 def test_unknown_story():
     assert stories.get("nope") is None
+
+
+def test_characters_are_drawn_as_they_are_described():
+    def person(**kw):
+        return build_character({"name": "سالم", "palette": ["#23345f", "#9aa3ad", "#e0b04a"], **kw})
+
+    def paint(c):
+        return np.asarray(paint_character(c, 240, style="cinematic")).astype(int)
+
+    plain, old = paint(person()), paint(person(age="elder", appearance="white beard"))
+    chin = (slice(44, 54), slice(58, 74))
+    assert old[chin][..., :3].mean() > plain[chin][..., :3].mean() + 25
+    child = paint(person(age="child"))
+    first_row = [int(np.argmax(a[..., 3].max(axis=1) > 0)) for a in (plain, child)]
+    assert first_row[1] > first_row[0] + 30                     # a child is shorter
+    coat = build_character({"name": "ليلى", "outfit": "burgundy coat, white scarf"})
+    assert coat["palette"][:2] == ["#6d1f33", "#ece8de"]        # the colours written in the description
+
+
+@pytest.mark.parametrize("move", ["zoom", "dolly", "orbit", "tracking"])
+def test_a_close_up_never_cuts_the_head(move):
+    char = build_character({"name": "A", "palette": ["#ff0000", "#00ff00", "#0000ff"], "appearance": "white hair"})
+    scene = {"framing": "close", "lighting": "studio", "characters": [char["id"]], "prompt": "studio", "seed": 1}
+    kf = ProceduralGenerator().keyframe(scene, [char], size=(320, 180), style="cinematic")
+    from app.cinema.motion import animate
+    last = list(animate(kf, move=move, duration=2, fps=4, out_size=(320, 180)))[-1]
+    assert (last[:7].astype(int).min(axis=2) < 200).all()       # the white hair starts below the top edge

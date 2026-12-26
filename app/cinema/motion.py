@@ -194,6 +194,8 @@ def animate(kf: Keyframe, *, move: str, duration: float, fps: int, out_size: tup
             # characters sit on the near plane: they move with the camera pan (parallax = near)
             px = sp.x * ow - cam["x"] * ow * 1.6 + walk
             py = sp.y * oh + bob
+            # When the figure outgrows the frame, let the legs leave it, never the head.
+            py += max(0.0, oh * 0.05 - (py - sh))
             img.alpha_composite(sprite, (int(px - sw / 2), int(py - sh)))
         out = np.asarray(img.convert("RGB")).copy()
         if sim is not None:

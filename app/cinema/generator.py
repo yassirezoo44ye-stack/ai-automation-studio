@@ -90,38 +90,127 @@ def paint_character(char: dict[str, Any], height: int, *, style: str, mouth_open
         d.line([cx, body_top, cx, body_top - r * 0.5], fill=second + (255,), width=max(2, height // 60))
         d.ellipse([cx - r * 0.12, body_top - r * 0.62, cx + r * 0.12, body_top - r * 0.38], fill=main + (255,))
         return img
+    return _paint_person(char, height, style=style, mouth_open=mouth_open, expression=expression, rnd=rnd)
+
+
+_LOOK = {
+    "elder": r"elder|\bold\b|wrinkle|white beard|silver|مسن|عجوز|لحية بيضاء",
+    "child": r"child|\bboy\b|\bgirl\b|طفل|فتى",
+    "beard": r"beard|لحية",
+    "moustache": r"moustache|mustache|شارب",
+    "long": r"long[^,;]*(?:hair|braid)|braid|ponytail|شعر طويل|ضفيرة|جديلة",
+    "curly": r"curly|مجعد",
+    "covered": r"headscarf|hijab|turban|under a scarf|حجاب|غترة|عمامة|شيلة",
+    "robe": r"\brobe|\bdress|gown|thobe|abaya|ثوب|عباءة|فستان",
+    "coat": r"coat|uniform|معطف",
+    "iron": r"\biron\b|metal giant|من حديد",
+}
+_HAIR = ((r"white hair|شعر أبيض", (236, 234, 228)), (r"silver|grey hair|gray hair", (176, 178, 184)),
+         (r"blond|أشقر", (214, 176, 96)), (r"red hair|أحمر الشعر", (150, 62, 34)),
+         (r"brown hair|بني", (84, 54, 36)))
+
+
+def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: bool, expression: str,
+                  rnd: random.Random) -> Image.Image:
+    """A simple figure that follows the written description: age, hair, beard, headscarf, coat or robe."""
+    out_h, height = height, height * 2       # drawn at twice the size: smooth edges
+    W = int(height * 0.55)
+    text = " ".join(str(char.get(k, "")) for k in ("appearance", "outfit", "gender", "age"))
+    has = {k: bool(re.search(p, text, re.I)) for k, p in _LOOK.items()}
+    img = Image.new("RGBA", (W, height), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    main, second, light = (_rgb(c) for c in char["palette"][:3])
+    line = (20, 20, 28, 255) if style == "anime" else _mix(main, (0, 0, 0), 0.55) + (255,)
+    ow = max(2, height // (90 if style == "anime" else 240))
     skin = (196, 140, 104) if rnd.random() > 0.4 else (224, 172, 128)
-    head_r = height * 0.11
-    head_cy = height * 0.16
-    # body / outfit
-    d.rounded_rectangle([cx - w * 0.28, head_cy + head_r * 0.9, cx + w * 0.28, height * 0.66],
-                        radius=int(w * 0.12), fill=main + (255,), outline=outline, width=ow)
-    # scarf / accent (identity marker)
-    d.rectangle([cx - w * 0.26, head_cy + head_r * 1.0, cx + w * 0.26, head_cy + head_r * 1.45], fill=second + (255,))
-    # legs
+    grey = has["elder"]
+    hair = next((c for pat, c in _HAIR if re.search(pat, text, re.I)), (226, 224, 218) if grey else (28, 22, 24))
+    if has["iron"]:                                    # a figure of metal: no skin, no hair
+        skin, hair = _mix(main, second, 0.45), _mix(second, (0, 0, 0), 0.35)
+    H = height * (0.78 if has["child"] else 1.0)      # a child is shorter, with a larger head
+    top = height - H
+    head_r = H * (0.125 if has["child"] else 0.098)
+    cx, head_cy = W / 2, top + H * 0.03 + head_r * 1.15
+    neck, hip, foot = head_cy + head_r * 0.95, top + H * 0.56, height * 0.985
+    half = H * (0.15 if has["iron"] else 0.115)
+    dark = _mix(main, (0, 0, 0), 0.22)
+
+    if has["long"] and not has["covered"]:            # behind the shoulders
+        d.rounded_rectangle([cx - head_r * 1.12, head_cy - head_r * 0.3, cx + head_r * 1.12, neck + H * 0.13],
+                            radius=int(head_r * 0.6), fill=hair + (255,))
+    trousers = _mix(second, (30, 30, 40), 0.55)
+    for side in (-1, 1):                              # legs, shoes, arms, hands
+        x = cx + side * half * 0.48
+        d.rounded_rectangle([x - half * 0.36, hip - H * 0.03, x + half * 0.36, foot - H * 0.015], radius=int(half * 0.25),
+                            fill=trousers + (255,), outline=line, width=ow)
+        d.ellipse([x - half * (0.42 if side > 0 else 0.62), foot - H * 0.03, x + half * (0.62 if side > 0 else 0.42), foot],
+                  fill=(38, 32, 34, 255))
+        sx, ex = cx + side * half * 0.95, cx + side * half * 1.4
+        arm = max(4, int(half * 0.5))
+        d.line([sx, neck + H * 0.055, ex, hip - H * 0.05], fill=dark + (255,), width=arm, joint="curve")
+        for px, py in ((sx, neck + H * 0.055), (ex, hip - H * 0.05)):
+            d.ellipse([px - arm / 2, py - arm / 2, px + arm / 2, py + arm / 2], fill=dark + (255,))
+        hand = arm * 0.42
+        d.ellipse([ex - hand, hip - H * 0.05 + arm * 0.2, ex + hand, hip - H * 0.05 + arm * 0.2 + hand * 2], fill=skin + (255,))
+    hem = foot - H * 0.05 if has["robe"] else hip + H * (0.16 if has["coat"] else 0.02)
+    flare = 1.35 if has["robe"] else 1.15 if has["coat"] else 1.0
+    d.rectangle([cx - head_r * 0.32, neck - head_r * 0.3, cx + head_r * 0.32, neck + H * 0.03], fill=_mix(skin, (0, 0, 0), 0.12) + (255,))
+    d.polygon([(cx - half * 0.75, neck + H * 0.012), (cx + half * 0.75, neck + H * 0.012), (cx + half * 1.08, neck + H * 0.05),
+               (cx + half * flare, hem), (cx - half * flare, hem), (cx - half * 1.08, neck + H * 0.05)],
+              fill=main + (255,), outline=line, width=ow)
+    if has["coat"]:
+        d.line([cx, neck + H * 0.03, cx, hem], fill=dark + (255,), width=max(2, ow))
+        for k in range(3):
+            by = neck + H * (0.09 + 0.07 * k)
+            d.ellipse([cx + half * 0.16, by, cx + half * 0.32, by + half * 0.16], fill=light + (255,))
+    d.rounded_rectangle([cx - half * 0.62, neck - H * 0.004, cx + half * 0.62, neck + H * 0.034], radius=int(H * 0.014),
+                        fill=second + (255,))         # scarf or collar: the character's second colour
+
     for side in (-1, 1):
-        d.rounded_rectangle([cx + side * w * 0.04 - (w * 0.09 if side < 0 else 0), height * 0.64,
-                             cx + side * w * 0.04 + (w * 0.09 if side > 0 else 0), height * 0.98],
-                            radius=int(w * 0.04), fill=_mix(second, (30, 30, 40), 0.5) + (255,), outline=outline, width=ow)
-    # head and hair
-    d.ellipse([cx - head_r, head_cy - head_r, cx + head_r, head_cy + head_r], fill=skin + (255,), outline=outline, width=ow)
-    hair = _mix(main, (15, 10, 10), 0.75)
-    d.chord([cx - head_r * 1.05, head_cy - head_r * 1.1, cx + head_r * 1.05, head_cy + head_r * 0.5], 180, 360, fill=hair + (255,))
-    # eyes
-    for side in (-1, 1):
-        ex = cx + side * head_r * 0.38
-        ey = head_cy + head_r * 0.05
-        er = head_r * (0.16 if expression == "surprised" else 0.11)
-        d.ellipse([ex - er, ey - er, ex + er, ey + er], fill=(25, 20, 20, 255))
-    # mouth
-    my = head_cy + head_r * 0.55
-    if mouth_open:
-        d.ellipse([cx - head_r * 0.18, my - head_r * 0.1, cx + head_r * 0.18, my + head_r * 0.2], fill=(90, 30, 30, 255))
-    elif expression == "smile":
-        d.arc([cx - head_r * 0.3, my - head_r * 0.25, cx + head_r * 0.3, my + head_r * 0.15], 20, 160, fill=(90, 30, 30, 255), width=max(2, height // 120))
+        d.ellipse([cx + side * head_r * 0.98 - head_r * 0.16, head_cy - head_r * 0.12, cx + side * head_r * 0.98 + head_r * 0.16,
+                   head_cy + head_r * 0.24], fill=skin + (255,))
+    d.ellipse([cx - head_r, head_cy - head_r * 1.08, cx + head_r, head_cy + head_r * 1.08], fill=skin + (255,), outline=line, width=ow)
+    if has["beard"]:
+        d.chord([cx - head_r * 0.97, head_cy - head_r * 0.75, cx + head_r * 0.97, head_cy + head_r * 1.3], 12, 168, fill=hair + (255,))
+    my = head_cy + head_r * 0.52
+    if has["beard"] or has["moustache"]:
+        d.ellipse([cx - head_r * 0.44, my - head_r * 0.24, cx + head_r * 0.44, my - head_r * 0.02], fill=hair + (255,))
+    if has["covered"]:
+        d.chord([cx - head_r * 1.16, head_cy - head_r * 1.25, cx + head_r * 1.16, head_cy + head_r * 0.62], 180, 360, fill=second + (255,))
+        for side in (-1, 1):
+            d.polygon([(cx + side * head_r * 1.16, head_cy - head_r * 0.35), (cx + side * head_r * 0.82, head_cy - head_r * 0.35),
+                       (cx + side * head_r * 0.9, neck + H * 0.05), (cx + side * head_r * 1.3, neck + H * 0.05)], fill=second + (255,))
     else:
-        d.line([cx - head_r * 0.2, my, cx + head_r * 0.2, my], fill=(90, 30, 30, 255), width=max(2, height // 140))
-    return img
+        d.chord([cx - head_r * 1.08, head_cy - head_r * 1.2, cx + head_r * 1.08, head_cy + head_r * 0.42], 180, 360, fill=hair + (255,))
+        if has["curly"]:
+            for k in range(7):
+                a = math.pi * (1.05 + 0.15 * k)
+                hx, hy = cx + math.cos(a) * head_r, head_cy - head_r * 0.15 + math.sin(a) * head_r
+                d.ellipse([hx - head_r * 0.27, hy - head_r * 0.27, hx + head_r * 0.27, hy + head_r * 0.27], fill=hair + (255,))
+    if has["iron"]:                                    # one lamp for a face
+        for k, colour in ((0.52, _mix(light, (0, 0, 0), 0.55)), (0.4, light), (0.2 if not mouth_open else 0.3, (255, 250, 225))):
+            d.ellipse([cx - head_r * k, head_cy - head_r * (k - 0.1), cx + head_r * k, head_cy + head_r * (k + 0.1)], fill=colour + (255,))
+        for by in (neck + H * 0.1, neck + H * 0.24):
+            for k in (-0.75, -0.25, 0.25, 0.75):
+                d.ellipse([cx + half * k - H * 0.007, by, cx + half * k + H * 0.007, by + H * 0.014], fill=dark + (255,))
+        return img.resize((int(out_h * 0.55), out_h), Image.LANCZOS)
+    brow = {"surprised": -0.12, "smile": -0.03}.get(expression, 0.0)
+    for side in (-1, 1):
+        ex, ey = cx + side * head_r * 0.38, head_cy + head_r * 0.06
+        ew, eh = head_r * 0.2, head_r * (0.2 if expression == "surprised" else 0.14)
+        d.ellipse([ex - ew, ey - eh, ex + ew, ey + eh], fill=(250, 250, 246, 255))
+        d.ellipse([ex - eh * 0.75, ey - eh * 0.8, ex + eh * 0.75, ey + eh * 0.8], fill=(30, 22, 22, 255))
+        by = ey - head_r * (0.3 - brow)
+        d.line([ex - ew, by, ex + ew, by], fill=_mix(hair, (0, 0, 0), 0.25) + (255,), width=max(2, int(head_r * 0.08)))
+    d.line([cx, head_cy + head_r * 0.12, cx - head_r * 0.07, head_cy + head_r * 0.3], fill=_mix(skin, (0, 0, 0), 0.25) + (255,), width=max(2, int(head_r * 0.05)))
+    lip = (120, 48, 44, 255)
+    if mouth_open:
+        d.ellipse([cx - head_r * 0.2, my - head_r * 0.04, cx + head_r * 0.2, my + head_r * 0.24], fill=(90, 30, 30, 255))
+    elif expression == "smile":
+        d.arc([cx - head_r * 0.3, my - head_r * 0.22, cx + head_r * 0.3, my + head_r * 0.18], 20, 160, fill=lip, width=max(3, int(head_r * 0.08)))
+    else:
+        d.line([cx - head_r * 0.2, my + head_r * 0.06, cx + head_r * 0.2, my + head_r * 0.06], fill=lip, width=max(3, int(head_r * 0.07)))
+    return img.resize((int(out_h * 0.55), out_h), Image.LANCZOS)
 
 
 def character_sheet(char: dict[str, Any], *, style: str = "cinematic", height: int = 360) -> Image.Image:

@@ -83,6 +83,21 @@ def _palette(name: str) -> list[str]:
     return out
 
 
+_COLOURS = (
+    (r"navy|dark blue|كحلي", "#23345f"), (r"\bblue|أزرق", "#2f6db5"), (r"burgundy|عنابي", "#6d1f33"), (r"\bred|أحمر", "#b8322f"),
+    (r"orange|برتقالي", "#e07b28"), (r"yellow|أصفر", "#e8b83a"), (r"green|أخضر", "#2f7d55"), (r"teal|فيروزي", "#1f7f86"),
+    (r"purple|بنفسجي", "#6a4a9c"), (r"pink|وردي", "#d9799b"), (r"gr[ea]y|رمادي", "#8b9098"), (r"white|أبيض", "#ece8de"),
+    (r"black|أسود", "#2a2c33"), (r"brown|leather|بني", "#7a5234"), (r"sand|beige|بيج", "#d3b27c"),
+)
+
+
+def _palette_from_words(outfit: str, name: str) -> list[str]:
+    """The colours named in the outfit, in the order they are written; the name's own colours fill the rest."""
+    found = sorted((m.start(), c) for pattern, c in _COLOURS if (m := re.search(pattern, outfit, re.I)))
+    colours = list(dict.fromkeys(c for _, c in found))
+    return (colours + _palette(name))[:3] if colours else _palette(name)
+
+
 def _hsl_hex(h: float, s: float, lum: float) -> str:
     s, lum = s / 100, lum / 100
     c = (1 - abs(2 * lum - 1)) * s
@@ -99,7 +114,7 @@ def build_character(raw: dict[str, Any], index: int = 0) -> dict[str, Any]:
     appearance = _clean(raw.get("appearance") or "calm eyes, short dark hair", 160)
     outfit = _clean(raw.get("outfit") or "plain jacket", 120)
     palette = [c for c in (raw.get("palette") or []) if re.fullmatch(r"#[0-9a-fA-F]{6}", str(c))][:3]
-    palette = palette or _palette(name)
+    palette = palette or _palette_from_words(outfit, name)
     cid = raw.get("id") or f"char-{stable_int(name, mod=10**8):08d}"
     signature = f"{name}: {appearance}; wearing {outfit}; colours {', '.join(palette)}"
     return {
@@ -110,6 +125,7 @@ def build_character(raw: dict[str, Any], index: int = 0) -> dict[str, Any]:
         "outfit": outfit,
         "palette": palette,
         "voice": _clean(raw.get("voice") or voices.choose(raw, set()), 20),
+        **{k: str(raw[k])[:12] for k in ("gender", "age") if raw.get(k)},
         "expressions": ["neutral", "smile", "surprised", "determined"],
         "seed": stable_int(cid, name),
         "signature": signature,
@@ -289,7 +305,11 @@ def direct(script: dict[str, Any], *, mode: str, aspect: str | None, duration: f
         in_scene = [by_name[d["character"]]["id"] for d in s["dialogue"] if d["character"] in by_name]
         if not in_scene and chars:
             in_scene = [chars[0]["id"]]
-        in_scene = list(dict.fromkeys(in_scene))
+        seen = f"{s.get('description', '')} {s.get('narration', '')}"      # present although silent
+        in_scene += [c["id"] for c in chars if any(
+            re.search(rf"(?<!\w)[ولبف]?{re.escape(w)}(?!\w)", seen)
+            for w in {c["name"], *(p for p in c["name"].split() if len(p) > 3)})]
+        in_scene = list(dict.fromkeys(in_scene))[:3]
         cast = [c for c in chars if c["id"] in in_scene]
         prompt = ", ".join(filter(None, [
             s["description"] or s["title"], f"{framing} shot", f"camera {camera}",

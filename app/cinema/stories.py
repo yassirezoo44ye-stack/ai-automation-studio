@@ -14,8 +14,9 @@ SECONDS_PER_SCENE = 11
 _Scene = tuple[str, str, str, str, str, str, str]
 
 
-def _who(name: str, role: str, gender: str, age: str, looks: str, outfit: str) -> dict[str, str]:
-    return {"name": name, "role": role, "gender": gender, "age": age, "appearance": looks, "outfit": outfit}
+def _who(name: str, role: str, gender: str, age: str, looks: str, outfit: str, *palette: str) -> dict[str, Any]:
+    return {"name": name, "role": role, "gender": gender, "age": age, "appearance": looks, "outfit": outfit,
+            "palette": list(palette)}
 
 
 _STORIES: list[dict[str, Any]] = [
@@ -23,8 +24,10 @@ _STORIES: list[dict[str, Any]] = [
         "id": "last-light", "mode": "cinematic", "genre": "suspense", "title": "ضوء المنارة",
         "logline": "حارسة منارة وحيدة ترى إشارة من قارب اختفى قبل عشرين عامًا.",
         "cast": [
-            _who("مريم", "lead", "female", "adult", "tired green eyes, long black braid", "navy wool coat, grey scarf"),
-            _who("سالم", "support", "male", "elder", "white beard, deep wrinkles, kind eyes", "brown fisherman's jacket"),
+            _who("مريم", "lead", "female", "adult", "tired green eyes, long black braid", "navy wool coat, grey scarf",
+                 "#23345f", "#9aa3ad", "#e0b04a"),
+            _who("سالم", "support", "male", "elder", "white beard, deep wrinkles, kind eyes", "brown fisherman's jacket",
+                 "#6b4a32", "#c9b48a", "#e8e0cf"),
         ],
         "scenes": [
             ("ليلة عاصفة", "منارة قديمة على صخرة وسط بحر هائج", "night",
@@ -33,7 +36,7 @@ _STORIES: list[dict[str, Any]] = [
             ("الإشارة", "ضوء صغير يومض من قارب بعيد في البحر", "night",
              "وفجأة، ومض ضوء صغير وسط الأمواج.", "مريم", "ثلاث ومضات، ثم صمت. هذه إشارة أبي.",
              "Her eyes catch something first; her head follows. She leans to the glass and holds her breath. Her lips count the flashes. On the last word her hand rises to her mouth."),
-            ("على الميناء", "ميناء صغير وقارب مربوط قرب المنارة", "night",
+            ("على الميناء", "مريم وسالم في ميناء صغير، وقارب مربوط قرب المنارة", "night",
              "", "سالم", "يا ابنتي، البحر لا يعيد من أخذهم.",
              "Salem blocks the way with an open palm, not with force. He looks down before he speaks, swallows, then meets her eyes. She shakes her head once and steps past him."),
             ("إلى الموج", "قارب خشبي يشق الأمواج نحو الضوء", "night",
@@ -48,7 +51,7 @@ _STORIES: list[dict[str, Any]] = [
             ("خلفها", "المنارة مضيئة في الأفق والبحر يهدأ", "dawn",
              "التفتت خلفها، فرأت سالمًا يلوح من أعلى المنارة.", "سالم", "أنا أشعلته كل عام، كي لا تفقدي الأمل.",
              "Salem lifts his arm, tired, and waves once. His smile appears late and is not steady. Mariam laughs and cries at the same time, wiping her cheek with the back of her hand."),
-            ("الصباح", "شروق هادئ فوق البحر والمنارة", "golden",
+            ("الصباح", "مريم وسالم أمام البحر والمنارة وقت الشروق", "golden",
              "ومنذ ذلك الصباح، صار للمنارة حارسان.", "", "",
              "They sit side by side with cups of tea. She rests her head on his shoulder. Both watch the water; he taps his cup twice, and she smiles without looking at him."),
         ],
@@ -57,8 +60,10 @@ _STORIES: list[dict[str, Any]] = [
         "id": "pearl", "mode": "cinematic", "genre": "adventure", "title": "لؤلؤة الجد",
         "logline": "فتى من قرية بحرية يغوص بحثًا عن لؤلؤة ليعيد قارب جده.",
         "cast": [
-            _who("راشد", "lead", "male", "child", "bright brown eyes, short curly hair, sun-tanned", "white cotton shirt, rolled trousers"),
-            _who("الجد حمد", "mentor", "male", "elder", "short white beard, strong hands", "faded white robe, checked headscarf"),
+            _who("راشد", "lead", "male", "child", "bright brown eyes, short curly hair, sun-tanned", "white cotton shirt, rolled trousers",
+                 "#ece8de", "#3f7f93", "#d9b36c"),
+            _who("الجد حمد", "mentor", "male", "elder", "short white beard, strong hands", "faded white robe, checked headscarf",
+                 "#e6e0d2", "#b5413a", "#f3efe4"),
         ],
         "scenes": [
             ("القرية", "قرية صغيرة على شاطئ البحر وقوارب راسية", "dawn",
@@ -82,7 +87,7 @@ _STORIES: list[dict[str, Any]] = [
             ("اللؤلؤة", "راشد يفتح محارة على ظهر القارب", "golden",
              "", "راشد", "جدي! إنها أجمل من القمر.",
              "He opens the shell with shaking thumbs and stops breathing. A laugh escapes him. He holds it up to his grandfather, bouncing on his feet. The old man covers his own eyes."),
-            ("العودة", "قارب الجد يعود إلى الشاطئ عند الغروب", "golden",
+            ("العودة", "الجد وراشد أمام قارب يعود إلى الشاطئ عند الغروب", "golden",
              "عاد القارب إلى مكانه، وعلى خشبه اسم جديد: راشد.", "", "",
              "The grandfather guides the boy's hand along the painted name. Rashid reads it twice, then hugs him hard around the waist. The old man laughs and looks out to sea."),
         ],
@@ -91,14 +96,16 @@ _STORIES: list[dict[str, Any]] = [
         "id": "door-seven", "mode": "cinematic", "genre": "mystery", "title": "الباب السابع",
         "logline": "ممر في فندق قديم فيه ستة أبواب، وفي منتصف الليل يظهر السابع.",
         "cast": [
-            _who("ليلى", "lead", "female", "adult", "sharp dark eyes, short brown hair", "long grey coat, red gloves"),
-            _who("الحارس", "support", "male", "elder", "thin face, silver moustache", "old burgundy uniform with brass buttons"),
+            _who("ليلى", "lead", "female", "adult", "sharp dark eyes, long brown hair", "long grey coat, red gloves",
+                 "#7d828c", "#a8323a", "#e9d9b0"),
+            _who("الحارس", "support", "male", "elder", "thin face, silver moustache", "old burgundy uniform with brass buttons",
+                 "#6d1f33", "#2c2430", "#d9a441"),
         ],
         "scenes": [
             ("الوصول", "شارع قديم في مدينة نائمة وفندق مضيء", "night",
              "وصلت ليلى إلى الفندق القديم قبل منتصف الليل بدقائق.", "", "",
              "Layla shakes the rain from her sleeves and looks up at the sign. She hesitates at the door, looks back at the empty street, then pushes it with her shoulder."),
-            ("التحذير", "بهو فندق قديم وحارس خلف مكتب خشبي", "night",
+            ("التحذير", "بهو فندق قديم، والحارس خلف مكتب خشبي أمام ليلى", "night",
              "", "الحارس", "في الممر ستة أبواب. إن رأيت السابع، فلا تفتحيه.",
              "The guard slides the key across the desk but keeps one finger on it. He does not blink. He speaks almost kindly. Layla smiles politely, then notices he is not smiling."),
             ("الممر", "ممر طويل معتم وأبواب متشابهة وفانوس", "night",
@@ -113,7 +120,7 @@ _STORIES: list[dict[str, Any]] = [
             ("الغرفة", "غرفة طفولة مضيئة بضوء ذهبي وألعاب قديمة", "golden",
              "لم تجد غرفة مخيفة، بل غرفة طفولتها كما تركتها.", "", "",
              "Her shoulders drop. She walks in slowly, turning in a full circle. She picks up a small wooden horse and her smile comes before the tears. She sits on the edge of the little bed."),
-            ("الجواب", "الحارس واقف عند الباب المفتوح", "golden",
+            ("الجواب", "الحارس وليلى عند الباب المفتوح", "golden",
              "", "الحارس", "السابع يظهر لمن نسي نفسه فقط.",
              "The guard stands in the doorway with his hat in his hands. He lowers his eyes, giving her time. She looks up, laughs through her nose, and wipes one cheek with her sleeve."),
             ("الصباح", "المدينة وقت الشروق والفندق خلفها", "dawn",
@@ -125,8 +132,10 @@ _STORIES: list[dict[str, Any]] = [
         "id": "roof-guardian", "mode": "action", "genre": "action", "title": "حارسة الأسطح",
         "logline": "شابة تحمي حيها من عملاق حديدي سرق ضوء المدينة.",
         "cast": [
-            _who("نورة", "lead", "female", "adult", "determined hazel eyes, short black hair with a blue streak", "dark blue jacket, white wrist wraps"),
-            _who("صدأ", "opponent", "male", "adult", "giant of rusted iron, one round orange lamp for an eye", "riveted iron plates") | {"voice": PRESETS["man-2"]},
+            _who("نورة", "lead", "female", "adult", "determined hazel eyes, long black hair with a blue streak", "dark blue jacket, white wrist wraps",
+                 "#23407a", "#e8e8ee", "#49b6e8"),
+            _who("صدأ", "opponent", "male", "adult", "giant of rusted iron, one round orange lamp for an eye", "riveted iron plates",
+                 "#8a4a2b", "#4a4e57", "#ff9d3c") | {"voice": PRESETS["man-2"]},
         ],
         "scenes": [
             ("الظلام", "مدينة بلا أضواء وأسطح متلاصقة تحت القمر", "night",
@@ -159,11 +168,13 @@ _STORIES: list[dict[str, Any]] = [
         "id": "neighbours-tea", "mode": "video", "genre": "comedy", "title": "حرب الشاي",
         "logline": "جاران لا يتكلمان منذ سنوات بسبب إبريق شاي واحد.",
         "cast": [
-            _who("أبو خالد", "lead", "male", "elder", "round face, thick eyebrows, grey moustache", "striped house robe, slippers"),
-            _who("أم سعيد", "support", "female", "elder", "lively eyes, silver hair under a scarf", "flowered dress, green shawl"),
+            _who("أبو خالد", "lead", "male", "elder", "round face, thick eyebrows, grey moustache", "striped house robe, slippers",
+                 "#5b7f95", "#e6d7b0", "#b5413a"),
+            _who("أم سعيد", "support", "female", "elder", "lively eyes, silver hair under a scarf", "flowered dress, green shawl",
+                 "#a8577e", "#3f8a63", "#f0d6a8"),
         ],
         "scenes": [
-            ("الشارع", "شارع هادئ في مدينة وشرفتان متقابلتان", "day",
+            ("الشارع", "شارع هادئ في مدينة، وأبو خالد وأم سعيد في شرفتين متقابلتين", "day",
              "في هذا الشارع جاران لم يتبادلا كلمة منذ سبع سنوات.", "", "",
              "Both step onto their balconies at the same second. They freeze, then each pretends to study the sky. He clears his throat. She waters a plastic plant with great care."),
             ("السبب", "إبريق شاي نحاسي لامع على طاولة", "day",
@@ -181,7 +192,7 @@ _STORIES: list[dict[str, Any]] = [
             ("الغطاء", "إبريقا شاي متشابهان على طاولة واحدة", "golden",
              "وكان الغطاء المفقود فوقه.", "أبو خالد", "سبع سنوات، وهو عندها!",
              "He picks up the lid with two fingers as if it were a diamond. His mouth opens, closes, opens. Anger starts on his forehead and turns into a laugh he tries to swallow."),
-            ("الصلح", "الجاران على مقعد واحد في الشارع", "dusk",
+            ("الصلح", "أبو خالد وأم سعيد على مقعد واحد في الشارع", "dusk",
              "", "أم سعيد", "وجدته أمس خلف الثلاجة. لا تسألني كيف.",
              "They sit at opposite ends of a bench. She looks straight ahead, lips pressed not to laugh. He slides one cup toward her without turning his head. She slides him the sugar."),
             ("حرب جديدة", "الشارع ليلًا وشرفتان مضاءتان بفانوس", "night",
@@ -193,8 +204,10 @@ _STORIES: list[dict[str, Any]] = [
         "id": "desert-robot", "mode": "anime", "genre": "science fiction", "title": "آخر بذرة",
         "logline": "آلي صغير يمشي في صحراء بعيدة ليزرع آخر بذرة على الأرض.",
         "cast": [
-            _who("بذور", "lead", "male", "robot", "small round robot, two soft blue lights for eyes, scratched shell", "canvas backpack with a glass tube"),
-            _who("هند", "support", "female", "child", "big curious eyes, dusty face, two short braids", "patched yellow raincoat"),
+            _who("بذور", "lead", "male", "robot", "small round robot, two soft blue lights for eyes, scratched shell", "canvas backpack with a glass tube",
+                 "#4fb4e8", "#c98a3a", "#dfe6ea"),
+            _who("هند", "support", "female", "child", "big curious eyes, dusty face, two short braids", "patched yellow raincoat",
+                 "#e8b83a", "#4f8f6a", "#c8563a"),
         ],
         "scenes": [
             ("الصحراء", "صحراء واسعة ونخلة ميتة وحيدة", "dusk",
@@ -203,10 +216,10 @@ _STORIES: list[dict[str, Any]] = [
             ("المهمة", "آلي صغير يحمل أنبوبًا زجاجيًا فيه بذرة", "dusk",
              "", "بذور", "معي بذرة واحدة. لا يجوز أن أخطئ.",
              "He holds the tube close to his lights. His head tilts one way, then the other. He speaks softly to the seed as if it could hear, and tucks it away with both hands."),
-            ("اللقاء", "طفلة تقف قرب نخلة ميتة في الصحراء", "golden",
+            ("اللقاء", "هند تقف مع بذور قرب نخلة ميتة في الصحراء", "golden",
              "عند بئر جافة، وجد طفلة تنتظر المطر.", "هند", "هل أنت لعبة؟",
              "Hind circles him with her hands behind her back, bending to look at his face. She pokes his shell with one finger and jumps back. His eyes blink. She giggles."),
-            ("الطريق معًا", "الآلي والطفلة يمشيان فوق الكثبان", "golden",
+            ("الطريق معًا", "بذور وهند يمشيان فوق الكثبان", "golden",
              "ومشيا معًا نحو المكان الذي كان فيه نهر.", "هند", "جدتي قالت إن الشجر يغني.",
              "She walks backwards in front of him so she can talk. She waves her arms like branches. He tries to copy her and nearly falls. She catches his hand and does not let go."),
             ("العاصفة", "عاصفة رملية تقترب فوق الصحراء", "dusk",
@@ -218,7 +231,7 @@ _STORIES: list[dict[str, Any]] = [
             ("المطر", "المطر يهطل فوق الصحراء والطفلة ترفع يديها", "night",
              "بكت هند فوق البذرة. وفي تلك الليلة، بكت السماء أيضًا.", "", "",
              "She pats the sand flat with both palms and rests her cheek on the robot's shell. A drop lands on her nose. She looks up, mouth open, and slowly raises both hands."),
-            ("الشجرة", "شجرة خضراء كبيرة وسط الصحراء وقت الشروق", "dawn",
+            ("الشجرة", "هند وبذور تحت شجرة خضراء كبيرة وسط الصحراء وقت الشروق", "dawn",
              "كبرت الشجرة، وتحتها آلي صغير فتح عينيه من جديد.", "هند", "أهلًا بك. اسمع، إنها تغني.",
              "A light flickers on, then the second. He looks at his hands, then up at the leaves. Hind, older now, sits beside him and puts one finger on her lips. He listens, perfectly still."),
         ],
