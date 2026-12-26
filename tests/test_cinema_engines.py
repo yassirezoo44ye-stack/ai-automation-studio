@@ -625,7 +625,7 @@ def test_a_final_720p_film_stays_small_in_memory(tmp_path):
 
     composer.encode_clip(frames(), (1280, 720), None, tmp_path / "c.mp4", fps=24, duration=4, lighting="day",
                          style="cinematic", preview=False)
-    assert 0 < peak < 160
+    assert 0 < peak < 130
 
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="Requires FFmpeg")
