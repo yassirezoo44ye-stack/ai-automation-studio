@@ -342,8 +342,10 @@ def test_interpolation_holds_two_frames_at_a_time():
     assert len(seen) == 2
 
 
-@pytest.mark.parametrize("free,status,problem", [(0.34, "ran", None), (0.1, "failed", "low_memory")])
-def test_preview_fits_a_512mb_server_and_refusals_say_why(monkeypatch, free, status, problem):
+@pytest.mark.parametrize("quality,free,status,problem", [
+    ("preview", 0.2, "ran", None), ("preview", 0.1, "failed", "low_memory"),
+    ("final", 0.3, "ran", None), ("final", 0.2, "failed", "low_memory"), ("enhanced", 0.3, "failed", "low_memory")])
+def test_films_fit_a_512mb_server_and_refusals_say_why(monkeypatch, quality, free, status, problem):
     from types import SimpleNamespace
 
     from app.cinema import queue
@@ -358,7 +360,7 @@ def test_preview_fits_a_512mb_server_and_refusals_say_why(monkeypatch, free, sta
 
     monkeypatch.setattr(queue, "probe", lambda: SimpleNamespace(ram_available_gb=free))
     monkeypatch.setattr(queue.pipeline, "render", render)
-    job = queue.Job("o", "u", state["id"])
+    job = queue.Job("o", "u", state["id"], quality=quality)
 
     async def go():
         await store.create("o", "u", state)
@@ -599,3 +601,49 @@ def test_uploaded_pictures_are_cleaned():
     for bad in (b"", b"<svg/>", small.getvalue(), gif.getvalue(), raw.getvalue()[:300]):
         with pytest.raises(pictures.BadPicture):
             pictures.prepare(bad)
+
+
+@pytest.mark.skipif(not (HAS_FFMPEG and Path("/proc/self/status").exists()), reason="Requires FFmpeg and Linux")
+def test_a_final_720p_film_stays_small_in_memory(tmp_path):
+    """The final render's biggest cost, the encoder, must stay far below what a 512 MB server has left."""
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    peak = 0
+
+    def frames():
+        nonlocal peak
+        rng = np.random.default_rng(1)
+        for _ in range(96):
+            frame[::8] = rng.integers(0, 255, frame[::8].shape, np.uint8)
+            yield frame
+            for pid in Path("/proc").glob("[0-9]*"):
+                try:
+                    status = dict(line.split(":", 1) for line in (pid / "status").read_text().splitlines())
+                    if status["Name"].strip() == "ffmpeg" and int(status["PPid"]) == os.getpid():
+                        peak = max(peak, int(status["RssAnon"].split()[0]) // 1024)
+                except (OSError, KeyError, ValueError):
+                    continue
+
+    composer.encode_clip(frames(), (1280, 720), None, tmp_path / "c.mp4", fps=24, duration=4, lighting="day",
+                         style="cinematic", preview=False)
+    assert 0 < peak < 130
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="Requires FFmpeg")
+def test_large_films_are_joined_in_rounds_of_two(tmp_path, monkeypatch):
+    clips = []
+    for i in range(5):
+        clip = tmp_path / f"{i}.mp4"
+        composer._run(["-f", "lavfi", "-i", f"color=c=0x{(i * 50):02x}8040:s=1280x720:r=24:d=2", "-f", "lavfi", "-i",
+                       f"sine=f={300 + i * 90}:d=2", "-pix_fmt", "yuv420p", str(clip)])
+        clips.append(clip)
+    calls = []
+    real = composer._run
+    monkeypatch.setattr(composer, "_run", lambda args, **kw: (calls.append(args.count("-i")), real(args, **kw))[1])
+    scenes = [{"duration": 2.0, "narration": "", "dialogue": [], "transition": "fade"} for _ in clips]
+    result = composer.assemble(clips, scenes, (1280, 720), tmp_path / "film.mp4")
+    assert max(calls) == 2 and result["duration"] == 8.0
+    assert abs(float(composer.probe(tmp_path / "film.mp4")["format"]["duration"]) - 8.0) < 0.15
+    assert composer.decode_check(tmp_path / "film.mp4") and all(c.exists() for c in clips)
+    assert not list(tmp_path.glob("*part*"))
+    reds = [f.mean(axis=(0, 1))[0] for f in composer.sample_frames(tmp_path / "film.mp4", 5, (32, 18))]
+    assert reds == sorted(reds) and reds[-1] - reds[0] > 120      # every clip is there, in order

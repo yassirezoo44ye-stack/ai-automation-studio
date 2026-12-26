@@ -36,6 +36,7 @@ export interface ModelRow {
 export interface Capabilities {
   model_lab: { host: { cpu_count: number; ram_available_gb: number; gpu_vram_gb: number; gpus: { name: string }[] };
                models: ModelRow[]; capabilities: Record<string, string> };
+  too_heavy?: Quality[];
   acting?: { configured: boolean; allowed: boolean; actors: { id: string; name: string; max_seconds: number }[] };
   commercial_providers: { id: string; name: string; status: string; requires_approval: boolean }[];
 }

@@ -14,13 +14,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.cinema import acting, pipeline
-from app.cinema.resources import probe
+from app.cinema.resources import probe, release_memory
 
 log = logging.getLogger(__name__)
 
-# Clips are joined a few at a time (composer.JOIN_AT_ONCE), so length hardly
-# matters: previews of 1 and 5 minutes both peaked at about 0.2 GB.
-MIN_FREE_RAM_GB = {"preview": 0.25, "final": 1.0, "enhanced": 1.2}
+# Measured on top of the running site, whatever the film's length: a preview
+# holds 0.10 GB and a final 720p film 0.19-0.22 GB (also under a hard limit).
+MIN_FREE_RAM_GB = {"preview": 0.15, "final": 0.25, "enhanced": 1.2}
 
 
 def workdir_root() -> Path:
@@ -112,10 +112,11 @@ class RenderQueue:
                 job.status, job.error = "failed", "project not found"
                 return
             state, _ = got
+            await asyncio.to_thread(release_memory)
             host = probe()
             need = MIN_FREE_RAM_GB.get(job.quality, 1.0)
             if host.ram_available_gb and host.ram_available_gb < need:
-                state["status"] = "failed"
+                state["status"] = "done" if state["versions"] else "failed"   # earlier versions are still good
                 state["problem"] = {"code": "low_memory", "quality": job.quality,
                                     "free_gb": host.ram_available_gb, "need_gb": need}
                 pipeline._event(state, f"Not enough free memory on this server ({host.ram_available_gb} GB; "

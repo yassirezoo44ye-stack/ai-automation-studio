@@ -142,7 +142,7 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
               {project.script?.ai_failed && <p role="status" className="vs-error">{t("aiWriterFailed")}</p>}
               {project.problem?.code === "low_memory" && !polling && (
                 <p role="alert" className="vs-error">
-                  {t(project.problem.quality === "preview" ? "lowMemoryPreview" : "lowMemoryFinal", { free: project.problem.free_gb, need: project.problem.need_gb })}
+                  {t(project.problem.quality === "enhanced" ? "lowMemoryEnhanced" : project.problem.quality === "preview" ? "lowMemoryPreview" : "lowMemoryFinal", { free: project.problem.free_gb, need: project.problem.need_gb })}
                 </p>
               )}
               {project.problem?.code === "acting" && !polling && <p role="alert" className="vs-error">{project.problem.message}</p>}
@@ -173,7 +173,7 @@ export function VideoStudio({ orgId }: { orgId: string | null }) {
                 <ActingEngine key={project.id} project={project} acting={caps.acting} busy={busy || !!polling} call={call}
                   onProject={setProject} act={act} />
               )}
-              {tab === "render" && <RenderQueue project={project} orgHeaders={headers} busy={busy || !!polling}
+              {tab === "render" && <RenderQueue project={project} tooHeavy={caps?.too_heavy ?? []} orgHeaders={headers} busy={busy || !!polling}
                 onRender={(q: Quality) => act(async () => {
                   await call(`/projects/${project.id}/render`, { method: "POST", body: JSON.stringify({ quality: q }) });
                   await open(project.id);
@@ -413,8 +413,8 @@ function Timeline({ scenes }: { scenes: Scene[] }) {
   );
 }
 
-function RenderQueue({ project, orgHeaders, busy, onRender, onCancel }: {
-  project: Project; orgHeaders: Record<string, string>; busy: boolean;
+function RenderQueue({ project, tooHeavy, orgHeaders, busy, onRender, onCancel }: {
+  project: Project; tooHeavy: Quality[]; orgHeaders: Record<string, string>; busy: boolean;
   onRender: (q: Quality) => void; onCancel: () => void;
 }) {
   const { t } = useTranslation("videoStudio");
@@ -436,9 +436,10 @@ function RenderQueue({ project, orgHeaders, busy, onRender, onCancel }: {
       <div className="vs-actions">
         <button type="button" className="vs-primary" disabled={busy} onClick={() => onRender("preview")}>{t("renderPreview")}</button>
         <button type="button" disabled={busy} onClick={() => onRender("final")}>{t("renderFinal")}</button>
-        <button type="button" disabled={busy} onClick={() => onRender("enhanced")}>{t("renderEnhanced")}</button>
+        {!tooHeavy.includes("enhanced") && <button type="button" disabled={busy} onClick={() => onRender("enhanced")}>{t("renderEnhanced")}</button>}
         {running && <button type="button" onClick={onCancel}>{t("cancel")}</button>}
       </div>
+      <p className="vs-muted">{t("finalTakesLonger")}</p>
       {project.queue && <p role="status">{t("queue", { status: t(`status.${project.queue.status}`, { defaultValue: project.queue.status }), position: project.queue.position ?? "-" })}</p>}
       <ol className="vs-stages">
         {Object.entries(project.stages).map(([k, v]) => (

@@ -16,17 +16,28 @@ from app.cinema.story import LIGHTING
 
 TRANSITION_SECONDS = 0.5
 FPS = 24
-PREVIEW_X264 = ["-x264-params", "rc-lookahead=10:sync-lookahead=0"]   # fewer frames buffered in memory
+# The encoder's own buffers are the largest cost of a render on a small server.
+# At 720p its defaults look 40 frames ahead (240 MB). Clips that are encoded again
+# look at none; the finished film looks at five, which keeps the file small.
+LEAN_X264 = ["-x264-params", "rc-lookahead=0:sync-lookahead=0:ref=1:bframes=0"]
+FILM_X264 = ["-x264-params", "rc-lookahead=5:sync-lookahead=0:ref=1:bframes=2"]
+# ffmpeg 7 and later run each stage in its own thread, each with its own pool of
+# freed memory; one shared pool that is returned at once saves about 20 MB.
+_LEAN_MEMORY = {"MALLOC_ARENA_MAX": "1", "MALLOC_MMAP_THRESHOLD_": "65536", "MALLOC_TRIM_THRESHOLD_": "65536"}
+
+
+def _env() -> dict[str, str]:
+    return {**child_env(), **_LEAN_MEMORY}
 
 
 def _run(args: list[str], *, timeout: int = 300, stdin=None) -> subprocess.CompletedProcess:
-    return subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], check=True,
-                          timeout=timeout, stdin=stdin, env=child_env())
+    return subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-filter_threads", "1", "-y", *args], check=True,
+                          timeout=timeout, stdin=stdin, env=_env())
 
 
 def probe(path: Path) -> dict[str, Any]:
     out = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json",
-                                   str(path)], timeout=30, env=child_env())
+                                   str(path)], timeout=30, env=_env())
     return json.loads(out)
 
 
@@ -52,13 +63,12 @@ def encode_clip(frames: Iterable[np.ndarray], size: tuple[int, int], audio: Path
     if audio:
         args += ["-i", str(audio)]
     args += ["-vf", grade_filter(lighting, style) + ",format=yuv420p",
-             "-c:v", "libx264", "-preset", "veryfast" if preview else "medium",
-             "-crf", "28" if preview else "20", "-threads", "2", "-t", f"{duration:.3f}"]
-    args += PREVIEW_X264 if preview else []
+             "-c:v", "libx264", "-preset", "veryfast",
+             "-crf", "28" if preview else "16", "-threads", "1", *LEAN_X264, "-t", f"{duration:.3f}"]
     args += (["-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2"]
              if audio else ["-an"])
     args.append(str(out))
-    proc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], stdin=subprocess.PIPE, env=child_env())
+    proc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-filter_threads", "1", "-y", *args], stdin=subprocess.PIPE, env=_env())
     assert proc.stdin is not None
     try:
         for frame in frames:
@@ -90,8 +100,8 @@ def fit_take(take: Path, mix: Path, size: tuple[int, int], out: Path, *, duratio
         else:
             sound = f"{own}[a]"
     _run(["-threads", "1", "-i", str(take), "-i", str(mix), "-filter_complex_threads", "1", "-filter_complex", f"{video};{sound}",
-          "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast" if preview else "medium",
-          "-crf", "26" if preview else "19", "-threads", "2", *(PREVIEW_X264 if preview else []),
+          "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast",
+          "-crf", "26" if preview else "16", "-threads", "1", *LEAN_X264,
           "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-t", f"{duration:.3f}", str(out)], timeout=600)
     return heard
 
@@ -141,6 +151,16 @@ MAX_FILM_BYTES = 27 * 1024 * 1024   # the library keeps up to 30 MB
 JOIN_AT_ONCE = 4   # every clip in one ffmpeg call stays open and buffered in memory
 
 
+def _at_once(size: tuple[int, int]) -> int:
+    """Fewer clips together when their frames are larger."""
+    return JOIN_AT_ONCE if min(size) < 720 else 2
+
+
+def _patience(seconds: float) -> int:
+    """A shared half CPU encodes 720p at a few frames a second."""
+    return max(900, int(seconds * 15))
+
+
 def _join_graph(durs: list[float], transitions: list[str]) -> tuple[list[str], str, str, list[float]]:
     """Crossfade filters for clips in order: (filters, video label, audio label, start times)."""
     filters: list[str] = []
@@ -163,12 +183,12 @@ def _inputs(clips: list[Path]) -> list[str]:
     return [arg for c in clips for arg in ("-threads", "1", "-i", str(c))]
 
 
-def _join_parts(clips: list[Path], durs: list[float], transitions: list[str], out: Path
-                ) -> tuple[list[Path], list[float], list[str]]:
+def _join_parts(clips: list[Path], durs: list[float], transitions: list[str], out: Path,
+                at_once: int) -> tuple[list[Path], list[float], list[str]]:
     """Join a long film's clips a few at a time into near-lossless parts."""
     parts, part_durs, part_transitions = [], [], []
-    for k in range(0, len(clips), JOIN_AT_ONCE):
-        group, group_durs = clips[k:k + JOIN_AT_ONCE], durs[k:k + JOIN_AT_ONCE]
+    for k in range(0, len(clips), at_once):
+        group, group_durs = clips[k:k + at_once], durs[k:k + at_once]
         part_transitions.append(transitions[k + len(group) - 1])
         length = sum(group_durs) - TRANSITION_SECONDS * (len(group) - 1)
         part_durs.append(length)
@@ -176,10 +196,10 @@ def _join_parts(clips: list[Path], durs: list[float], transitions: list[str], ou
             parts.append(group[0])
             continue
         filters, v, a, _ = _join_graph(group_durs, transitions[k:k + len(group)])
-        part = out.with_name(f"{out.stem}-part{k // JOIN_AT_ONCE}.mkv")
+        part = out.with_name(f"{out.stem}-part{k // at_once}.mkv")
         _run([*_inputs(group), "-filter_complex_threads", "1", "-filter_complex", ";".join(filters), "-map", v, "-map", a,
-              "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-pix_fmt", "yuv420p", "-threads", "2",
-              "-c:a", "pcm_s16le", "-t", f"{length:.3f}", str(part)], timeout=900)
+              "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-pix_fmt", "yuv420p", "-threads", "1", *LEAN_X264,
+              "-c:a", "pcm_s16le", "-t", f"{length:.3f}", str(part)], timeout=_patience(length))
         parts.append(part)
     return parts, part_durs, part_transitions
 
@@ -199,9 +219,15 @@ def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, i
     starts = _join_graph(durs, transitions)[3]
     total = sum(durs) - TRANSITION_SECONDS * (len(clips) - 1)
     joined = (clips, durs, transitions)
-    if len(clips) > JOIN_AT_ONCE:
-        joined = _join_parts(clips, durs, transitions, out)
+    at_once, level = _at_once(size), 0
     try:
+        while len(joined[0]) > at_once:   # in rounds, until few enough are left for the last pass
+            before = joined[0]
+            level += 1
+            joined = _join_parts(*joined, out.with_name(f"{out.stem}-r{level}.mp4"), at_once)
+            for part in before:
+                if part not in clips and part not in joined[0]:
+                    part.unlink(missing_ok=True)
         filters, v_last, a_last, _ = _join_graph(joined[1], joined[2])
         post = []
         if captions:
@@ -222,9 +248,9 @@ def assemble(clips: list[Path], scenes: list[dict[str, Any]], size: tuple[int, i
         _run([*_inputs(joined[0]), *(["-i", str(music)] if music else []),
               "-filter_complex_threads", "1", "-filter_complex", ";".join(filters),
               "-map", "[vout]", "-map", audio,
-              "-c:v", "libx264", "-preset", "veryfast" if preview else "medium", "-crf", "26" if preview else "20",
-              "-threads", "2", *(PREVIEW_X264 if preview else []), *_size_cap(total), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
-              *(["-metadata", f"comment={credit}"] if credit else []), "-t", f"{total:.3f}", str(out)], timeout=900)
+              "-c:v", "libx264", "-preset", "veryfast", "-crf", "26" if preview else "19",
+              "-threads", "1", *FILM_X264, *_size_cap(total), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+              *(["-metadata", f"comment={credit}"] if credit else []), "-t", f"{total:.3f}", str(out)], timeout=_patience(total))
     finally:
         for part in joined[0]:
             if part not in clips:
@@ -246,7 +272,7 @@ def decode_check(path: Path) -> bool:
 
 def loudness(path: Path) -> dict[str, float | None]:
     proc = subprocess.run(["ffmpeg", "-nostdin", "-i", str(path), "-af", "volumedetect", "-vn", "-f", "null", "-"],
-                          capture_output=True, text=True, timeout=120, env=child_env())
+                          capture_output=True, text=True, timeout=120, env=_env())
     mean = peak = None
     for line in proc.stderr.splitlines():
         if "mean_volume:" in line:
@@ -266,7 +292,7 @@ def sample_frames(path: Path, count: int, size: tuple[int, int]) -> list[np.ndar
         t = dur * (k + 0.5) / count
         raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t:.3f}", "-i", str(path),
                               "-frames:v", "1", "-vf", f"scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                             capture_output=True, timeout=60, check=True, env=child_env()).stdout
+                             capture_output=True, timeout=60, check=True, env=_env()).stdout
         if len(raw) == w * h * 3:
             frames.append(np.frombuffer(raw, np.uint8).reshape(h, w, 3))
     return frames
