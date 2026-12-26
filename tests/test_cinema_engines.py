@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app.cinema import action, animals, composer, model_lab, neural_voice, pictures, pipeline, providers, score, sound, stories, vision, voices
+from app.cinema import action, animals, composer, model_lab, neural_voice, pictures, pipeline, providers, puppets, score, sound, stories, vision, voices
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
 from app.cinema.motion import animate, camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
@@ -216,7 +216,7 @@ class _Black(ProceduralGenerator):
     def keyframe(self, *a, **k):
         kf = super().keyframe(*a, **k)
         kf.background = Image.new("RGB", kf.background.size, (0, 0, 0))
-        kf.sprites = []
+        kf.sprites, kf.notes = [], None
         return kf
 
 
@@ -719,17 +719,43 @@ def test_an_animal_is_told_from_a_person():
     assert species(name="أسد", species="human") is None         # a boy may be called Asad
 
 
+def _direct(turns, *, ids="ab", seconds=6.0, **kw):
+    d = puppets.Director(list(ids), [0.25, 0.75][:len(ids)], duration=seconds, seed=3, aspect=16 / 9, turns=turns,
+                         envelope=[1.0] * 400, **kw)
+    return [d.frame(i / 24, 1 / 24) for i in range(int(seconds * 24))]
+
+
 def test_only_the_one_who_speaks_opens_his_mouth():
-    cast = [build_character({"name": n, "species": s}, i) for i, (n, s) in enumerate((("A", "lion"), ("B", "owl")))]
-    scene = {"framing": "medium", "lighting": "day", "characters": [c["id"] for c in cast], "prompt": "forest", "seed": 1}
-    kf = ProceduralGenerator().keyframe(scene, cast, size=(320, 180), style="cinematic")
+    frames = _direct([("a", 1.0, 2.5), ("b", 3.0, 4.5)])
+    mouth = np.array([[p.pose.mouth for p in f] for f in frames])
+    assert mouth[24:60, 0].max() > 0.7 and mouth[24:60, 1].max() == 0
+    assert mouth[72:108, 1].max() > 0.7 and mouth[72:108, 0].max() == 0 and mouth[:24].max() == 0
+    assert frames[55][1].pose.look < -0.3 and frames[100][0].pose.look > 0.3      # each looks at the speaker
 
-    def frame(turns):
-        return next(iter(animate(kf, move="static", duration=1, fps=4, out_size=(320, 180), envelope=[1.0] * 30,
-                                 speakers=[c["id"] for c in cast], turns=turns))).astype(int)
 
-    changed = np.abs(frame([(cast[0]["id"], 0, 1)]) - frame([])).sum(axis=(0, 2))
-    assert changed[:150].sum() > 0 and changed[180:].sum() == 0
+def test_characters_live_and_never_jump():
+    frames = _direct([("a", 1.0, 2.5)])
+    for field in ("breath", "tail", "gait", "left"):
+        assert np.ptp([f[1].pose.__dict__[field] for f in frames]) > 0.05, field
+    for k in (0, 1):
+        for name, limit in (("look", 0.5), ("left", 0.3), ("right", 0.3)):
+            assert np.abs(np.diff([f[k].pose.__dict__[name] for f in frames])).max() < limit
+        assert np.abs(np.diff([f[k].dx for f in frames])).max() < 0.03          # at most a run
+
+
+@pytest.mark.parametrize("text, action", [("الأسد يدفع الصخرة", "push"), ("بندق يمشي نائمًا", "asleep"), ("هند وبذور يمشيان", "walk"),
+                                          ("مرزوق يغني على المسرح", "sing"), ("كلهم يحتفلون", "joy"), ("الماء يجري", "")])
+def test_the_description_sets_the_action(text, action):
+    assert puppets.action_of({"description": text}) == action
+
+
+@pytest.mark.parametrize("place", ["forest", "sea", "desert", "city"])
+@pytest.mark.parametrize("light", ["day", "night"])
+def test_the_background_itself_moves(place, light):
+    scene = {"framing": "wide", "lighting": light, "characters": [], "prompt": place, "seed": 1}
+    kf = ProceduralGenerator().keyframe(scene, [], size=(320, 180), style="cinematic")
+    a, *_, b = animate(kf, move="static", duration=3, fps=4, out_size=(320, 180))
+    assert (np.abs(a.astype(int) - b.astype(int)).max(axis=2) > 6).mean() > 0.002
 
 
 @pytest.mark.parametrize("move", ["pan", "tracking", "orbit", "zoom"])
@@ -739,7 +765,7 @@ def test_four_characters_stay_in_the_picture(move):
     scene = {"framing": "medium", "lighting": "day", "characters": [c["id"] for c in cast], "prompt": "forest", "seed": 1}
     kf = ProceduralGenerator().keyframe(scene, cast, size=(320, 180), style="cinematic")
     assert len(kf.sprites) == 4
-    for f in animate(kf, move=move, duration=1, fps=4, out_size=(320, 180)):
+    for f in list(animate(kf, move=move, duration=5, fps=4, out_size=(320, 180)))[12:]:        # after the last one walked in
         f = f.astype(int)
         pink = (f[..., 0] > 200) & (f[..., 1] < 60) & (f[..., 2] > 200)
         assert not pink[60:110, :1].any() and not pink[60:110, -1:].any()

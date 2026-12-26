@@ -11,17 +11,20 @@ Generators, best first:
 """
 from __future__ import annotations
 
+import functools
 import math
 import random
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from app.cinema import animals
 from app.cinema.model_lab import get_model, status_for, weights_path
+from app.cinema.puppets import Pose, action_of
+from app.cinema.scenery import Notes
 from app.cinema.story import LIGHTING
 
 
@@ -39,12 +42,12 @@ class Sprite:
     """A character layer the motion engine can move independently."""
     character_id: str
     image: Image.Image            # RGBA, mouth closed
-    image_open: Image.Image       # RGBA, mouth open (for lip sync)
-    image_blink: Image.Image      # RGBA, eyes closed
-    image_say: Image.Image        # RGBA, speaking with the mouth closed between syllables
     x: float                      # centre, as a fraction of frame width
     y: float                      # feet, as a fraction of frame height
     scale: float = 1.0
+    paint: Callable[[Pose, int], Image.Image] | None = None    # draws the character again in any pose, at any height
+    height: int = 0               # the height ``paint`` was asked for
+    empty: float = 0.0            # part of that height above the head
 
 
 @dataclass
@@ -53,6 +56,8 @@ class Keyframe:
     sprites: list[Sprite] = field(default_factory=list)
     generator: str = "flow-procedural"
     seed: int = 0
+    notes: Notes | None = None    # what the painter drew, so that the scenery can move
+    action: str = ""              # what the characters do: walk, push, sing ...
 
     def flatten(self) -> Image.Image:
         frame = self.background.convert("RGBA")
@@ -68,11 +73,14 @@ class Keyframe:
 # ── Character painter ────────────────────────────────────────────────────────
 
 def paint_character(char: dict[str, Any], height: int, *, style: str, mouth_open: bool = False,
-                    expression: str = "neutral", blink: bool = False, wave: float = 0.0) -> Image.Image:
+                    expression: str = "neutral", blink: bool = False, wave: float = 0.0,
+                    pose: Pose | None = None) -> Image.Image:
     """Draw the same character identically every time (palette + seed fixed)."""
+    pose = pose or Pose(mouth=float(mouth_open), blink=blink, right=wave)
+    mouth_open = pose.mouth > 0.12
     species = animals.species_of(char)
     if species:
-        return animals.paint(char, species, height, mouth_open=mouth_open, expression=expression, blink=blink, wave=wave)
+        return animals.paint(char, species, height, expression=expression, pose=pose)
     rnd = random.Random(char["seed"])
     w = int(height * 0.55)
     img = Image.new("RGBA", (w, height), (0, 0, 0, 0))
@@ -88,15 +96,17 @@ def paint_character(char: dict[str, Any], height: int, *, style: str, mouth_open
         d.ellipse([cx - r, body_top, cx + r, body_top + 2 * r], fill=light + (255,), outline=outline, width=ow)
         d.rectangle([cx - r * 0.9, body_top + r * 0.9, cx + r * 0.9, body_top + r * 1.1], fill=second + (255,))
         eye_r = r * 0.28
+        cx += r * 0.25 * pose.look
         d.ellipse([cx - eye_r, body_top + r * 0.35, cx + eye_r, body_top + r * 0.35 + 2 * eye_r],
                   fill=main + (255,), outline=outline, width=ow)
-        glow = 0.6 if mouth_open else 0.25
+        glow = 0.6 if mouth_open else 0.05 if pose.blink else 0.25
         d.ellipse([cx - eye_r * 0.4, body_top + r * 0.55, cx + eye_r * 0.4, body_top + r * 0.55 + eye_r * 0.8],
                   fill=_mix(main, (255, 255, 255), glow) + (255,))
+        cx = w / 2
         d.line([cx, body_top, cx, body_top - r * 0.5], fill=second + (255,), width=max(2, height // 60))
         d.ellipse([cx - r * 0.12, body_top - r * 0.62, cx + r * 0.12, body_top - r * 0.38], fill=main + (255,))
         return img
-    return _paint_person(char, height, style=style, mouth_open=mouth_open, expression=expression, blink=blink, wave=wave, rnd=rnd)
+    return _paint_person(char, height, style=style, expression=expression, pose=pose, rnd=rnd)
 
 
 _LOOK = {
@@ -116,10 +126,11 @@ _HAIR = ((r"white hair|شعر أبيض", (236, 234, 228)), (r"silver|grey hair|g
          (r"brown hair|بني", (84, 54, 36)))
 
 
-def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: bool, expression: str,
-                  blink: bool, wave: float, rnd: random.Random) -> Image.Image:
+def _paint_person(char: dict[str, Any], height: int, *, style: str, expression: str, pose: Pose,
+                  rnd: random.Random) -> Image.Image:
     """A simple figure that follows the written description: age, hair, beard, headscarf, coat or robe."""
-    out_h, height = height, height * 2       # drawn at twice the size: smooth edges
+    out_h, height = height, int(height * (2 if height <= 420 else 1.5))       # drawn larger: smooth edges
+    mouth_open, blink = pose.mouth > 0.12, pose.blink
     W = int(height * 0.55)
     text = " ".join(str(char.get(k, "")) for k in ("appearance", "outfit", "gender", "age"))
     has = {k: bool(re.search(p, text, re.I)) for k, p in _LOOK.items()}
@@ -138,7 +149,8 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: 
     head_r = H * (0.125 if has["child"] else 0.098)
     cx, head_cy = W / 2, top + H * 0.03 + head_r * 1.15
     neck, hip, foot = head_cy + head_r * 0.95, top + H * 0.56, height * 0.985
-    half = H * (0.15 if has["iron"] else 0.115)
+    half = H * (0.15 if has["iron"] else 0.115) * (1 + 0.02 * pose.breath)
+    head_cy += head_r * pose.nod * 0.8 - H * 0.003 * pose.breath
     dark = _mix(main, (0, 0, 0), 0.22)
 
     if has["long"] and not has["covered"]:            # behind the shoulders
@@ -147,13 +159,16 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: 
     trousers = _mix(second, (30, 30, 40), 0.55)
     for side in (-1, 1):                              # legs, shoes, arms, hands
         x = cx + side * half * 0.48
-        d.rounded_rectangle([x - half * 0.36, hip - H * 0.03, x + half * 0.36, foot - H * 0.015], radius=int(half * 0.25),
-                            fill=trousers + (255,), outline=line, width=ow)
-        d.ellipse([x - half * (0.42 if side > 0 else 0.62), foot - H * 0.03, x + half * (0.62 if side > 0 else 0.42), foot],
+        turn = pose.phase + (math.pi if side > 0 else 0.0)
+        step, up = pose.gait * half * 0.55 * math.sin(turn), pose.gait * H * 0.035 * max(0.0, math.cos(turn))
+        low, wide = foot - H * 0.015 - up, half * 0.36
+        d.polygon([(x - wide, hip - H * 0.03), (x + wide, hip - H * 0.03), (x + step + wide, low), (x + step - wide, low)],
+                  fill=trousers + (255,), outline=line, width=ow)
+        d.ellipse([x + step - half * (0.42 if side > 0 else 0.62), foot - H * 0.03 - up, x + step + half * (0.62 if side > 0 else 0.42), foot - up],
                   fill=(38, 32, 34, 255))
         sx, ex = cx + side * half * 0.95, cx + side * half * 1.4
-        lift = wave * H * 0.17 if side > 0 else 0.0    # a gesture with one hand
-        ex += lift * 0.35
+        lift = (pose.right if side > 0 else pose.left) * H * 0.2
+        ex += side * lift * 0.35
         reach = hip - H * 0.05 - lift
         arm = max(4, int(half * 0.5))
         d.line([sx, neck + H * 0.055, ex, reach], fill=dark + (255,), width=arm, joint="curve")
@@ -175,6 +190,7 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: 
     d.rounded_rectangle([cx - half * 0.62, neck - H * 0.004, cx + half * 0.62, neck + H * 0.034], radius=int(H * 0.014),
                         fill=second + (255,))         # scarf or collar: the character's second colour
 
+    cx += head_r * 0.08 * pose.look
     for side in (-1, 1):
         d.ellipse([cx + side * head_r * 0.98 - head_r * 0.16, head_cy - head_r * 0.12, cx + side * head_r * 0.98 + head_r * 0.16,
                    head_cy + head_r * 0.24], fill=skin + (255,))
@@ -203,6 +219,7 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: 
             for k in (-0.75, -0.25, 0.25, 0.75):
                 d.ellipse([cx + half * k - H * 0.007, by, cx + half * k + H * 0.007, by + H * 0.014], fill=dark + (255,))
         return img.resize((int(out_h * 0.55), out_h), Image.LANCZOS)
+    cx += head_r * 0.16 * pose.look                    # the face turns further than the head
     brow = {"surprised": -0.12, "smile": -0.03}.get(expression, 0.0)
     for side in (-1, 1):
         ex, ey = cx + side * head_r * 0.38, head_cy + head_r * 0.06
@@ -211,13 +228,14 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: 
             d.arc([ex - ew, ey - eh, ex + ew, ey + eh * 0.6], 15, 165, fill=(30, 22, 22, 255), width=max(3, int(head_r * 0.06)))
         else:
             d.ellipse([ex - ew, ey - eh, ex + ew, ey + eh], fill=(250, 250, 246, 255))
-            d.ellipse([ex - eh * 0.75, ey - eh * 0.8, ex + eh * 0.75, ey + eh * 0.8], fill=(30, 22, 22, 255))
+            gx = ex + ew * 0.3 * pose.look
+            d.ellipse([gx - eh * 0.75, ey - eh * 0.8, gx + eh * 0.75, ey + eh * 0.8], fill=(30, 22, 22, 255))
         by = ey - head_r * (0.3 - brow)
         d.line([ex - ew, by, ex + ew, by], fill=_mix(hair, (0, 0, 0), 0.25) + (255,), width=max(2, int(head_r * 0.08)))
     d.line([cx, head_cy + head_r * 0.12, cx - head_r * 0.07, head_cy + head_r * 0.3], fill=_mix(skin, (0, 0, 0), 0.25) + (255,), width=max(2, int(head_r * 0.05)))
     lip = (120, 48, 44, 255)
     if mouth_open:
-        d.ellipse([cx - head_r * 0.2, my - head_r * 0.04, cx + head_r * 0.2, my + head_r * 0.24], fill=(90, 30, 30, 255))
+        d.ellipse([cx - head_r * 0.2, my - head_r * 0.04, cx + head_r * 0.2, my + head_r * (0.04 + 0.22 * pose.mouth)], fill=(90, 30, 30, 255))
     elif expression == "smile":
         d.arc([cx - head_r * 0.3, my - head_r * 0.22, cx + head_r * 0.3, my + head_r * 0.18], 20, 160, fill=lip, width=max(3, int(head_r * 0.08)))
     else:
@@ -234,6 +252,10 @@ def character_sheet(char: dict[str, Any], *, style: str = "cinematic", height: i
         sheet.paste(p, (x, 20), p)
         x += p.width + 20
     return sheet
+
+
+def _paint_pose(char: dict[str, Any], style: str, expression: str, pose: Pose, height: int) -> Image.Image:
+    return paint_character(char, height, style=style, expression=expression, pose=pose)
 
 
 # ── Background painter ───────────────────────────────────────────────────────
@@ -292,7 +314,7 @@ def _draw_element(d: ImageDraw.ImageDraw, el: dict[str, Any], W: int, H: int, ho
         d.polygon([*far, *near], fill=(62, 142, 204, 255))
         for _ in range(26):
             rx, ry = rnd.uniform(0, W), rnd.uniform(H * 0.72, H * 0.765)
-            d.line([rx, ry, rx + W * 0.04, ry], fill=(176, 220, 244, 255), width=max(2, H // 240))
+            d.line([rx, ry, rx + W * 0.04, ry], fill=(100, 170, 220, 255), width=max(2, H // 300))
         return
     if el["kind"] == "stage":
         d.rectangle([W * 0.12, base - H * 0.02, W * 0.88, H], fill=(128, 78, 46, 255))
@@ -317,7 +339,7 @@ def _draw_element(d: ImageDraw.ImageDraw, el: dict[str, Any], W: int, H: int, ho
             d.polygon([(x, top - H * 0.025 * k), (x - W * 0.45, top - H * 0.12), (x - W * 0.45, top + H * 0.06)],
                       fill=(255, 240, 170, 60))
     elif el["kind"] == "boat":
-        y = horizon + H * 0.05
+        y = horizon + H * 0.095
         bw = W * 0.06 * k
         d.polygon([(x - bw, y), (x + bw, y), (x + bw * 0.7, y + H * 0.025 * k), (x - bw * 0.7, y + H * 0.025 * k)],
                   fill=(60, 40, 30, 255))
@@ -367,23 +389,33 @@ class ProceduralGenerator:
         d = ImageDraw.Draw(bg, "RGBA")
         horizon = H * (0.62 if scene.get("framing") != "close" else 0.72)
         lighting = scene.get("lighting", "day")
+        notes = Notes(_terrain_kind(scene.get("prompt", "")), lighting, horizon, elements=scene_elements(scene))
         if lighting in ("night", "dusk"):
             for _ in range(int(W * H / 9000)):
                 sx, sy = rnd.random() * W, rnd.random() * horizon * 0.9
                 b = rnd.randint(150, 255)
                 d.point((sx, sy), fill=(b, b, b, 255))
-            mx, my, mr = W * 0.78, H * 0.18, H * 0.06
+                notes.stars.append((sx, sy))
+            mx, my, mr = W * 0.6, H * 0.18, H * 0.06
             d.ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=(245, 240, 220, 255))
+            notes.stars = [s for s in notes.stars if math.hypot(s[0] - mx, s[1] - my) > mr * 1.1]
         else:
             sx = W * (0.25 if lighting == "dawn" else 0.7)
             sy = horizon * (0.85 if lighting in ("dawn", "golden") else 0.3)
             for k, alpha in ((3.0, 30), (2.0, 50), (1.0, 255)):
                 r = H * 0.05 * k
                 d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(255, 236, 180, alpha))
-        kind = _terrain_kind(scene.get("prompt", ""))
+        kind = notes.kind
+        open_sky = np.asarray(bg).copy()
         for layer in range(3):   # far → near, each darker: gives the depth model clear cues
             t = layer / 2
             base_y = horizon + (H - horizon) * 0.25 * layer
+            if kind == "sea" and layer == 2:          # the shore, where people stand
+                sand = _mix(_mix(bottom, (214, 178, 124), 0.65), (40, 30, 30), 0.5 if lighting in ("night", "dusk") else 0.12)
+                edge = [(W * k / 40, H * (0.765 + 0.008 * math.sin(k * 0.8))) for k in range(41)]
+                d.polygon([*edge, (W, H), (0, H)], fill=sand + (255,))
+                d.line(edge, fill=(236, 244, 250, 170), width=max(3, H // 160), joint="curve")
+                continue
             if kind == "sea" and layer > 0:
                 col = _mix((20, 60, 110), (8, 25, 50), t)
                 d.rectangle([0, base_y, W, H], fill=col + (255,))
@@ -419,12 +451,17 @@ class ProceduralGenerator:
                     tx = W * (k + rnd.uniform(0.2, 0.8)) / 9
                     th = H * rnd.uniform(0.2, 0.32) * (1 + layer * 0.25)
                     ty = base_y + amp * 0.6
+                    notes.trees.append((tx, ty, th))
                     leaf = _mix(col, (24, 66, 38), 0.35 + 0.2 * layer)
                     d.rectangle([tx - W * 0.006, ty - th * 0.45, tx + W * 0.006, ty], fill=_mix((104, 72, 46), col, 0.3) + (255,))
                     for ox, oy, rr in ((0, 0.8, 0.3), (-0.2, 0.62, 0.24), (0.2, 0.62, 0.24)):
                         d.ellipse([tx + (ox - rr) * th, ty - (oy + rr) * th, tx + (ox + rr) * th, ty - (oy - rr) * th], fill=leaf + (255,))
-        for el in scene_elements(scene):
+        for el in notes.elements:
             _draw_element(d, el, W, H, horizon, rnd)
+            if el["kind"] == "palm":
+                notes.trees.append((el["x"] * W, horizon + H * 0.04, H * 0.3 * el["scale"]))
+        notes.sky = Image.fromarray((np.abs(np.asarray(bg).astype(np.int16) - open_sky).max(axis=2) < 3).astype(np.uint8) * 255)
+        del open_sky
         if style == "cinematic":
             bg = bg.filter(ImageFilter.GaussianBlur(radius=0.6))
         sprites = []
@@ -433,21 +470,23 @@ class ProceduralGenerator:
         if len(cast) > 1:                  # several people share the frame: nobody is cut
             size_factor = min(size_factor, {2: 0.6, 3: 0.52}.get(len(cast), 0.47))
         places = {1: (0.5,), 2: (0.34, 0.66), 3: (0.21, 0.5, 0.79)}.get(len(cast), (0.14, 0.38, 0.62, 0.86))
-        asleep = len(cast) == 1 and re.search(r"نائم|asleep|sleepwalk", str(scene.get("description") or ""), re.I) is not None
+        action = action_of(scene)
+        notes.push = action == "push"
+        if action == "push" and any(e["kind"] == "rock" for e in notes.elements):
+            places = {1: (0.33,), 2: (0.16, 0.34)}.get(len(cast), places)       # behind the rock, not in front of it
         for i, char in enumerate(cast[:4]):
             ch = int(size[1] * size_factor)
             if len(cast) == 1 and char.get("species") in animals.SPECIES:
                 ch = int(ch / max(0.5, animals.SPECIES[char["species"]].size))       # alone, a mouse fills the picture too
             expr = {"climax": "surprised", "resolution": "smile"}.get(scene.get("beat", ""), "neutral")
-            closed = paint_character(char, ch, style=style, expression=expr, blink=asleep)
-            opened = paint_character(char, ch, style=style, expression=expr, mouth_open=True, wave=0.5, blink=asleep)
-            shut = paint_character(char, ch, style=style, expression=expr, blink=True)
-            say = paint_character(char, ch, style=style, expression=expr, wave=0.5, blink=asleep)
-            head = closed.getbbox()[1]             # empty space above a small figure is not part of it
-            closed, opened, shut, say = (p.crop((0, head, p.width, p.height)) for p in (closed, opened, shut, say))
-            x = places[i]
-            sprites.append(Sprite(char["id"], closed, opened, shut, say, x=x, y=0.92 if scene.get("framing") == "close" else 0.86))
-        return Keyframe(bg, sprites, self.id, scene.get("seed", 0))
+            if action == "push":
+                expr = "determined"
+            paint = functools.partial(_paint_pose, char, style, expr)
+            still = paint(Pose(blink=action == "asleep"), ch)
+            head = still.getbbox()[1]             # empty space above a small figure is not part of it
+            sprites.append(Sprite(char["id"], still.crop((0, head, still.width, still.height)), x=places[i],
+                                  y=0.92 if scene.get("framing") == "close" else 0.86, paint=paint, height=ch, empty=head / ch))
+        return Keyframe(bg, sprites, self.id, scene.get("seed", 0), notes, action)
 
 
 class DiffusersImageGenerator:

@@ -15,17 +15,19 @@ from importlib.util import find_spec
 from typing import Any, Iterable, Iterator
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 from app.cinema.generator import Keyframe
 from app.cinema.model_lab import get_model, weights_path
+from app.cinema.puppets import Director
 from app.cinema.resources import probe
+from app.cinema.scenery import STEP, Scenery
 
 CAPABILITIES = {
     "camera_motion": "ready: pan, tilt, zoom, dolly, tracking, orbit, close-up, wide",
     "depth_estimation": "ready: MiDaS small (ONNX, CPU) with gradient fallback",
     "parallax": "ready: depth-based 2.5D camera",
-    "character_motion": "ready for Flow characters: walk, bob, sway; generic frames need a video model",
+    "character_motion": "ready for Flow characters: walk, gesture, look, breathe, push, jump; generic frames need a video model",
     "lip_sync": "ready for Flow characters: mouth driven by the voice envelope; photoreal lip sync not yet",
     "physics": "ready: particles with gravity and drag (sparks, dust, rain)",
     "optical_flow": "ready: OpenCV Farneback",
@@ -135,7 +137,7 @@ class Particles:
 
 
 def _warp(bg: np.ndarray, depth: np.ndarray | None, cam: dict[str, float],
-          out_size: tuple[int, int]) -> np.ndarray:
+          out_size: tuple[int, int], bend: tuple[np.ndarray, np.ndarray] | None = None) -> np.ndarray:
     """Crop a moving camera window from the overscanned keyframe, with parallax."""
     cv2 = _cv2()
     H, W = bg.shape[:2]
@@ -150,11 +152,24 @@ def _warp(bg: np.ndarray, depth: np.ndarray | None, cam: dict[str, float],
     if cam["par"] and depth is not None and depth.shape == (H, W):
         sample = depth[np.clip(my.astype(int), 0, H - 1), np.clip(mx.astype(int), 0, W - 1)]
         mx = mx - (sample - 0.5) * cam["par"] * W * 0.5
+    if bend is not None and cv2 is not None:       # wind and water move the picture itself
+        gx, gy = mx.astype(np.float32) / STEP, my.astype(np.float32) / STEP
+        dx, dy = (cv2.remap(b, gx, gy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) for b in bend)
+        mx, my = mx - dx, my - dy
     mx = np.clip(mx, 0, W - 1).astype(np.float32)
     my = np.clip(my, 0, H - 1).astype(np.float32)
     if cv2 is not None:
         return cv2.remap(bg, mx, my, interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
     return bg[my.astype(int), mx.astype(int)]
+
+
+def _shadow(img: Image.Image, x: float, y: float, r: float, height: int) -> None:
+    """A soft patch of shade that ties the feet to the ground."""
+    r = max(4.0, r)
+    flat = r * 0.24
+    shade = Image.new("L", (int(r * 2) + 4, int(flat * 2) + 4), 0)
+    ImageDraw.Draw(shade).ellipse([2, 2, r * 2, flat * 2], fill=64)
+    img.paste((0, 0, 0), (int(x - r), int(y - height * 0.008 - flat)), shade.filter(ImageFilter.GaussianBlur(max(1, height // 240))))
 
 
 def animate(kf: Keyframe, *, move: str, duration: float, fps: int, out_size: tuple[int, int],
@@ -175,12 +190,18 @@ def animate(kf: Keyframe, *, move: str, duration: float, fps: int, out_size: tup
     sim = Particles(particles or "", out_size[0], out_size[1], kf.seed) if particles else None
     speakers = speakers or []
     ow, oh = out_size
+    scenery = Scenery(bg, kf.notes, kf.seed) if kf.notes is not None else None
+    if turns is None:
+        turns = [(who, 0.0, duration) for who in speakers]
+    director = Director([sp.character_id for sp in kf.sprites], [sp.x for sp in kf.sprites], duration=duration, seed=kf.seed,
+                        aspect=ow / oh, turns=turns, envelope=envelope or [], action=kf.action,
+                        close=any(sp.y > 0.9 for sp in kf.sprites)) if kf.sprites else None
     for i in range(n):
         t = i / (n - 1)
         cam = camera_path(move, t)
-        frame = _warp(bg, depth, cam, out_size).copy()
-        img = Image.fromarray(frame).convert("RGBA")
         sec = i / fps
+        img = Image.fromarray(_warp(scenery.paint(sec) if scenery else bg, depth, cam, out_size,
+                                    scenery.bend(sec) if scenery else None))
         # characters sit on the near plane: they move with the camera pan (parallax = near)
         stand = [sp.x * ow - cam["x"] * ow * 1.6
                  + ((t - 0.5) * ow * 0.04 * (1 if k % 2 == 0 else -1) if move in ("tracking", "pan") else 0)
@@ -190,27 +211,26 @@ def animate(kf: Keyframe, *, move: str, duration: float, fps: int, out_size: tup
             left, right = min(p - h for p, h in zip(stand, half)), max(p + h for p, h in zip(stand, half))
             shift = max(0.0, -left) - max(0.0, right - ow)
             stand = [p + shift for p in stand]
-        for k, sp in enumerate(kf.sprites):
-            talking = False
-            his_turn = (any(who == sp.character_id and a <= sec < b for who, a, b in turns)
-                        if turns is not None else sp.character_id in speakers)
-            if envelope and his_turn:
-                idx = min(len(envelope) - 1, int(sec * 25))
-                talking = envelope[idx] > 0.25 and int(sec * 4 + 1e-6) % 2 == 0
-            blinking = (sec + k * 1.3) % (3.1 + 0.4 * k) < 0.14
-            src = sp.image_open if talking else sp.image_say if his_turn else sp.image_blink if blinking else sp.image
-            scale = cam["zoom"] * sp.scale
-            sw, sh = max(1, int(src.width * scale)), max(1, int(src.height * scale))
-            sprite = src.resize((sw, sh), Image.BILINEAR)
-            bob = math.sin(sec * 2 * math.pi * 0.9 + k) * oh * 0.006
-            if his_turn:                       # the speaker moves with the words; the others listen
-                bob = -abs(math.sin(sec * 2 * math.pi * 1.4)) * oh * 0.014
-            px = stand[k]
-            py = sp.y * oh + bob
+        for k, (sp, act) in enumerate(zip(kf.sprites, director.frame(sec, 1 / fps) if director else ())):
+            scale = cam["zoom"] * sp.scale * act.scale
+            if sp.paint:
+                sprite = sp.paint(act.pose, max(8, int(sp.height * scale)))
+            else:
+                sprite = sp.image.resize((max(1, int(sp.image.width * scale)), max(1, int(sp.image.height * scale))), Image.BILINEAR)
+            sw, sh = sprite.size
+            px = stand[k] + act.dx * oh
+            if not (director.entering == k and abs(act.dx) > 0.06) and len(stand) > 1:
+                px = min(max(px, sw * 0.44), ow - sw * 0.44)
+            ground = sp.y * oh + (act.scale - 1) * oh * 0.12          # a step towards the audience is a step down
             # When the figure outgrows the frame, let the legs leave it, never the head.
-            py += max(0.0, oh * 0.05 - (py - sh))
-            img.alpha_composite(sprite, (int(px - sw / 2), int(py - sh)))
-        out = np.asarray(img.convert("RGB")).copy()
+            ground += max(0.0, oh * 0.05 - (ground - sh * (1 - sp.empty)))
+            _shadow(img, px, ground, sw * 0.22 * (1 - 4 * act.lift), oh)
+            if abs(act.lean) > 0.004:                                  # leaning: the feet stay, the head goes
+                pad = int(abs(act.lean) * sh) + 1
+                sprite = sprite.transform((sw + 2 * pad, sh), Image.AFFINE, (1, act.lean, -act.lean * sh - pad, 0, 1, 0), Image.BILINEAR)
+                sw += 2 * pad
+            img.paste(sprite, (int(px - sw / 2), int(ground - act.lift * oh - sh)), sprite)
+        out = np.asarray(img).copy()
         if sim is not None:
             sim.step(1 / fps)
             sim.draw(out)

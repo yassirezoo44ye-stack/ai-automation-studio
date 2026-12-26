@@ -12,6 +12,8 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from app.cinema.puppets import Pose
+
 RGB = tuple[int, int, int]
 
 
@@ -82,10 +84,13 @@ def _mix(a: RGB, b: RGB, t: float) -> RGB:
 
 
 def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool = False, expression: str = "neutral",
-          blink: bool = False, wave: float = 0.0) -> Image.Image:
+          blink: bool = False, wave: float = 0.0, pose: Pose | None = None) -> Image.Image:
     """RGBA drawing, ``height`` tall. The palette is fur, belly and clothing; ``wave`` raises the right arm (0..1)."""
     s = SPECIES[species]
-    out_h, H = height, height * 2                 # drawn at twice the size: smooth edges
+    pose = pose or Pose(mouth=float(mouth_open), blink=blink, right=wave)
+    blink, wave, mouth_open = pose.blink, pose.right, pose.mouth > 0.12
+    # Drawn larger than needed: smooth edges. A big figure needs less of it.
+    out_h, H = height, int(height * (2 if height <= 420 else 1.5 if height <= 720 else 1.2))
     W = int(H * 0.62)
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -101,6 +106,8 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
     hy = top + body * room + r
     neck, hip, foot = hy + r * 0.82, H - body * 0.2, H * 0.985
     half = body * 0.135
+    hy += r * pose.nod - body * 0.004 * pose.breath
+    half_b = half * (1 + 0.025 * pose.breath)
     bird = s.face in ("beak", "bill")
 
     def oval(x: float, y: float, rx: float, ry: float, fill: RGB, edge: bool = True) -> None:
@@ -114,18 +121,19 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
 
     # behind the body: tail, shell, hump
     tx, ty = cx - half * 0.7, hip - body * 0.02
+    wx, wy = half * 0.3 * pose.tail, half * 0.18 * pose.tail          # the tip swings most
     if s.tail == "bushy":
-        limb([(tx, ty), (tx - half * 1.0, ty - body * 0.05), (tx - half * 1.25, ty - body * 0.17)], half * 0.75, fur)
-        oval(tx - half * 1.25, ty - body * 0.2, half * 0.36, half * 0.42, belly, False)
+        limb([(tx, ty), (tx - half * 1.0 + wx * 0.4, ty - body * 0.05), (tx - half * 1.25 + wx, ty - body * 0.17 + wy)], half * 0.75, fur)
+        oval(tx - half * 1.25 + wx * 1.2, ty - body * 0.2 + wy, half * 0.36, half * 0.42, belly, False)
     elif s.tail in ("thin", "tuft"):
-        limb([(tx, ty), (tx - half * 0.95, ty + body * 0.01), (tx - half * 1.3, ty - body * 0.12)], half * 0.2, fur)
+        limb([(tx, ty), (tx - half * 0.95 + wx * 0.4, ty + body * 0.01), (tx - half * 1.3 + wx * 1.3, ty - body * 0.12 + wy)], half * 0.2, fur)
         if s.tail == "tuft":
-            oval(tx - half * 1.3, ty - body * 0.14, half * 0.27, half * 0.36, _mix(fur, (60, 30, 15), 0.55))
+            oval(tx - half * 1.3 + wx * 1.4, ty - body * 0.14 + wy, half * 0.27, half * 0.36, _mix(fur, (60, 30, 15), 0.55))
     elif s.tail == "stub":
-        oval(tx - half * 0.35, ty, half * 0.34, half * 0.34, belly)
+        oval(tx - half * 0.35, ty + wy * 0.6, half * 0.34, half * 0.34, belly)
     elif s.tail == "feathers":
         for k in (-0.35, 0, 0.35):
-            limb([(tx, ty - body * 0.03), (tx - half * 0.95, ty + half * k)], half * 0.32, _mix(fur, (0, 0, 0), 0.18))
+            limb([(tx, ty - body * 0.03), (tx - half * 0.95, ty + half * k + wy * 0.7)], half * 0.32, _mix(fur, (0, 0, 0), 0.18))
     if s.extra == "hump":
         oval(cx - half * 1.0, neck + body * 0.1, half * 0.8, half * 1.0, fur)
         oval(cx + half * 1.0, neck + body * 0.1, half * 0.8, half * 1.0, fur)
@@ -146,10 +154,14 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
     leg = (232, 150, 50) if bird else fur
     for side in (-1, 1):
         x = cx + side * half * 0.55
-        limb([(x, hip - body * 0.02), (x, foot - body * 0.03)], half * (0.22 if bird else 0.55), leg)
-        oval(x + side * half * 0.12, foot - body * 0.018, half * 0.5, body * 0.022, leg if bird else shoe)
-    oval(cx, (neck + hip) / 2 + body * 0.015, half * 1.12, (hip - neck) * 0.62, fur)
-    oval(cx, (neck + hip) / 2 + body * 0.03, half * 0.74, (hip - neck) * 0.48, belly, False)
+        stride = math.sin(pose.phase + (math.pi if side > 0 else 0.0))
+        up = pose.gait * body * 0.05 * max(0.0, math.cos(pose.phase + (math.pi if side > 0 else 0.0)))
+        fx = x + pose.gait * half * 0.62 * stride
+        limb([(x, hip - body * 0.02), ((x + fx) / 2 + up * 0.5, (hip + foot) / 2 - up * 0.6), (fx, foot - body * 0.03 - up)],
+             half * (0.22 if bird else 0.55), leg)
+        oval(fx + side * half * 0.12, foot - body * 0.018 - up, half * 0.5, body * 0.022, leg if bird else shoe)
+    oval(cx, (neck + hip) / 2 + body * 0.015, half_b * 1.12, (hip - neck) * 0.62, fur)
+    oval(cx, (neck + hip) / 2 + body * 0.03, half_b * 0.74, (hip - neck) * 0.48, belly, False)
     dress = str(char.get("outfit") or "")
     vy = neck + body * 0.03
     if re.search(r"apron|مريلة", dress, re.I):
@@ -160,7 +172,7 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
             d.polygon([(cx + side * half * 0.3, vy), (cx + side * half * 1.02, vy + body * 0.03), (cx + side * half * 1.14, hip - body * 0.03),
                        (cx + side * half * 0.5, hip - body * 0.005)], fill=cloth, outline=line)
     for side in (-1, 1):
-        lift = wave if side > 0 else 0.0
+        lift = pose.right if side > 0 else pose.left
         sx, sy = cx + side * half * 0.98, neck + body * 0.075
         a = math.radians(68 - 125 * lift)
         ex, ey = sx + side * math.cos(a) * body * 0.13, sy + math.sin(a) * body * 0.13
@@ -168,7 +180,9 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
     d.rounded_rectangle([cx - half * 0.85, neck - body * 0.012, cx + half * 0.85, neck + body * 0.035], radius=int(body * 0.02),
                         fill=cloth, outline=line, width=ow)
 
-    # ears and what surrounds the head
+    # ears and what surrounds the head, which turns: the face slides further than the skull
+    cx += r * 0.1 * pose.look
+    flick = r * 0.2 * pose.ear
     if s.extra == "mane":
         for k in range(14):
             a = 2 * math.pi * k / 14
@@ -185,15 +199,15 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
             oval(cx + side * r * (0.98 + 0.12 * (k - 1)), hy - r * 0.16 * (2 - k), r * 0.29 * k, r * 0.33 * k, inner, False)
         elif s.ears in ("point", "tuft"):
             h = 1.62 if s.ears == "point" else 1.42
-            d.polygon([(cx + side * r * 0.95, hy - r * 0.3), (cx + side * r * 0.82, hy - r * h), (cx + side * r * 0.2, hy - r * 0.88)],
+            d.polygon([(cx + side * r * 0.95, hy - r * 0.3), (cx + side * r * 0.82 + flick, hy - r * h + flick * 0.5), (cx + side * r * 0.2, hy - r * 0.88)],
                       fill=fur, outline=line, width=ow)
             if s.ears == "point":
-                d.polygon([(cx + side * r * 0.82, hy - r * 0.55), (cx + side * r * 0.76, hy - r * 1.32), (cx + side * r * 0.38, hy - r * 0.9)], fill=inner)
+                d.polygon([(cx + side * r * 0.82, hy - r * 0.55), (cx + side * r * 0.76 + flick, hy - r * 1.32 + flick * 0.5), (cx + side * r * 0.38, hy - r * 0.9)], fill=inner)
         elif s.ears == "long":
-            limb([(cx + side * r * 0.42, hy - r * 0.8), (cx + side * r * 0.62, hy - r * 2.05)], r * 0.42, fur)
-            limb([(cx + side * r * 0.45, hy - r * 1.0), (cx + side * r * 0.6, hy - r * 1.95)], r * 0.12, inner)
+            limb([(cx + side * r * 0.42, hy - r * 0.8), (cx + side * r * 0.62 + flick * 1.6 - r * 0.1 * pose.look, hy - r * 2.05 + flick)], r * 0.42, fur)
+            limb([(cx + side * r * 0.45, hy - r * 1.0), (cx + side * r * 0.6 + flick * 1.6 - r * 0.1 * pose.look, hy - r * 1.95 + flick)], r * 0.12, inner)
         elif s.ears == "side":
-            limb([(cx + side * r * 0.85, hy - r * 0.5), (cx + side * r * 1.22, hy + r * (0.25 if species == "dog" else -0.42))], r * 0.38,
+            limb([(cx + side * r * 0.85, hy - r * 0.5), (cx + side * r * 1.22, hy + r * (0.25 if species == "dog" else -0.42) - flick * 1.5)], r * 0.38,
                  _mix(fur, (0, 0, 0), 0.18))
         if s.extra == "horns":
             limb([(cx + side * r * 0.36, hy - r * 0.85), (cx + side * r * 0.52, hy - r * 1.45)], r * 0.13, (92, 76, 62))
@@ -201,6 +215,7 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
         for k in (-0.35, 0, 0.35):
             oval(cx + r * k, hy - r * (1.12 if k else 1.24), r * 0.24, r * 0.28, (206, 52, 46))
     oval(cx, hy, r * 1.04, r, fur)
+    skull, cx = cx, cx + r * 0.2 * pose.look
     if s.extra == "mask":
         oval(cx, hy + r * 0.12, r * 0.8, r * 0.74, belly, False)
     if s.extra == "discs" or (bird and species == "falcon"):
@@ -209,7 +224,7 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
 
     # muzzle, beak or trunk, with a mouth that opens
     my = hy + r * 0.52
-    gap = r * 0.3 if mouth_open else 0.0
+    gap = r * 0.3 * pose.mouth
     if s.face in ("muzzle", "snout", "long"):
         rx, ry = {"muzzle": (r * 0.56, r * 0.4), "snout": (r * 0.44, r * 0.44), "long": (r * 0.6, r * 0.52)}[s.face]
         oval(cx, my - r * 0.06, rx, ry, belly, False)
@@ -220,8 +235,9 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
         else:
             d.ellipse([cx - r * 0.15, ny - r * 0.1, cx + r * 0.15, ny + r * 0.1], fill=ink)
         if mouth_open:
-            d.chord([cx - r * 0.27, my - r * 0.14, cx + r * 0.27, my + r * 0.36], 0, 180, fill=(112, 32, 40), outline=ink, width=ow)
-            d.ellipse([cx - r * 0.13, my + r * 0.18, cx + r * 0.13, my + r * 0.33], fill=(222, 112, 112))
+            d.chord([cx - r * 0.27, my - r * 0.14, cx + r * 0.27, my + r * (0.02 + 0.36 * pose.mouth)], 0, 180, fill=(112, 32, 40), outline=ink, width=ow)
+            if pose.mouth > 0.55:
+                d.ellipse([cx - r * 0.13, my + r * 0.36 * pose.mouth - r * 0.18, cx + r * 0.13, my + r * 0.36 * pose.mouth - r * 0.03], fill=(222, 112, 112))
         else:
             up = r * (0.13 if expression == "smile" else 0.07)
             for side in (-1, 1):
@@ -235,8 +251,8 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
                     d.line([cx + side * r * 0.45, my - r * 0.1 + r * k, cx + side * r * 1.15, my - r * 0.16 + r * k * 2.4], fill=line, width=max(2, ow))
     elif s.face == "trunk":
         if mouth_open:
-            oval(cx, my + r * 0.36, r * 0.24, r * 0.2, (112, 32, 40))
-        limb([(cx, hy + r * 0.15), (cx, my + r * 0.3), (cx + r * 0.32, my + r * (0.55 - 0.35 * wave))], r * 0.34, fur)
+            oval(cx, my + r * 0.36, r * 0.24, r * (0.08 + 0.14 * pose.mouth), (112, 32, 40))
+        limb([(cx, hy + r * 0.15), (cx + r * 0.05 * pose.tail, my + r * 0.3), (cx + r * (0.32 + 0.12 * pose.tail), my + r * (0.55 - 0.35 * wave))], r * 0.34, fur)
     else:
         amber = (238, 160, 48)
         w, h = (r * 0.27, r * 0.34) if s.face == "beak" else (r * 0.48, r * 0.2)
@@ -258,8 +274,9 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
             d.arc([x - er, ey - er * 0.4, x + er, ey + er * 0.7], 10, 170, fill=ink, width=max(3, int(r * 0.07)))
         else:
             d.ellipse([x - er, ey - er * 1.1, x + er, ey + er * 1.1], fill=(255, 255, 252), outline=line, width=ow)
-            d.ellipse([x - er * 0.6, ey - er * 0.66, x + er * 0.6, ey + er * 0.72], fill=ink)
-            d.ellipse([x - er * 0.38, ey - er * 0.5, x - er * 0.02, ey - er * 0.14], fill=(255, 255, 255))
+            gx = x + er * 0.3 * pose.look
+            d.ellipse([gx - er * 0.6, ey - er * 0.66, gx + er * 0.6, ey + er * 0.72], fill=ink)
+            d.ellipse([gx - er * 0.38, ey - er * 0.5, gx - er * 0.02, ey - er * 0.14], fill=(255, 255, 255))
         brow = ey - er * (1.65 if expression == "surprised" else 1.42)
         tilt = r * 0.07 * side * (1 if expression == "determined" else -0.4)
         d.line([x - er * 0.9, brow + tilt, x + er * 0.9, brow - tilt], fill=(228, 224, 216) if old else _mix(fur, (0, 0, 0), 0.6),
@@ -269,6 +286,7 @@ def paint(char: dict[str, Any], species: str, height: int, *, mouth_open: bool =
             x = cx + side * gapx
             d.ellipse([x - er * 1.4, ey - er * 1.4, x + er * 1.4, ey + er * 1.4], outline=(52, 44, 40), width=max(4, int(r * 0.07)))
         d.line([cx - gapx + er * 1.4, ey, cx + gapx - er * 1.4, ey], fill=(52, 44, 40), width=max(4, int(r * 0.07)))
+    cx = skull
     if re.search(r"crown|تاج", dress, re.I):
         cy = hy - r * (1.32 if s.extra == "mane" else 0.98)
         d.polygon([(cx - r * 0.5, cy), (cx - r * 0.58, cy - r * 0.46), (cx - r * 0.24, cy - r * 0.22), (cx, cy - r * 0.56),
