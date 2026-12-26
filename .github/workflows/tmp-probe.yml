@@ -1,0 +1,11 @@
+name: tmp probe
+on: {push: {branches: [claude/tmp-memory-probe]}}
+permissions: {contents: read}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg && pip install -q numpy
+      - run: python -c "import re;s=open('mem_probe.py').read();print('x')" && sed -i 's/^from app.cinema import composer/import types;composer=types.SimpleNamespace(LEAN_X264=["","rc-lookahead=5:sync-lookahead=0:ref=1:bframes=2"],grade_filter=lambda a,b:"eq=contrast=1.05:brightness=0.01:saturation=1.08,colorbalance=rs=0.02:bs=-0.02,noise=alls=5:allf=t,vignette=PI\/5")/' mem_probe.py && python mem_probe.py
+      - run: docker run --rm -v "$PWD:/w" -w /w python:3.11-slim sh -c "apt-get update -q >/dev/null && apt-get install -y -q --no-install-recommends ffmpeg >/dev/null 2>&1; pip install -q numpy 2>/dev/null; ffmpeg -version | head -1; python mem_probe.py"
