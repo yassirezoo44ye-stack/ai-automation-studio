@@ -175,5 +175,5 @@
     "direction": "Acting direction"
   },
   "lowMemoryEnhanced": "AI upscaling needs {{need}} GB of memory and the server has {{free}} GB free. Produce the final version instead; it is 720p.",
-  "finalTakesLonger": "A final version takes about three times as long as a preview. You can close this page and come back."
+  "finalTakesLonger": "A final version takes about five times as long as a preview. You can close this page and come back."
 }
