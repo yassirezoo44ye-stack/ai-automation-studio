@@ -124,7 +124,7 @@ def _paint_person(char: dict[str, Any], height: int, *, style: str, mouth_open: 
     ow = max(2, height // (90 if style == "anime" else 240))
     skin = (196, 140, 104) if rnd.random() > 0.4 else (224, 172, 128)
     grey = has["elder"]
-    hair = next((c for pat, c in _HAIR if re.search(pat, text, re.I)), (226, 224, 218) if grey else (28, 22, 24))
+    hair = next((c for pat, c in _HAIR if re.search(pat, text, re.I)), (226, 224, 218) if grey else (74, 54, 50))   # never pure black: it must show against a night sky
     if has["iron"]:                                    # a figure of metal: no skin, no hair
         skin, hair = _mix(main, second, 0.45), _mix(second, (0, 0, 0), 0.35)
     H = height * (0.78 if has["child"] else 1.0)      # a child is shorter, with a larger head
