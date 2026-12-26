@@ -5,10 +5,13 @@ small web server never tries to load a multi-gigabyte video model.
 """
 from __future__ import annotations
 
+import ctypes
+import gc
 import os
 import resource
 import shutil
 import subprocess
+import sys
 import time
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
@@ -155,6 +158,18 @@ def check_requirements(req: dict[str, Any], host: HostResources) -> Feasibility:
         if not host.tools.get(tool):
             reasons.append(f"{tool} is not installed")
     return Feasibility(not reasons, reasons)
+
+
+def release_memory() -> None:
+    """Return freed memory to the system: without this Python keeps it between scenes."""
+    gc.collect()
+    upscale = sys.modules.get("app.cinema.upscale")
+    if upscale:
+        upscale._SESSION = None
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):   # not glibc
+        pass
 
 
 def peak_rss_mb() -> float:

@@ -138,7 +138,7 @@
   "renderEnhanced": "Render with AI upscaling",
   "aiWriterFailed": "The AI writer didn't finish the script, so this is a generic text that doesn't cover your topic. Create the project again or edit the scenes yourself.",
   "lowMemoryPreview": "Production didn't start: the server has {{free}} GB of memory free and needs {{need}} GB. Try again in a few minutes or use fewer scenes.",
-  "lowMemoryFinal": "This quality needs {{need}} GB of memory and the server has {{free}} GB free. Produce a preview instead.",
+  "lowMemoryFinal": "Production didn't start: the server has {{free}} GB of memory free now and needs {{need}} GB. Try again in a few minutes, or produce a preview.",
   "lineOf": "{{name}}'s line",
   "speechCut": "This scene has more speech than time, so it may be cut. Shorten the text, then produce the preview again.",
   "voice": "Voice",
@@ -173,5 +173,7 @@
     "paid": "Every scene is ready or paid for. Producing again costs nothing.",
     "noPicture": "{{count}} scenes have no picture, so the character's look may change there.",
     "direction": "Acting direction"
-  }
+  },
+  "lowMemoryEnhanced": "AI upscaling needs {{need}} GB of memory and the server has {{free}} GB free. Produce the final version instead; it is 720p.",
+  "finalTakesLonger": "A final version takes about three times as long as a preview. You can close this page and come back."
 }

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from app.cinema import acting, model_lab, pipeline, providers, sound, voices
 from app.cinema.motion import CAPABILITIES as MOTION_CAPS
-from app.cinema.queue import QUEUE, Job
+from app.cinema.queue import MIN_FREE_RAM_GB, QUEUE, Job
 from app.cinema.pictures import BadPicture, prepare
 from app.cinema.store import Conflict, PostgresStore
 from app.cinema.story import ASPECTS, MODES, build_character
@@ -152,12 +152,14 @@ async def capabilities(ctx: Owner):
             "character": "ready: character bible, fixed seeds, reference sheets, consistency check",
             "generation": "Flow painter on CPU; SD 1.5 / FLUX schnell / Wan2.1 when a GPU worker has the weights",
             "motion": MOTION_CAPS, "sound": "eSpeak NG or Piper voice, clean-up, ambience; lip sync for Flow characters",
-            "upscale": "Real-ESRGAN x4 (ONNX, CPU): keyframes always, every frame in the enhanced render",
+            "upscale": "Real-ESRGAN x4 (ONNX, CPU): keyframes always, every frame in the enhanced render (needs 1.2 GB free)",
             "composer": "FFmpeg: crossfades, Arabic captions, 16:9 / 9:16 / 1:1, MP4",
             "quality": "per-scene and export checks; only failed scenes are produced again",
         },
         "model_lab": lab,
         "commercial_providers": providers.listing(),
+        # Qualities this server can never produce are not offered; free memory is checked again at each render.
+        "too_heavy": [q for q, need in MIN_FREE_RAM_GB.items() if 0 < lab["host"]["ram_total_gb"] < need],
         "acting": {"configured": acting.configured(), "allowed": await _may_spend(ctx),
                    "actors": [{"id": k, "name": a.name, "max_seconds": max(a.seconds)} for k, a in acting.ACTORS.items()]},
     }

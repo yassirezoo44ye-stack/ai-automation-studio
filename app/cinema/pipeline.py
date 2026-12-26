@@ -20,7 +20,7 @@ from app.cinema import acting, action, composer, quality, score, sound, upscale,
 from app.cinema.generator import Keyframe, ProceduralGenerator, character_sheet, paint_character, pick_image_generator
 from app.cinema.model_lab import record_benchmark
 from app.cinema.motion import animate, grey, interpolate, track_motion
-from app.cinema.resources import measure, peak_rss_mb, probe
+from app.cinema.resources import measure, peak_rss_mb, release_memory, probe
 from app.cinema.story import ASPECTS, MODES, PREVIEW_SCALE, LLM, direct, scene_fingerprint, write_script
 from app.cinema import providers
 
@@ -250,26 +250,28 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
         audio = sound.mix_scene(scene, lines, work, action.cues(shots, scene.get("beat", "")) if fight else None)
     enhanced = ctx.quality == "enhanced" and upscale.available() and not fight
     final = ctx.quality == "final" or enhanced
-    base_fps = 12
+    # A final film draws every one of its 24 frames. Guessing every second frame from
+    # its neighbours took three times the memory and looked worse.
+    fps = 24 if final and not enhanced else 12
     # "enhanced": animate at a quarter of the size, then Real-ESRGAN brings every
     # frame back to full size (a learned model in the video path, on CPU).
     motion_size = (size[0] // upscale.SCALE, size[1] // upscale.SCALE) if enhanced else size
     # Frames go straight to the encoder one at a time. Holding a whole scene in
     # memory (hundreds of MB) is more than a small server has.
-    frames: Iterator[Any] = animate(kf, move=scene["camera"], duration=float(scene["duration"]), fps=base_fps,
+    frames: Iterator[Any] = animate(kf, move=scene["camera"], duration=float(scene["duration"]), fps=fps,
                                     out_size=motion_size, envelope=audio["envelope"], speakers=audio["speakers"],
                                     particles=PARTICLES.get(scene.get("beat", "")))
-    fps = base_fps
     if fight:
         frames = action.frames(pictures, shots, size, duration=float(scene["duration"]), beat=scene.get("beat", ""),
                                seed=int(scene.get("seed", 0)))
         fps = action.FPS
-    elif final:
+    elif enhanced:   # upscaling costs seconds a frame, so half of the frames are interpolated
         frames = interpolate(frames, 2)
         fps = 24
     if enhanced:
         frames = (upscale.upscale(f) for f in frames)
         notes.append("Real-ESRGAN x4 upscaling on every frame")
+    release_memory()   # the painter's and mixer's leftovers, before the encoder needs its share
     sample: list[Any] = []
     every = max(1, int(float(scene["duration"]) * fps) // 24)
     count = 0
@@ -278,7 +280,7 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
         nonlocal count
         for frame in frames:
             if count % every == 0:
-                sample.append(grey(frame))
+                sample.append(grey(frame[::2, ::2]))   # half size is plenty for tracking
             count += 1
             yield frame
 
@@ -493,6 +495,7 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
                     _event(state, f"Scene {scene['id']} retry: " + "; ".join(out["qa"]["issues"]))
                     scene["seed"] = (int(scene.get("seed", 0)) * 1103515245 + 12345) % (2**31 - 1)
                 await _save(state, ctx)
+                release_memory()
         failed = [s["id"] for s in state["scenes"] if s["status"] != "done"]
         state["stages"]["scenes"] = {"status": "failed" if failed else "done", "failed": failed}
         if failed:
@@ -512,7 +515,7 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
         with measure(m, "editing"):
             result = await asyncio.to_thread(composer.assemble, [Path(s["clip"]) for s in state["scenes"]],
                                              state["scenes"], size, out_path,
-                                             preview=ctx.quality != "final", credit=voice_credit, music=music)
+                                             preview=ctx.quality == "preview", credit=voice_credit, music=music)
         state["stages"]["editing"] = {"status": "done"}
         with measure(m, "quality"):
             qa = await asyncio.to_thread(quality.check_export, out_path, target_seconds=state["duration"], size=size)
