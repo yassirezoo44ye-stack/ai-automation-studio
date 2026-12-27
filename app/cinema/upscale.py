@@ -128,7 +128,7 @@ def available() -> bool:
     return find_spec("onnxruntime") is not None and model_path() is not None
 
 
-def upscale(image: np.ndarray, tile: int = 192) -> np.ndarray:
+def upscale(image: np.ndarray, tile: int = 128) -> np.ndarray:
     """×4 super-resolution of an RGB uint8 image, tiled to bound memory."""
     global _SESSION
     import onnxruntime as ort  # noqa: PLC0415
@@ -138,18 +138,20 @@ def upscale(image: np.ndarray, tile: int = 192) -> np.ndarray:
         if path is None:
             raise RuntimeError("Real-ESRGAN model is not installed")
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 4
+        opts.intra_op_num_threads = 2
+        opts.enable_cpu_mem_arena = opts.enable_mem_pattern = False   # tiles stay small; keep nothing
         _SESSION = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
     h, w = image.shape[:2]
-    src = image.astype(np.float32).transpose(2, 0, 1)[None] / 255.0
-    out = np.zeros((1, 3, h * SCALE, w * SCALE), np.float32)
+    out = np.zeros((h * SCALE, w * SCALE, 3), np.uint8)
     pad = 8
     for y in range(0, h, tile):
         for x in range(0, w, tile):
             y0, x0 = max(0, y - pad), max(0, x - pad)
             y1, x1 = min(h, y + tile + pad), min(w, x + tile + pad)
-            res = _SESSION.run(None, {"input": src[:, :, y0:y1, x0:x1]})[0]
+            src = image[y0:y1, x0:x1].astype(np.float32).transpose(2, 0, 1)[None] / 255.0
+            res = _SESSION.run(None, {"input": src})[0][0]
             ty, tx = (y - y0) * SCALE, (x - x0) * SCALE
             th, tw = min(tile, h - y) * SCALE, min(tile, w - x) * SCALE
-            out[:, :, y * SCALE:y * SCALE + th, x * SCALE:x * SCALE + tw] = res[:, :, ty:ty + th, tx:tx + tw]
-    return (np.clip(out[0].transpose(1, 2, 0), 0, 1) * 255).round().astype(np.uint8)
+            out[y * SCALE:y * SCALE + th, x * SCALE:x * SCALE + tw] = (
+                np.clip(res[:, ty:ty + th, tx:tx + tw].transpose(1, 2, 0), 0, 1) * 255).round()
+    return out

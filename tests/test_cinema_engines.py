@@ -1,6 +1,7 @@
 """Flow Video native engines: planning, licences, gating, motion, vision and a
 real end-to-end render (needs FFmpeg; mocks are not used for the render)."""
 import asyncio
+import io
 import json
 import os
 import shutil
@@ -11,7 +12,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from app.cinema import composer, model_lab, neural_voice, pipeline, providers, sound, vision, voices
+from app.cinema import action, composer, model_lab, neural_voice, pictures, pipeline, providers, score, sound, vision, voices
 from app.cinema.generator import ProceduralGenerator, paint_character, scene_elements
 from app.cinema.motion import camera_path, interpolate, interpolate_pair, track_motion, Particles
 from app.cinema.resources import HostResources, check_requirements
@@ -341,8 +342,10 @@ def test_interpolation_holds_two_frames_at_a_time():
     assert len(seen) == 2
 
 
-@pytest.mark.parametrize("free,status,problem", [(0.34, "ran", None), (0.1, "failed", "low_memory")])
-def test_preview_fits_a_512mb_server_and_refusals_say_why(monkeypatch, free, status, problem):
+@pytest.mark.parametrize("quality,free,status,problem", [
+    ("preview", 0.2, "ran", None), ("preview", 0.1, "failed", "low_memory"),
+    ("final", 0.3, "ran", None), ("final", 0.2, "failed", "low_memory"), ("enhanced", 0.3, "failed", "low_memory")])
+def test_films_fit_a_512mb_server_and_refusals_say_why(monkeypatch, quality, free, status, problem):
     from types import SimpleNamespace
 
     from app.cinema import queue
@@ -357,7 +360,7 @@ def test_preview_fits_a_512mb_server_and_refusals_say_why(monkeypatch, free, sta
 
     monkeypatch.setattr(queue, "probe", lambda: SimpleNamespace(ram_available_gb=free))
     monkeypatch.setattr(queue.pipeline, "render", render)
-    job = queue.Job("o", "u", state["id"])
+    job = queue.Job("o", "u", state["id"], quality=quality)
 
     async def go():
         await store.create("o", "u", state)
@@ -523,3 +526,124 @@ def test_the_clear_voice_speaks_arabic_only_and_shapes_each_character(tmp_path, 
 def test_the_real_arabic_voice_speaks(tmp_path):
     assert sound.speak("أهلا بكم في الاستوديو", tmp_path / "v.wav", voice=voices.PRESETS["man-2"]) == "piper"
     assert sound.duration_of(tmp_path / "v.wav") > 1
+
+
+# ── Action films ─────────────────────────────────────────────────────────────
+
+def test_action_cuts_fill_the_scene_and_never_strobe():
+    for seed in range(40):
+        for beat in action.PACE:
+            shots = action.cut(9.0, 3, beat, seed)
+            assert shots[0].start == 0 and abs(sum(s.seconds for s in shots) - 9.0) < 1e-6
+            assert all(a.picture != b.picture for a, b in zip(shots, shots[1:]))
+            hits = [s.start + s.hit for s in shots if s.hit is not None]
+            assert all(b - a >= action.MIN_FLASH_GAP - 1e-6 for a, b in zip(hits, hits[1:]))
+    fast, slow = (len(action.cut(9.0, 3, b, 1)) for b in ("climax", "setup"))
+    assert fast > slow * 1.5
+
+
+def test_action_shows_every_picture_even_in_a_short_scene():
+    assert {s.picture for s in action.cut(4.0, 4, "setup", 3)} == {0, 1, 2, 3}
+
+
+def test_every_hit_has_a_sound_and_every_sound_exists():
+    shots = action.cut(12.0, 4, "climax", 7)
+    cues = action.cues(shots, "climax")
+    assert sum(n in ("impact", "clash", "explosion") for _, n in cues) == sum(s.hit is not None for s in shots) > 2
+    for name in ("whoosh", "impact", "clash", "explosion", "riser"):
+        wave_ = score.effect(name)
+        assert np.isfinite(wave_).all() and 0.1 < np.abs(wave_).max() < 4
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="Requires FFmpeg")
+def test_action_film_is_made_from_the_owners_pictures(tmp_path):
+    state = pipeline.new_project("مبارزة في ساحة الرماد", mode="action", duration=12, scenes=2)
+    asyncio.run(pipeline.plan(state))
+    (tmp_path / "pictures").mkdir()
+    for n, colour in enumerate(((200, 40, 40), (40, 60, 200))):
+        img = Image.new("RGB", (800, 450), colour)
+        img.paste((240, 240, 240), (300, 100, 500, 400))
+        img.save(tmp_path / "pictures" / f"p{n}.jpg")
+    for scene in state["scenes"]:
+        scene["pictures"] = ["p0", "p1"]
+    asyncio.run(pipeline.render(state, pipeline.RenderContext(workdir=tmp_path)))
+    assert state["status"] == "done", state["events"]
+    assert {s["generator"] for s in state["scenes"]} == {"your-pictures"}
+    frames = composer.sample_frames(Path(state["versions"][-1]["path"]), 16, (64, 36))
+    red = [f[:, :8].mean(axis=(0, 1)) for f in frames]
+    assert any(c[0] > c[2] + 40 for c in red) and any(c[2] > c[0] + 40 for c in red)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="Requires FFmpeg")
+def test_a_missing_picture_stops_the_render_instead_of_drawing_something_else(tmp_path):
+    state = plan_state(duration=6, scenes=1)
+    state["scenes"][0]["pictures"] = ["gone"]
+    asyncio.run(pipeline.render(state, pipeline.RenderContext(workdir=tmp_path, max_retries=0)))
+    assert state["status"] == "failed" and "upload it again" in " ".join(e["msg"] for e in state["events"])
+
+
+def test_uploaded_pictures_are_cleaned():
+    photo = Image.new("RGB", (3000, 1500), (10, 120, 200))
+    exif = photo.getexif()
+    exif[0x0112], exif[0x010F] = 6, "Secret Camera"      # rotated, with a camera name
+    raw = io.BytesIO()
+    photo.save(raw, "JPEG", exif=exif)
+    clean = pictures.prepare(raw.getvalue())
+    with Image.open(io.BytesIO(clean)) as img:
+        assert img.size == (800, 1600) and not img.getexif() and b"Secret" not in clean
+    clear = io.BytesIO()
+    Image.new("RGBA", (400, 300), (255, 0, 0, 128)).save(clear, "PNG")
+    assert pictures.prepare(clear.getvalue())[:2] == b"\xff\xd8"
+    small = io.BytesIO()
+    Image.new("RGB", (100, 100)).save(small, "PNG")
+    gif = io.BytesIO()
+    Image.new("RGB", (400, 400)).save(gif, "GIF")
+    for bad in (b"", b"<svg/>", small.getvalue(), gif.getvalue(), raw.getvalue()[:300]):
+        with pytest.raises(pictures.BadPicture):
+            pictures.prepare(bad)
+
+
+@pytest.mark.skipif(not (HAS_FFMPEG and Path("/proc/self/status").exists()), reason="Requires FFmpeg and Linux")
+def test_a_final_720p_film_stays_small_in_memory(tmp_path):
+    """The final render's biggest cost, the encoder, must stay far below what a 512 MB server has left."""
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    peak = 0
+
+    def frames():
+        nonlocal peak
+        rng = np.random.default_rng(1)
+        for _ in range(96):
+            frame[::8] = rng.integers(0, 255, frame[::8].shape, np.uint8)
+            yield frame
+            for pid in Path("/proc").glob("[0-9]*"):
+                try:
+                    status = dict(line.split(":", 1) for line in (pid / "status").read_text().splitlines())
+                    if status["Name"].strip() == "ffmpeg" and int(status["PPid"]) == os.getpid():
+                        peak = max(peak, int(status["RssAnon"].split()[0]) // 1024)
+                except (OSError, KeyError, ValueError):
+                    continue
+
+    composer.encode_clip(frames(), (1280, 720), None, tmp_path / "c.mp4", fps=24, duration=4, lighting="day",
+                         style="cinematic", preview=False)
+    assert 0 < peak < 130
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="Requires FFmpeg")
+def test_large_films_are_joined_in_rounds_of_two(tmp_path, monkeypatch):
+    clips = []
+    for i in range(5):
+        clip = tmp_path / f"{i}.mp4"
+        composer._run(["-f", "lavfi", "-i", f"color=c=0x{(i * 50):02x}8040:s=1280x720:r=24:d=2", "-f", "lavfi", "-i",
+                       f"sine=f={300 + i * 90}:d=2", "-pix_fmt", "yuv420p", str(clip)])
+        clips.append(clip)
+    calls = []
+    real = composer._run
+    monkeypatch.setattr(composer, "_run", lambda args, **kw: (calls.append(args.count("-i")), real(args, **kw))[1])
+    scenes = [{"duration": 2.0, "narration": "", "dialogue": [], "transition": "fade"} for _ in clips]
+    result = composer.assemble(clips, scenes, (1280, 720), tmp_path / "film.mp4")
+    assert max(calls) == 2 and result["duration"] == 8.0
+    assert abs(float(composer.probe(tmp_path / "film.mp4")["format"]["duration"]) - 8.0) < 0.15
+    assert composer.decode_check(tmp_path / "film.mp4") and all(c.exists() for c in clips)
+    assert not list(tmp_path.glob("*part*"))
+    reds = [f.mean(axis=(0, 1))[0] for f in composer.sample_frames(tmp_path / "film.mp4", 5, (32, 18))]
+    assert reds == sorted(reds) and reds[-1] - reds[0] > 120      # every clip is there, in order

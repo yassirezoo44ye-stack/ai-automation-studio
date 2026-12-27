@@ -1,7 +1,7 @@
 """Produce one episode of a cartoon channel, ready for the owner's approval.
 
-    python scripts/cartoon_channel.py check  channels/unsent_letters 1
-    python scripts/cartoon_channel.py render channels/unsent_letters 1 --out /tmp/ep1 [--quality preview]
+    python scripts/cartoon_channel.py check  channels/dars_alasr 1
+    python scripts/cartoon_channel.py render channels/dars_alasr 1 --out /tmp/ep1 [--quality preview]
 
 Writes the MP4, the cover and package.json (title, description, tags, checks).
 It never publishes.
@@ -11,12 +11,16 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
+import secrets
 import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+os.environ.setdefault("DATABASE_URL", "postgresql://unused@localhost/unused")   # the app checks it on import; this script never connects
+os.environ.setdefault("SESSION_SECRET", secrets.token_hex(32))
 from app.cinema import episodes, pipeline, sound  # noqa: E402
 
 
@@ -26,6 +30,7 @@ async def main() -> int:
     ap.add_argument("channel", type=Path)
     ap.add_argument("number", type=int)
     ap.add_argument("--out", type=Path, default=Path("/tmp/episode"))
+    ap.add_argument("--voices", type=Path, help="folder with recorded lines: 3-1.m4a is scene 3, line 1")
     ap.add_argument("--quality", choices=["preview", "final"], default="final")
     args = ap.parse_args()
     channel = episodes.load(args.channel / "channel.json")
@@ -42,6 +47,8 @@ async def main() -> int:
     if args.action == "check":
         print(json.dumps({"ok": True}))
         return 0
+    if args.voices:
+        print(f"{episodes.recordings(ep, args.voices)} recorded lines", file=sys.stderr)
     if sound.tts_backend() != "piper":
         print(json.dumps({"ok": False, "problems": ["the clear Arabic voice is not installed (FLOW_VOICE_MODEL)"]}))
         return 1

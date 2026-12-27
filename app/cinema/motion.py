@@ -184,7 +184,7 @@ def animate(kf: Keyframe, *, move: str, duration: float, fps: int, out_size: tup
             talking = False
             if envelope and sp.character_id in speakers:
                 idx = min(len(envelope) - 1, int(sec * 25))
-                talking = envelope[idx] > 0.25 and (i // 3) % 2 == 0
+                talking = envelope[idx] > 0.25 and int(sec * 4 + 1e-6) % 2 == 0
             src = sp.image_open if talking else sp.image
             scale = cam["zoom"] * sp.scale
             sw, sh = max(1, int(src.width * scale)), max(1, int(src.height * scale))

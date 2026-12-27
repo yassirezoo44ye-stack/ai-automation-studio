@@ -1,10 +1,12 @@
 """Flow Video API: ownership, editing, approval gating and the render queue."""
 import asyncio
+import io
 import uuid
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from PIL import Image
 
 from app.cinema import queue as cq
 from app.cinema import router as cr
@@ -130,3 +132,49 @@ async def test_character_voice_can_be_changed_by_its_owner_only(client):
         assert (await c.patch(url, json={"voice_id": "man-1"}, headers={"X-Fixture-User": OTHER})).status_code == 404
         assert len((await c.get("/api/cinema/voices")).json()) == 11
         assert (await c.get("/api/cinema/voices/nobody/sample")).status_code == 404
+
+
+def _photo(colour=(200, 30, 30)):
+    raw = io.BytesIO()
+    Image.new("RGB", (640, 360), colour).save(raw, "PNG")
+    return raw.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_scene_pictures_belong_to_their_owner(client):
+    c, store, _ = client
+    async with c:
+        p = (await c.post("/api/cinema/projects", json={"idea": "ساحة الرماد", "mode": "action", "scenes": 2,
+                                                        "use_ai_writer": False})).json()
+        base = f"/api/cinema/projects/{p['id']}"
+        ids = []
+        for _ in range(4):
+            r = await c.post(f"{base}/scenes/s1/pictures", content=_photo())
+            assert r.status_code == 201, r.text
+            ids.append(r.json()["id"])
+        assert (await c.post(f"{base}/scenes/s1/pictures", content=_photo())).status_code == 409
+        assert (await c.post(f"{base}/scenes/nope/pictures", content=_photo())).status_code == 404
+        assert (await c.post(f"{base}/scenes/s2/pictures", content=b"<script>")).status_code == 422
+        assert (await c.post(f"{base}/scenes/s2/pictures", content=b"x" * (cr.MAX_UPLOAD + 1))).status_code == 413
+        scenes = (await c.get(base)).json()["scenes"]
+        assert scenes[0]["pictures"] == ids and scenes[0]["version"] == 5 and scenes[1]["pictures"] == []
+        r = await c.get(f"{base}/pictures/{ids[0]}")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+        other = {"X-Fixture-User": OTHER}
+        assert (await c.get(f"{base}/pictures/{ids[0]}", headers=other)).status_code == 404
+        assert (await c.post(f"{base}/scenes/s2/pictures", content=_photo(), headers=other)).status_code == 404
+        assert (await c.delete(f"{base}/scenes/s1/pictures/{ids[0]}", headers=other)).status_code == 404
+        assert (await c.delete(f"{base}/scenes/s1/pictures/{ids[0]}")).status_code == 204
+        assert (await c.get(f"{base}/pictures/{ids[0]}")).status_code == 404
+        assert (await c.get(base)).json()["scenes"][0]["pictures"] == ids[1:]
+
+
+@pytest.mark.asyncio
+async def test_pictures_are_fetched_for_the_render(tmp_path):
+    store = MemoryStore()
+    state = {"id": str(uuid.uuid4()), "scenes": []}
+    await store.create(ORG, OWNER, state)
+    picture = await store.add_picture(ORG, OWNER, state["id"], b"jpeg")
+    job = cq.Job(ORG, OWNER, state["id"])
+    await cq.RenderQueue._fetch_pictures(job, store, {"scenes": [{"pictures": [picture]}, {}]}, tmp_path / "pics")
+    assert (tmp_path / "pics" / f"{picture}.jpg").read_bytes() == b"jpeg"

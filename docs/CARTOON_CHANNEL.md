@@ -2,16 +2,18 @@
 
 One JSON file per episode in, a checked video package out.
 
-- `app/cinema/cartoon.py` — vector puppets: fixed look, moods, gestures, lip sync, seven sets. CPU only, no model.
-- `app/cinema/score.py` — original background tune, synthesised.
+- `app/cinema/cartoon.py` — vector puppets: fixed look, moods, gestures, lip sync, nine sets. CPU only, no model.
+- `app/cinema/tune.py` — original background tune, synthesised.
 - `app/cinema/episodes.py` — episode checks, project, cover, YouTube text.
 - `channels/<name>/channel.json` — the recurring cast and the channel's writing rules (`bible.rules`).
 - `channels/<name>/episodes/NNN.json` — script and acting. Use `001.json` as the model.
 
 ```
-python scripts/cartoon_channel.py check  channels/unsent_letters 1
-python scripts/cartoon_channel.py render channels/unsent_letters 1 --out /tmp/ep1
+python scripts/cartoon_channel.py check  channels/dars_alasr 1
+python scripts/cartoon_channel.py render channels/dars_alasr 1 --out /tmp/ep1
 ```
+
+`--voices FOLDER` uses recorded lines instead of the generated voice (`3-1.m4a` is scene 3, line 1).
 
 `render` needs the Arabic voice (`FLOW_VOICE_MODEL`) and refuses to use the robotic one.
 `package.json` has `approved: false`. Nothing in this code publishes.

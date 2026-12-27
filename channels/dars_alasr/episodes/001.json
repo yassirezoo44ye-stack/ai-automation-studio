@@ -1,33 +1,34 @@
 {
  "number": 1,
- "slug": "the-next-room",
+ "slug": "father-without-a-face",
  "issue": "انشغال الأهل بالهاتف عن أطفالهم",
- "title": "رسالة بالبريد… إلى أبي في الغرفة المجاورة | رسالة لم تصل ١",
- "description": "طفل أرسل رسالة بالبريد إلى أبيه، مع أن أباه يسكن في الغرفة المجاورة.\nمن في الغرفة المجاورة ينتظرك الآن؟",
+ "title": "رسم أباه بلا وجه… والسبب في يده | درس العصر ١",
+ "description": "طلب الأستاذ مهله من طلابه أن يرسموا آباءهم، فرسم سالم أباه بلا وجه.\nواجب الليلة: عشر دقائق، وجهًا لوجه، بلا هاتف.",
  "tags": [
-  "رسالة لم تصل",
-  "مرسال",
+  "درس العصر",
+  "الأستاذ مهله",
   "كرتون عربي",
+  "كرتون سوداني",
   "قصص هادفة",
   "قضايا اجتماعية",
   "الأسرة",
   "تربية الأبناء",
   "إدمان الهاتف"
  ],
- "first_comment": "لو كانت عندك رسالة لم تصل، لمن تكتبها؟",
+ "first_comment": "هل ستحل واجب الليلة؟ اكتب: حاضر يا أستاذ.",
  "guests": [
   {
    "name": "الأب",
    "age": "adult",
    "gender": "male",
-   "voice": "ar+m3:p50:s162",
+   "voice": "ar+m7:p15:s148",
    "look": {
     "garment": "thobe",
     "hair": "short",
     "color": "#EFE8DA",
     "accent": "#7A4B6E",
     "beard": true,
-    "skin": "#CF9A6E"
+    "skin": "#7E5236"
    }
   },
   {
@@ -39,25 +40,25 @@
     "age": "child",
     "garment": "shirt",
     "hair": "curly",
-    "color": "#F07C3E",
-    "accent": "#FFD9A0",
-    "skin": "#D9A577"
+    "color": "#F2B33D",
+    "accent": "#FFF0C9",
+    "skin": "#84563A"
    }
   }
  ],
  "cover": {
-  "line1": "أرسلها بالبريد",
-  "line2": "إلى الغرفة المجاورة!",
+  "line1": "لماذا رسم أباه",
+  "line2": "بلا وجه؟",
   "stage": {
-   "place": "post_office",
-   "time": "night",
+   "place": "classroom",
+   "time": "evening",
    "cast": [
     {
-     "name": "مرسال",
+     "name": "الأستاذ مهله",
      "x": 0.5,
-     "y": 190,
+     "y": 210,
      "scale": 1.3,
-     "gesture": "letter",
+     "gesture": "portrait",
      "mood": "surprised"
     }
    ]
@@ -65,80 +66,131 @@
  },
  "scenes": [
   {
-   "title": "العنوان الغريب",
+   "title": "الرسمة",
    "camera": "dolly",
    "stage": {
-    "place": "post_office",
-    "time": "night",
+    "place": "classroom",
+    "time": "evening",
     "cast": [
      {
-      "name": "مرسال",
+      "name": "الأستاذ مهله",
       "x": 0.5,
-      "gesture": "letter",
+      "gesture": "portrait",
       "mood": "surprised"
      }
     ],
     "cues": [
      {
-      "who": "مرسال",
+      "who": "الأستاذ مهله",
       "line": 1,
-      "gesture": "explain",
       "mood": "worried"
      }
     ]
    },
    "dialogue": [
     {
-     "character": "مرسال",
-     "line": "رسالة إلى أبي… في الغرفة المجاورة!"
+     "character": "الأستاذ مهله",
+     "line": "طالبٌ عندي رسم أباه بلا وجه!"
     },
     {
-     "character": "مرسال",
-     "line": "لماذا يكتب طفلٌ بالبريد إلى رجلٍ يسكن معه؟",
-     "focus": 0.28
+     "character": "الأستاذ مهله",
+     "line": "رسم الثوب، ورسم اليد، ونسي الوجه.",
+     "focus": 0.25
     }
    ]
   },
   {
-   "title": "مرسال",
-   "camera": "pan",
+   "title": "السؤال",
+   "camera": "static",
    "stage": {
-    "place": "street",
-    "time": "night",
-    "banner": "رسالة لم تصل",
+    "place": "classroom",
+    "time": "evening",
     "cast": [
      {
-      "name": "مرسال",
-      "x": 0.24,
-      "scale": 0.92,
+      "name": "الأستاذ مهله",
+      "x": 0.28,
+      "scale": 0.95,
+      "gesture": "portrait",
+      "mood": "worried",
       "facing": 0.7
+     },
+     {
+      "name": "سالم",
+      "x": 0.77,
+      "mood": "sad",
+      "facing": -0.6
      }
     ],
     "cues": [
      {
-      "who": "مرسال",
-      "line": 0,
-      "delay": -0.2,
-      "x": 0.56
-     },
-     {
-      "who": "مرسال",
-      "line": 0,
-      "delay": 1.9,
-      "gesture": "heart",
-      "facing": 0
+      "who": "سالم",
+      "line": 1,
+      "gesture": "explain"
      }
     ]
    },
    "dialogue": [
     {
-     "character": "مرسال",
-     "line": "أنا مرسال. أوصل الرسائل التي لم يجرؤ أصحابها على إرسالها."
+     "character": "الأستاذ مهله",
+     "line": "أين وجه أبيك يا سالم؟"
+    },
+    {
+     "character": "سالم",
+     "line": "لا أراه يا أستاذ. الهاتف دائمًا أمامه.",
+     "focus": 0.3
     }
    ]
   },
   {
-   "title": "الرسمة",
+   "title": "درس العصر",
+   "camera": "pan",
+   "stage": {
+    "place": "street",
+    "time": "evening",
+    "banner": "درس العصر",
+    "cast": [
+     {
+      "name": "الأستاذ مهله",
+      "x": 0.22,
+      "scale": 0.95,
+      "facing": 0.7
+     }
+    ],
+    "cues": [
+     {
+      "who": "الأستاذ مهله",
+      "line": 0,
+      "delay": -0.3,
+      "x": 0.54
+     },
+     {
+      "who": "الأستاذ مهله",
+      "line": 0,
+      "delay": 2.0,
+      "gesture": "wave",
+      "mood": "happy",
+      "facing": 0
+     },
+     {
+      "who": "الأستاذ مهله",
+      "line": 1,
+      "gesture": "explain"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "الأستاذ مهله",
+     "line": "أنا الأستاذ مهله، وهذا درس العصر."
+    },
+    {
+     "character": "الأستاذ مهله",
+     "line": "درسٌ لن تجده في الكتاب."
+    }
+   ]
+  },
+  {
+   "title": "انظر ماذا رسمت",
    "camera": "static",
    "stage": {
     "place": "living_room",
@@ -172,7 +224,7 @@
    "dialogue": [
     {
      "character": "سالم",
-     "line": "أبي، انظر ماذا رسمت!",
+     "line": "انظر يا أبي ماذا رسمت!",
      "focus": 0.3
     },
     {
@@ -222,52 +274,20 @@
    "dialogue": [
     {
      "character": "سالم",
-     "line": "أبي، اليوم في المدرسة…"
+     "line": "حدث شيءٌ اليوم في المدرسة يا أبي."
     },
     {
      "character": "الأب",
      "line": "لحظة واحدة فقط."
     },
     {
-     "character": "مرسال",
+     "character": "الأستاذ مهله",
      "line": "وكبرت اللحظة، حتى صارت شهرًا."
     }
    ]
   },
   {
-   "title": "القلم",
-   "camera": "dolly",
-   "stage": {
-    "place": "bedroom",
-    "time": "night",
-    "cast": [
-     {
-      "name": "سالم",
-      "x": 0.5,
-      "y": -70,
-      "seated": true,
-      "gesture": "write",
-      "mood": "sad"
-     }
-    ],
-    "cues": [
-     {
-      "who": "سالم",
-      "line": 0,
-      "delay": 1.6,
-      "mood": "neutral"
-     }
-    ]
-   },
-   "dialogue": [
-    {
-     "character": "مرسال",
-     "line": "فأخذ سالم ورقةً، وكتب ما لم يسمعه أحد."
-    }
-   ]
-  },
-  {
-   "title": "الباب",
+   "title": "واجب سالم",
    "camera": "static",
    "stage": {
     "place": "street",
@@ -282,11 +302,10 @@
       "facing": -0.6
      },
      {
-      "name": "مرسال",
+      "name": "الأستاذ مهله",
       "x": 0.25,
-      "scale": 0.82,
-      "gesture": "offer",
-      "mood": "neutral",
+      "scale": 0.84,
+      "gesture": "portrait",
       "facing": 0.8
      }
     ],
@@ -299,48 +318,48 @@
       "facing": -0.8
      },
      {
-      "who": "مرسال",
+      "who": "الأستاذ مهله",
       "line": 2,
-      "mood": "happy"
+      "mood": "sad"
      }
     ]
    },
    "dialogue": [
     {
-     "character": "مرسال",
-     "line": "بريدٌ لك يا سيدي."
+     "character": "الأستاذ مهله",
+     "line": "هذا واجب سالم يا أبا سالم."
     },
     {
      "character": "الأب",
-     "line": "ممن؟",
+     "line": "ومن هذا الرجل؟",
      "focus": 0.2
     },
     {
-     "character": "مرسال",
-     "line": "من رجلٍ صغير، يسكن في الغرفة المجاورة."
+     "character": "الأستاذ مهله",
+     "line": "هكذا يراك ابنك سالم.",
+     "focus": 0.2
     }
    ]
   },
   {
-   "title": "الرسالة",
+   "title": "بلا وجه",
    "camera": "dolly",
    "stage": {
-    "place": "letter",
-    "text": "أبي العزيز، رسمتك سبع مرات. وفي كل مرة رسمت الهاتف في يدك، لأني نسيت شكل يدك من دونه."
+    "place": "drawing"
    },
    "dialogue": [
     {
      "character": "سالم",
-     "line": "أبي العزيز، رسمتك سبع مرات."
+     "line": "رسمت يديه، وثوبه، وهاتفه."
     },
     {
      "character": "سالم",
-     "line": "وفي كل مرة رسمت الهاتف في يدك، لأني نسيت شكل يدك من دونه."
+     "line": "ولم أعرف كيف أرسم عينيه."
     }
    ]
   },
   {
-   "title": "اليد الفارغة",
+   "title": "على مهلك",
    "camera": "static",
    "stage": {
     "place": "bedroom",
@@ -358,7 +377,6 @@
       "name": "الأب",
       "x": 0.22,
       "scale": 0.95,
-      "gesture": "idle",
       "mood": "sad",
       "facing": 0.7
      }
@@ -367,7 +385,7 @@
      {
       "who": "الأب",
       "line": 0,
-      "gesture": "reach"
+      "gesture": "heart"
      },
      {
       "who": "سالم",
@@ -387,90 +405,67 @@
       "who": "الأب",
       "line": 1,
       "delay": 0.8,
-      "mood": "happy"
+      "mood": "happy",
+      "gesture": "idle"
      }
     ]
    },
    "dialogue": [
     {
      "character": "الأب",
-     "line": "سالم، هذه يدي. ارسمها كما هي.",
+     "line": "هذا وجهي يا سالم. ارسمه على مهلك.",
      "focus": 0.08
     },
     {
      "character": "سالم",
-     "line": "ابقَ هكذا، ولا تتحرك!",
+     "line": "لا تتحرك يا أبي، وابتسم!",
      "focus": 0.3
     }
    ]
   },
   {
-   "title": "السؤال",
+   "title": "واجب الليلة",
    "camera": "dolly",
-   "transition": "fade",
+   "transition": "fadeblack",
    "stage": {
-    "place": "street",
-    "time": "night",
+    "place": "classroom",
+    "time": "evening",
     "cast": [
      {
-      "name": "مرسال",
+      "name": "الأستاذ مهله",
       "x": 0.5,
-      "scale": 0.95,
       "gesture": "explain",
       "mood": "happy"
      }
     ],
     "cues": [
      {
-      "who": "مرسال",
+      "who": "الأستاذ مهله",
       "line": 1,
       "gesture": "heart",
       "mood": "neutral"
+     },
+     {
+      "who": "الأستاذ مهله",
+      "line": 2,
+      "gesture": "wave",
+      "mood": "happy"
      }
     ]
    },
    "dialogue": [
     {
-     "character": "مرسال",
-     "line": "وصلت الرسالة."
+     "character": "الأستاذ مهله",
+     "line": "سلّمني سالم الواجب كاملًا."
     },
     {
-     "character": "مرسال",
-     "line": "والآن أخبرني، من ينتظرك أنت في الغرفة المجاورة؟",
+     "character": "الأستاذ مهله",
+     "line": "وواجبك الليلة: عشر دقائق، وجهًا لوجه، بلا هاتف.",
      "focus": 0.3
-    }
-   ]
-  },
-  {
-   "title": "رسالة مرسال",
-   "camera": "close_up",
-   "transition": "fadeblack",
-   "stage": {
-    "place": "post_office",
-    "time": "night",
-    "cast": [
-     {
-      "name": "مرسال",
-      "x": 0.5,
-      "gesture": "pocket",
-      "mood": "sad"
-     }
-    ],
-    "cues": [
-     {
-      "who": "مرسال",
-      "line": 0,
-      "delay": 2.4,
-      "gesture": "heart",
-      "mood": "worried"
-     }
-    ]
-   },
-   "dialogue": [
+    },
     {
-     "character": "مرسال",
-     "line": "أما رسالتي أنا، فليس الليلة.",
-     "focus": 0.22
+     "character": "الأستاذ مهله",
+     "line": "انتهى درس العصر."
     }
    ]
   }

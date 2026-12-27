@@ -17,8 +17,9 @@ from app.cinema.story import build_character
 
 SIZE = (1080, 1920)
 MAX_SECONDS = 175.0            # a YouTube Short may last three minutes
-SPOKEN_PER_SECOND = 11.0
+SPOKEN_PER_SECOND = 8.4      # unhurried; faster speech is harder to understand
 SIMILAR = 0.45
+AUDIO = {".wav", ".m4a", ".mp3", ".aac", ".ogg", ".opus", ".flac"}
 CAMERAS = {"static", "pan", "dolly", "zoom", "wide", "close_up", "tracking"}
 _WORD = re.compile(r"[\u0621-\u064a]+")
 _MARKS = re.compile("[\u064b-\u0652]")
@@ -34,6 +35,18 @@ class EpisodeError(ValueError):
 
 def load(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def recordings(ep: dict[str, Any], folder: Path) -> int:
+    """Use the owner's own voice where a file is named after its line: ``3-1.m4a`` is scene 3, line 1."""
+    found = 0
+    for i, scene in enumerate(ep["scenes"], 1):
+        for k, line in enumerate(scene["dialogue"], 1):
+            match = next((p for p in sorted(folder.glob(f"{i}-{k}.*")) if p.suffix.lower() in AUDIO), None)
+            if match:
+                line["recording"] = str(match.resolve())
+                found += 1
+    return found
 
 
 def spoken_text(ep: dict[str, Any]) -> str:

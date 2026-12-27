@@ -40,7 +40,7 @@ def check_scene(scene: dict[str, Any], clip: Path, size: tuple[int, int], audio:
     temporal = vision.temporal(frames)
     if scene.get("camera") != "static" and temporal.get("frozen_ratio", 0) > 0.85:
         issues.append("picture does not move although the shot has camera motion")
-    if temporal.get("flicker", 0) > 12:
+    if temporal.get("flicker", 0) > 12 and not scene.get("shots"):   # an action scene cuts between pictures
         issues.append(f"brightness flicker {temporal['flicker']}")
     sharp = float(np.median([r["sharpness"] for r in frame_reports])) if frame_reports else 0.0
     if sharp < 3:

@@ -23,9 +23,9 @@ STAGE_H = 1000.0
 MARGIN = 0.16          # extra background around the frame for camera moves
 FPS = 24
 
-GARMENTS = ("coat", "thobe", "shirt", "dress")
+GARMENTS = ("coat", "thobe", "shirt", "collar", "dress")
 HAIR = ("short", "curly", "bald", "long", "scarf")
-PLACES = ("post_office", "street", "living_room", "dining", "bedroom", "park", "letter")
+PLACES = ("post_office", "street", "living_room", "dining", "bedroom", "park", "classroom", "letter", "drawing")
 TIMES = ("day", "evening", "night")
 MOODS: dict[str, dict[str, float]] = {
     # brow: inner end up (+) or down (-); lift: whole brow; smile: mouth corners; lid: how closed
@@ -46,6 +46,7 @@ GESTURES: dict[str, dict[str, Any]] = {
     "offer": {"l": (-98, -200), "r": (158, -300), "prop": "envelope"},
     "phone": {"l": (-60, -225), "r": (40, -300), "prop": "phone", "gaze": (0.25, 0.85)},
     "drawing": {"l": (-52, -270), "r": (52, -270), "prop": "drawing"},
+    "portrait": {"l": (-52, -270), "r": (52, -270), "prop": "portrait"},
     "heart": {"l": (-98, -200), "r": (6, -315)},
     "wave": {"l": (-98, -200), "r": (138, -430), "sway": 26},
     "reach": {"l": (-98, -200), "r": (165, -270)},
@@ -140,7 +141,7 @@ def clean_look(raw: dict[str, Any] | None, palette: list[str] | None = None) -> 
         "color": color("color", pal[0]), "accent": color("accent", pal[1]),
         "skin": color("skin", "#D9A06B"), "hair_color": color("hair_color", "#2F2430"),
         "cap": bool(raw.get("cap")), "satchel": bool(raw.get("satchel")), "glasses": bool(raw.get("glasses")),
-        "mustache": bool(raw.get("mustache")), "beard": bool(raw.get("beard")),
+        "mustache": bool(raw.get("mustache")), "slim": bool(raw.get("slim")), "glasses_color": color("glasses_color", INK), "beard": bool(raw.get("beard")),
     }
 
 
@@ -170,10 +171,60 @@ def _arm(c, shoulder: tuple[float, float], hand: tuple[float, float], side: int,
         c.stroke()
 
 
+def _child_drawing(c, progress: float = 1.0) -> None:
+    """Salem's crayon picture of his father: every detail, and no face."""
+    c.rectangle(-330, -260, 660, 520)
+    _paint(c, "#FFF8E7", 9)
+    c.set_line_cap(cairo.LINE_CAP_ROUND)
+    _ellipse(c, 250, -190, 34, 34)
+    _paint(c, "#F5C044", 0)
+    for i in range(6):
+        a = i * math.pi / 3 + 0.3
+        _line(c, [(250 + math.cos(a) * 46, -190 + math.sin(a) * 46), (250 + math.cos(a) * 62, -190 + math.sin(a) * 62)], "#F5C044", 8)
+    _line(c, [(-300, 214), (-120, 206), (60, 216), (300, 208)], "#5BA665", 13)
+    # the father
+    c.move_to(-130, -52)
+    c.line_to(-182, 196)
+    c.line_to(22, 196)
+    c.line_to(-32, -52)
+    c.close_path()
+    _paint(c, "#A9D3E8", 9)
+    _line(c, [(-128, -30), (-214, 60)], INK, 11)
+    _line(c, [(-34, -30), (42, 8)], INK, 11)
+    _ellipse(c, -80, -128, 70, 76)
+    _paint(c, "#FFF8E7", 9)
+    if progress >= 1.0:
+        _round_rect(c, 26, -66, 50, 84, 9)
+        _paint(c, "#23202C", 6)
+        _round_rect(c, 34, -56, 34, 62, 5)
+        _paint(c, "#7FC8F2", 0)
+    # the boy, with a smile
+    c.move_to(176, 78)
+    c.line_to(150, 200)
+    c.line_to(246, 200)
+    c.line_to(222, 78)
+    c.close_path()
+    _paint(c, "#F07C3E", 8)
+    _ellipse(c, 199, 34, 42, 44)
+    _paint(c, "#FFF8E7", 8)
+    for s in (-1, 1):
+        _ellipse(c, 199 + s * 15, 26, 5, 6)
+        _paint(c, INK, 0)
+    c.move_to(180, 46)
+    c.curve_to(190, 60, 208, 60, 218, 46)
+    _src(c, INK)
+    c.set_line_width(6)
+    c.stroke()
+
+
 def _prop(c, prop: str, hands: tuple[tuple[float, float], tuple[float, float]], accent: str, side: int) -> None:
     (lx, ly), (rx, ry) = hands
     c.save()
-    if prop in ("letter", "drawing"):
+    if prop == "portrait":
+        c.translate((lx + rx) / 2, (ly + ry) / 2 - 30)
+        c.scale(0.2, 0.2)
+        _child_drawing(c)
+    elif prop in ("letter", "drawing"):
         c.translate((lx + rx) / 2, (ly + ry) / 2 - 22)
         w, h = (100, 74) if prop == "letter" else (128, 96)
         c.rectangle(-w / 2, -h / 2, w, h)
@@ -230,6 +281,8 @@ def draw_character(c, look: dict[str, Any], pose: dict[str, Any]) -> None:
     c.set_line_cap(cairo.LINE_CAP_ROUND)
     if child:
         c.scale(0.66, 0.66)
+    elif look["slim"]:
+        c.scale(0.94, 1.0)
     # shadow
     if not seated:
         _ellipse(c, 0, 2, 118, 15)
@@ -261,13 +314,13 @@ def draw_character(c, look: dict[str, Any], pose: dict[str, Any]) -> None:
     back = lh if side > 0 else rh
     back_side = -side
     front_props = pose.get("prop")
-    both = front_props in ("letter", "drawing")
+    both = front_props in ("letter", "drawing", "portrait")
     sleeve = main
     if not both:
         _arm(c, (back_side * shoulder_w, -372), tuple(back), back_side, sleeve, skin, arm_w)
     # body
-    hem = {"coat": -72, "thobe": -34, "shirt": -112, "dress": -48}[look["garment"]]
-    flare = {"coat": 112, "thobe": 100, "shirt": 86, "dress": 128}[look["garment"]] + (8 if elder else 0)
+    hem = {"coat": -72, "thobe": -34, "shirt": -112, "collar": -118, "dress": -48}[look["garment"]]
+    flare = {"coat": 112, "thobe": 100, "shirt": 86, "collar": 84, "dress": 128}[look["garment"]] + (8 if elder else 0)
     if seated:
         hem = max(hem, -90)
     c.move_to(-shoulder_w - 14, -372)
@@ -299,6 +352,21 @@ def draw_character(c, look: dict[str, Any], pose: dict[str, Any]) -> None:
         for y in (-390, -350, -310):
             _ellipse(c, cx, y, 4.5, 4.5)
             _paint(c, shade(main, -0.35), 0)
+    elif look["garment"] == "collar":
+        _line(c, [(cx, -400), (cx, hem + 14)], shade(main, -0.3), 4)
+        for y in (-340, -285, -230, -175):
+            _ellipse(c, cx, y, 5, 5)
+            _paint(c, shade(main, 0.6), 2.5)
+        for s in (-1, 1):
+            c.move_to(cx, -388)
+            c.line_to(cx + s * 50, -432)
+            c.line_to(cx + s * 60, -376)
+            c.line_to(cx + s * 26, -350)
+            c.close_path()
+            _paint(c, shade(main, 0.18), 4)
+        _round_rect(c, 26, -318, 38, 40, 6)
+        _paint(c, shade(main, -0.08), 3.5)
+        _line(c, [(46, -300), (46, -338)], accent, 7)
     elif look["garment"] == "shirt":
         for y in (-300, -240):
             c.rectangle(-140, y, 280, 24)
@@ -378,9 +446,14 @@ def _head(c, look: dict[str, Any], pose: dict[str, Any], face: float, side: int)
         _ellipse(c, fx + s * 52, 36, 21, 14)
         _paint(c, "#E8745A", 0, 0.32)
     if look["beard"]:
-        c.move_to(-rx - 10, 4)
-        c.curve_to(-58 + fx * 0.6, 34, -44 + fx, 26, fx, 30)
-        c.curve_to(44 + fx, 26, 58 + fx * 0.6, 34, rx + 10, 4)
+        if look["slim"]:           # a neat, short beard along the jaw
+            c.move_to(-rx - 10, 14)
+            c.curve_to(-70 + fx * 0.5, 60, -46 + fx, 74, fx, 72)
+            c.curve_to(46 + fx, 74, 70 + fx * 0.5, 60, rx + 10, 14)
+        else:
+            c.move_to(-rx - 10, 4)
+            c.curve_to(-58 + fx * 0.6, 34, -44 + fx, 26, fx, 30)
+            c.curve_to(44 + fx, 26, 58 + fx * 0.6, 34, rx + 10, 4)
         c.line_to(rx + 10, 120)
         c.line_to(-rx - 10, 120)
         _paint(c, hair, 0)
@@ -422,10 +495,12 @@ def _head(c, look: dict[str, Any], pose: dict[str, Any], face: float, side: int)
     if look["glasses"]:
         for s in (-1, 1):
             _ellipse(c, fx + s * 34, -6, 30, 32)
-            _src(c, INK)
-            c.set_line_width(5)
-            c.stroke()
-        _line(c, [(fx - 5, -8), (fx + 5, -8)], INK, 5)
+            for col, w in ((INK, 12), (look["glasses_color"], 7)):
+                _src(c, col)
+                c.set_line_width(w)
+                c.stroke_preserve()
+            c.new_path()
+        _line(c, [(fx - 5, -8), (fx + 5, -8)], INK, 8)
     # mouth (drawn before the moustache)
     smile = float(pose.get("smile", 0.0))
     my = 58.0 if look["mustache"] else 50.0
@@ -443,13 +518,13 @@ def _head(c, look: dict[str, Any], pose: dict[str, Any], face: float, side: int)
         _paint(c, "#E2766F", 0)
         c.restore()
         _ellipse(c, mx, my, w, h)
-        _src(c, shade(skin, -0.12) if look["beard"] else INK)
+        _src(c, shade(skin, -0.12) if look["beard"] and not look["slim"] else INK)
         c.set_line_width(4)
         c.stroke()
     else:
         c.move_to(mx - 23, my - smile * 6)
         c.curve_to(mx - 10, my + smile * 10, mx + 10, my + smile * 10, mx + 23, my - smile * 6)
-        _src(c, shade(skin, -0.12) if look["beard"] else INK)
+        _src(c, shade(skin, -0.12) if look["beard"] and not look["slim"] else INK)
         c.set_line_width(5)
         c.stroke()
     if look["mustache"]:           # the silhouette mark: a wide winged moustache
@@ -782,6 +857,55 @@ def paint_place(c, place: str, time: str, width: float, seed: int = 0) -> None:
             for i, col in enumerate(("#C8452F", "#3F7CAC", "#F5C044", "#5BA665")):
                 c.rectangle(mid + width * 0.2 + 12 + i * 20, 440 - 58 - (i % 2) * 10, 18, 58 + (i % 2) * 10)
                 _paint(c, col, 3.5)
+    elif place == "classroom":
+        _room(c, x0, x1, time)
+        c.rectangle(mid - width * 0.44, 130, width * 0.88, 330)
+        _paint(c, "#A66B45")
+        c.rectangle(mid - width * 0.44 + 14, 144, width * 0.88 - 28, 302)
+        _paint(c, "#2F6B57", 4)
+        for i, (a, b) in enumerate(((-0.36, 0.30), (-0.36, 0.12), (-0.36, 0.22))):      # chalk marks, not words
+            _line(c, [(mid - a * width, 192 + i * 34), (mid - b * width, 192 + i * 34)], "#8FB8A5", 5)
+        _ellipse(c, mid - width * 0.3, 222, 34, 34)
+        _src(c, "#CFE3D8")
+        c.set_line_width(5)
+        c.stroke()
+        c.rectangle(mid - width * 0.3, 452, width * 0.6, 14)
+        _paint(c, "#C98F5E", 4)
+        for i in range(3):
+            c.rectangle(mid - 60 + i * 34, 444, 24, 8)
+            _paint(c, ("#FFFFFF", "#F5C044", "#F0B9A0")[i], 2.5)
+        _ellipse(c, mid, 40, 46, 46)                    # four o'clock: the afternoon lesson
+        _paint(c, "#FFF8E7", 7)
+        _line(c, [(mid, 40), (mid, 10)], INK, 6)
+        _line(c, [(mid, 40), (mid + 20, 52)], INK, 7)
+        if time == "evening":                           # low sun through a window
+            c.move_to(x0, 200)
+            c.line_to(x1, 640)
+            c.line_to(x1, 860)
+            c.line_to(x0, 420)
+            c.close_path()
+            _paint(c, "#FFD98A", 0, 0.16)
+        _plant(c, mid + width * 0.44, 800, 1.1)
+    elif place == "drawing":
+        _vgrad(c, x0, -200, x1 - x0, 1400, "#B98256", "#8C5A3C")
+        for i in range(9):
+            _line(c, [(x0, -120 + i * 150), (x1, -112 + i * 150)], "#7A4B32", 5)
+        _glow(c, mid, 420, 620, "#FFE0A0", 0.4)
+        c.save()
+        c.translate(mid, 420)
+        c.rotate(-0.03)
+        c.scale(min(width * 0.92, 700) / 660, min(width * 0.92, 700) / 660)
+        c.rectangle(-318, -246, 660, 520)
+        _paint(c, "#000000", 0, 0.25)
+        _child_drawing(c)
+        c.restore()
+        for i, col in enumerate(("#C8452F", "#3F7CAC", "#5BA665", "#F5C044")):
+            c.save()
+            c.translate(mid - 130 + i * 80, 720 + (i % 2) * 22)
+            c.rotate((-0.5, 0.25, -0.15, 0.6)[i])
+            _round_rect(c, -9, -52, 18, 92, 5)
+            _paint(c, col, 4)
+            c.restore()
     elif place == "letter":
         _vgrad(c, x0, -200, x1 - x0, 1400, "#6E4630", "#4A2E28")
         for i in range(9):
@@ -955,7 +1079,7 @@ def spoken(scene: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 _PLACE_WORDS = (
-    ("post_office", r"post office|مكتب البريد|بريد"), ("dining", r"dinner|dining|meal|kitchen|عشاء|غداء|سفرة|مائدة|مطبخ"),
+    ("classroom", r"class|school|teacher|مدرسة|فصل|معلم|أستاذ"), ("post_office", r"post office|مكتب البريد|بريد"), ("dining", r"dinner|dining|meal|kitchen|عشاء|غداء|سفرة|مائدة|مطبخ"),
     ("bedroom", r"bedroom|desk|homework|غرفة نوم|غرفته|غرفتها|واجب"), ("living_room", r"living|sofa|home|house|room|بيت|منزل|صالة|مجلس|غرفة"),
     ("park", r"park|garden|playground|حديقة|ملعب"),
 )
