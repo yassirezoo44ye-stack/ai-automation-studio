@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterator
 
-from app.cinema import acting, action, composer, quality, score, sound, upscale, vision
+from app.cinema import acting, action, cartoon, composer, quality, score, sound, tune, upscale, vision
 from app.cinema.generator import Keyframe, ProceduralGenerator, character_sheet, paint_character, pick_image_generator
 from app.cinema.model_lab import record_benchmark
 from app.cinema.motion import animate, grey, interpolate, track_motion
@@ -140,6 +140,14 @@ def estimate(state: dict[str, Any]) -> dict[str, Any]:
     return est
 
 
+def _music(state: dict[str, Any], ctx: RenderContext) -> Path | None:
+    """Flow's own background tune, for cartoons."""
+    if state["storyboard"]["render_style"] != "cartoon":
+        return None
+    seconds = sum(float(s["duration"]) for s in state["scenes"])
+    return tune.compose(seconds, ctx.workdir / "music.wav", seed=int(state.get("series", {}).get("episode", 1)))
+
+
 def _approved(state: dict[str, Any], est: dict[str, Any]) -> bool:
     if not est.get("needs_approval"):
         return True
@@ -220,7 +228,9 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     chars = state["characters"]
     style = state["storyboard"]["render_style"]
     metrics: dict[str, Any] = {}
-    notes = []
+    notes: list[str] = []
+    if style == "cartoon":
+        return _produce_cartoon(state, scene, ctx, size, lines, work)
     pictures = _pictures(scene, ctx)
     fight = state["mode"] == "action"
     with measure(metrics, "keyframe"):
@@ -299,6 +309,30 @@ def _produce_scene(state: dict[str, Any], scene: dict[str, Any], ctx: RenderCont
     qa["metrics"]["motion_tracking"] = tracking
     return {"clip": str(clip), "keyframe": str(work / "keyframe.png"), "audio": {k: v for k, v in audio.items() if k != "envelope"},
             "qa": qa, "metrics": metrics, "notes": notes, "generator": kf.generator, "fps": fps, "frames": count}
+
+
+def _produce_cartoon(state: dict[str, Any], scene: dict[str, Any], ctx: RenderContext, size: tuple[int, int],
+                     lines: dict[str, Any], work: Path) -> dict[str, Any]:
+    """Blocking: voice mix → acted puppet animation → encode → QA for one cartoon scene."""
+    from PIL import Image  # noqa: PLC0415
+
+    metrics: dict[str, Any] = {}
+    with measure(metrics, "voice_mix"):
+        audio = sound.mix_scene(scene, lines, work)
+    for turn, line in zip(audio["turns"], cartoon.spoken(scene)):
+        turn["focus"] = float(line.get("focus", 0.0))
+    engine = cartoon.CartoonEngine(scene, state["characters"], size, audio)
+    Image.fromarray(engine.frame(float(scene["duration"]) / 2)).save(work / "keyframe.png")
+    fps = 12 if ctx.quality == "preview" else cartoon.FPS
+    clip = work / f"clip-v{scene.get('version', 1)}.mp4"
+    with measure(metrics, "motion_and_encode"):
+        composer.encode_clip(engine.frames(fps), size, Path(audio["path"]), clip, fps=fps,
+                             duration=float(scene["duration"]), lighting=scene["lighting"], style="cartoon",
+                             preview=ctx.quality == "preview")
+    qa = quality.check_scene(scene, clip, size, audio)
+    return {"clip": str(clip), "keyframe": str(work / "keyframe.png"),
+            "audio": {k: v for k, v in audio.items() if k != "envelope"}, "qa": qa, "metrics": metrics, "notes": [],
+            "generator": engine.id, "fps": fps, "frames": int(round(float(scene["duration"]) * fps))}
 
 
 async def _collect_takes(state: dict[str, Any], ctx: RenderContext) -> None:
@@ -412,6 +446,10 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
             (ctx.workdir / "characters").mkdir(exist_ok=True)
             for ch in state["characters"]:
                 sheet = ctx.workdir / "characters" / f"{ch['id']}.png"
+                if state["storyboard"]["render_style"] == "cartoon":
+                    cartoon.sheet(ch).save(sheet)      # the rig cannot drift, so there is nothing to compare
+                    ch["sheet"] = str(sheet)
+                    continue
                 character_sheet(ch, style=state["storyboard"]["render_style"]).save(sheet)
                 ch["sheet"] = str(sheet)
                 import numpy as np  # noqa: PLC0415
@@ -512,6 +550,8 @@ async def render(state: dict[str, Any], ctx: RenderContext, *, only: set[str] | 
             music = ctx.workdir / "music.wav"
             await asyncio.to_thread(score.music, state["scenes"], composer.start_times(state["scenes"]),
                                     state["duration"], music)
+        else:
+            music = await asyncio.to_thread(_music, state, ctx)
         with measure(m, "editing"):
             result = await asyncio.to_thread(composer.assemble, [Path(s["clip"]) for s in state["scenes"]],
                                              state["scenes"], size, out_path,

@@ -1,0 +1,473 @@
+{
+ "number": 1,
+ "slug": "father-without-a-face",
+ "issue": "انشغال الأهل بالهاتف عن أطفالهم",
+ "title": "رسم أباه بلا وجه… والسبب في يده | درس العصر ١",
+ "description": "طلب الأستاذ مهله من طلابه أن يرسموا آباءهم، فرسم سالم أباه بلا وجه.\nواجب الليلة: عشر دقائق، وجهًا لوجه، بلا هاتف.",
+ "tags": [
+  "درس العصر",
+  "الأستاذ مهله",
+  "كرتون عربي",
+  "كرتون سوداني",
+  "قصص هادفة",
+  "قضايا اجتماعية",
+  "الأسرة",
+  "تربية الأبناء",
+  "إدمان الهاتف"
+ ],
+ "first_comment": "هل ستحل واجب الليلة؟ اكتب: حاضر يا أستاذ.",
+ "guests": [
+  {
+   "name": "الأب",
+   "age": "adult",
+   "gender": "male",
+   "voice": "ar+m7:p15:s148",
+   "look": {
+    "garment": "thobe",
+    "hair": "short",
+    "color": "#EFE8DA",
+    "accent": "#7A4B6E",
+    "beard": true,
+    "skin": "#7E5236"
+   }
+  },
+  {
+   "name": "سالم",
+   "age": "child",
+   "gender": "male",
+   "voice": "ar+f4:p75:s176",
+   "look": {
+    "age": "child",
+    "garment": "shirt",
+    "hair": "curly",
+    "color": "#F2B33D",
+    "accent": "#FFF0C9",
+    "skin": "#84563A"
+   }
+  }
+ ],
+ "cover": {
+  "line1": "لماذا رسم أباه",
+  "line2": "بلا وجه؟",
+  "stage": {
+   "place": "classroom",
+   "time": "evening",
+   "cast": [
+    {
+     "name": "الأستاذ مهله",
+     "x": 0.5,
+     "y": 210,
+     "scale": 1.3,
+     "gesture": "portrait",
+     "mood": "surprised"
+    }
+   ]
+  }
+ },
+ "scenes": [
+  {
+   "title": "الرسمة",
+   "camera": "dolly",
+   "stage": {
+    "place": "classroom",
+    "time": "evening",
+    "cast": [
+     {
+      "name": "الأستاذ مهله",
+      "x": 0.5,
+      "gesture": "portrait",
+      "mood": "surprised"
+     }
+    ],
+    "cues": [
+     {
+      "who": "الأستاذ مهله",
+      "line": 1,
+      "mood": "worried"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "الأستاذ مهله",
+     "line": "طالبٌ عندي رسم أباه بلا وجه!"
+    },
+    {
+     "character": "الأستاذ مهله",
+     "line": "رسم الثوب، ورسم اليد، ونسي الوجه.",
+     "focus": 0.25
+    }
+   ]
+  },
+  {
+   "title": "السؤال",
+   "camera": "static",
+   "stage": {
+    "place": "classroom",
+    "time": "evening",
+    "cast": [
+     {
+      "name": "الأستاذ مهله",
+      "x": 0.28,
+      "scale": 0.95,
+      "gesture": "portrait",
+      "mood": "worried",
+      "facing": 0.7
+     },
+     {
+      "name": "سالم",
+      "x": 0.77,
+      "mood": "sad",
+      "facing": -0.6
+     }
+    ],
+    "cues": [
+     {
+      "who": "سالم",
+      "line": 1,
+      "gesture": "explain"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "الأستاذ مهله",
+     "line": "أين وجه أبيك يا سالم؟"
+    },
+    {
+     "character": "سالم",
+     "line": "لا أراه يا أستاذ. الهاتف دائمًا أمامه.",
+     "focus": 0.3
+    }
+   ]
+  },
+  {
+   "title": "درس العصر",
+   "camera": "pan",
+   "stage": {
+    "place": "street",
+    "time": "evening",
+    "banner": "درس العصر",
+    "cast": [
+     {
+      "name": "الأستاذ مهله",
+      "x": 0.22,
+      "scale": 0.95,
+      "facing": 0.7
+     }
+    ],
+    "cues": [
+     {
+      "who": "الأستاذ مهله",
+      "line": 0,
+      "delay": -0.3,
+      "x": 0.54
+     },
+     {
+      "who": "الأستاذ مهله",
+      "line": 0,
+      "delay": 2.0,
+      "gesture": "wave",
+      "mood": "happy",
+      "facing": 0
+     },
+     {
+      "who": "الأستاذ مهله",
+      "line": 1,
+      "gesture": "explain"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "الأستاذ مهله",
+     "line": "أنا الأستاذ مهله، وهذا درس العصر."
+    },
+    {
+     "character": "الأستاذ مهله",
+     "line": "درسٌ لن تجده في الكتاب."
+    }
+   ]
+  },
+  {
+   "title": "انظر ماذا رسمت",
+   "camera": "static",
+   "stage": {
+    "place": "living_room",
+    "time": "evening",
+    "cast": [
+     {
+      "name": "الأب",
+      "x": 0.29,
+      "scale": 0.95,
+      "gesture": "phone",
+      "mood": "bored",
+      "facing": 0.2
+     },
+     {
+      "name": "سالم",
+      "x": 0.76,
+      "gesture": "drawing",
+      "mood": "happy",
+      "facing": -0.8
+     }
+    ],
+    "cues": [
+     {
+      "who": "سالم",
+      "line": 1,
+      "mood": "sad",
+      "delay": 0.7
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "سالم",
+     "line": "انظر يا أبي ماذا رسمت!",
+     "focus": 0.3
+    },
+    {
+     "character": "الأب",
+     "line": "جميل، جميل. لاحقًا يا سالم.",
+     "focus": 0.25
+    }
+   ]
+  },
+  {
+   "title": "العشاء",
+   "camera": "static",
+   "stage": {
+    "place": "dining",
+    "time": "night",
+    "cast": [
+     {
+      "name": "الأب",
+      "x": 0.28,
+      "y": -30,
+      "scale": 0.95,
+      "seated": true,
+      "gesture": "phone",
+      "mood": "bored",
+      "facing": 0.2
+     },
+     {
+      "name": "سالم",
+      "x": 0.75,
+      "y": -45,
+      "seated": true,
+      "gesture": "explain",
+      "mood": "happy",
+      "facing": -0.8
+     }
+    ],
+    "cues": [
+     {
+      "who": "سالم",
+      "line": 1,
+      "gesture": "idle",
+      "mood": "sad",
+      "facing": -0.2
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "سالم",
+     "line": "حدث شيءٌ اليوم في المدرسة يا أبي."
+    },
+    {
+     "character": "الأب",
+     "line": "لحظة واحدة فقط."
+    },
+    {
+     "character": "الأستاذ مهله",
+     "line": "وكبرت اللحظة، حتى صارت شهرًا."
+    }
+   ]
+  },
+  {
+   "title": "واجب سالم",
+   "camera": "static",
+   "stage": {
+    "place": "street",
+    "time": "evening",
+    "cast": [
+     {
+      "name": "الأب",
+      "x": 0.79,
+      "scale": 0.82,
+      "gesture": "phone",
+      "mood": "bored",
+      "facing": -0.6
+     },
+     {
+      "name": "الأستاذ مهله",
+      "x": 0.25,
+      "scale": 0.84,
+      "gesture": "portrait",
+      "facing": 0.8
+     }
+    ],
+    "cues": [
+     {
+      "who": "الأب",
+      "line": 1,
+      "gesture": "idle",
+      "mood": "surprised",
+      "facing": -0.8
+     },
+     {
+      "who": "الأستاذ مهله",
+      "line": 2,
+      "mood": "sad"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "الأستاذ مهله",
+     "line": "هذا واجب سالم يا أبا سالم."
+    },
+    {
+     "character": "الأب",
+     "line": "ومن هذا الرجل؟",
+     "focus": 0.2
+    },
+    {
+     "character": "الأستاذ مهله",
+     "line": "هكذا يراك ابنك سالم.",
+     "focus": 0.2
+    }
+   ]
+  },
+  {
+   "title": "بلا وجه",
+   "camera": "dolly",
+   "stage": {
+    "place": "drawing"
+   },
+   "dialogue": [
+    {
+     "character": "سالم",
+     "line": "رسمت يديه، وثوبه، وهاتفه."
+    },
+    {
+     "character": "سالم",
+     "line": "ولم أعرف كيف أرسم عينيه."
+    }
+   ]
+  },
+  {
+   "title": "على مهلك",
+   "camera": "static",
+   "stage": {
+    "place": "bedroom",
+    "time": "night",
+    "cast": [
+     {
+      "name": "سالم",
+      "x": 0.72,
+      "y": -70,
+      "seated": true,
+      "gesture": "write",
+      "mood": "sad"
+     },
+     {
+      "name": "الأب",
+      "x": 0.22,
+      "scale": 0.95,
+      "mood": "sad",
+      "facing": 0.7
+     }
+    ],
+    "cues": [
+     {
+      "who": "الأب",
+      "line": 0,
+      "gesture": "heart"
+     },
+     {
+      "who": "سالم",
+      "line": 0,
+      "delay": 0.5,
+      "gesture": "idle",
+      "mood": "surprised",
+      "facing": -0.8
+     },
+     {
+      "who": "سالم",
+      "line": 1,
+      "mood": "happy",
+      "gesture": "explain"
+     },
+     {
+      "who": "الأب",
+      "line": 1,
+      "delay": 0.8,
+      "mood": "happy",
+      "gesture": "idle"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "الأب",
+     "line": "هذا وجهي يا سالم. ارسمه على مهلك.",
+     "focus": 0.08
+    },
+    {
+     "character": "سالم",
+     "line": "لا تتحرك يا أبي، وابتسم!",
+     "focus": 0.3
+    }
+   ]
+  },
+  {
+   "title": "واجب الليلة",
+   "camera": "dolly",
+   "transition": "fadeblack",
+   "stage": {
+    "place": "classroom",
+    "time": "evening",
+    "cast": [
+     {
+      "name": "الأستاذ مهله",
+      "x": 0.5,
+      "gesture": "explain",
+      "mood": "happy"
+     }
+    ],
+    "cues": [
+     {
+      "who": "الأستاذ مهله",
+      "line": 1,
+      "gesture": "heart",
+      "mood": "neutral"
+     },
+     {
+      "who": "الأستاذ مهله",
+      "line": 2,
+      "gesture": "wave",
+      "mood": "happy"
+     }
+    ]
+   },
+   "dialogue": [
+    {
+     "character": "الأستاذ مهله",
+     "line": "سلّمني سالم الواجب كاملًا."
+    },
+    {
+     "character": "الأستاذ مهله",
+     "line": "وواجبك الليلة: عشر دقائق، وجهًا لوجه، بلا هاتف.",
+     "focus": 0.3
+    },
+    {
+     "character": "الأستاذ مهله",
+     "line": "انتهى درس العصر."
+    }
+   ]
+  }
+ ]
+}

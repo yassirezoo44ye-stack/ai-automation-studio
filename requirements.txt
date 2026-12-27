@@ -32,4 +32,5 @@ numpy>=1.26
 opencv-python-headless>=4.9
 onnxruntime>=1.17
 onnx>=1.15            # converts the Real-ESRGAN weights to ONNX once (no PyTorch needed)
+cairocffi>=1.6       # Flow Cartoon: vector characters (BSD; needs libcairo2)
 piper-tts==1.9.2  # Arabic narration; GPL-3.0, run as a separate program
