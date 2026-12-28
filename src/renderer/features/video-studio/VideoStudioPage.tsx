@@ -8,7 +8,7 @@ import { useOrg } from "../../contexts/OrgContext";
 import {
   ACTIVE_STATUSES, videoStudio,
   type Aspect, type Asset, type CostSummary, type Project, type ProjectSummary,
-  type ProviderRecord, type Storyboard, type Version, type VideoFormat,
+  type ProviderRecord, type Storyboard, type Version, type VideoFormat, type VoiceRecording,
 } from "./videoStudioService";
 import "./video-studio.css";
 
@@ -333,7 +333,10 @@ function ProjectView({ projectId, onChanged }: { projectId: string; onChanged: (
       {tab === "timeline" && (
         <Timeline project={project} locked={active || !!busy}
           onRegenerate={id => run(`regen-${id}`, () => videoStudio.regenerate(project.id, id), t("sceneQueued"))}
-          onSave={board => run("save", () => videoStudio.saveStoryboard(project.id, board), t("saved"))} />
+          onSave={board => run("save", () => videoStudio.saveStoryboard(project.id, board), t("saved"))}
+          onUploadVoice={(file, sceneId) => run("voice", () => videoStudio.uploadVoice(project.id, project.storyboard_rev, file, sceneId), t("voice.saved"))}
+          onToggleVoice={(sceneId, enabled) => run("voice", () => videoStudio.toggleVoice(project.id, project.storyboard_rev, sceneId, enabled), t("voice.saved"))}
+          onDeleteVoice={sceneId => run("voice", () => videoStudio.deleteVoice(project.id, project.storyboard_rev, sceneId), t("voice.deleted"))} />
       )}
       {tab === "queue" && <RenderQueue project={project} />}
       {tab === "versions" && <Versions project={project} />}
@@ -344,9 +347,12 @@ function ProjectView({ projectId, onChanged }: { projectId: string; onChanged: (
 
 // ─── Timeline editor ────────────────────────────────────────────────────────
 
-function Timeline({ project, locked, onRegenerate, onSave }: {
+function Timeline({ project, locked, onRegenerate, onSave, onUploadVoice, onToggleVoice, onDeleteVoice }: {
   project: Project; locked: boolean;
   onRegenerate: (sceneId: string) => void; onSave: (board: Storyboard) => Promise<boolean>;
+  onUploadVoice: (file: File, sceneId?: string) => Promise<boolean>;
+  onToggleVoice: (sceneId: string, enabled: boolean) => Promise<boolean>;
+  onDeleteVoice: (sceneId: string) => Promise<boolean>;
 }) {
   const { t } = useTranslation("videoStudio");
   const board = project.storyboard;
@@ -355,8 +361,10 @@ function Timeline({ project, locked, onRegenerate, onSave }: {
   const editing = draft !== null || !board;
   const editorValue = draft ?? (board ? JSON.stringify(board, null, 2) : "");
   const states = useMemo(() => new Map(project.scenes.map(s => [s.scene_id, s])), [project.scenes]);
+  const voiceMap = useMemo(() => new Map((project.voice_recordings ?? []).map(v => [v.scene_id, v])), [project.voice_recordings]);
+  const sceneSeconds = (s: Storyboard["scenes"][number]) => voiceMap.get(s.id)?.effective_seconds ?? s.seconds;
 
-  const total = board ? board.scenes.reduce((sum, s) => sum + s.seconds, 0) : 0;
+  const total = board ? board.scenes.reduce((sum, s) => sum + sceneSeconds(s), 0) : 0;
 
   const save = async () => {
     try {
@@ -376,11 +384,11 @@ function Timeline({ project, locked, onRegenerate, onSave }: {
             const st = states.get(s.id);
             return (
               <div key={s.id} role="listitem" className={`vs-scene vs-scene--${st?.status ?? "pending"}`}
-                style={{ flexGrow: s.seconds / Math.max(total, 1) }}>
+                style={{ flexGrow: sceneSeconds(s) / Math.max(total, 1) }}>
                 <div className="vs-scene__num">{i + 1}</div>
                 <div className="vs-scene__title">{s.title}</div>
                 <div className="vs-scene__meta">
-                  {s.seconds}s · {t(`camera.${s.camera ?? "static"}`, { defaultValue: s.camera ?? "static" })}
+                  {sceneSeconds(s)}s · {t(`camera.${s.camera ?? "static"}`, { defaultValue: s.camera ?? "static" })}
                 </div>
                 <div className="vs-scene__meta">
                   <span className={`vs-pill vs-pill--mode-${s.mode ?? "plate"}`}>{t(`mode.${s.mode ?? "plate"}`)}</span>
@@ -402,6 +410,9 @@ function Timeline({ project, locked, onRegenerate, onSave }: {
         <EmptyState compact title={t("noStoryboard.title")} description={t("noStoryboard.body")} />
       )}
 
+      {board && project.voice_recordings !== undefined && <VoicePanel project={project} locked={locked || editing}
+        onUpload={onUploadVoice} onToggle={onToggleVoice} onDelete={onDeleteVoice} />}
+
       <div className="vs-editor">
         <div className="vs-editor__bar">
           <strong>{t("storyboard")}</strong>
@@ -417,6 +428,100 @@ function Timeline({ project, locked, onRegenerate, onSave }: {
       </div>
     </div>
   );
+}
+
+function VoicePanel({ project, locked, onUpload, onToggle, onDelete }: {
+  project: Project; locked: boolean;
+  onUpload: (file: File, sceneId?: string) => Promise<boolean>;
+  onToggle: (sceneId: string, enabled: boolean) => Promise<boolean>;
+  onDelete: (sceneId: string) => Promise<boolean>;
+}) {
+  const { t } = useTranslation("videoStudio");
+  const scenes = (project.storyboard?.scenes ?? []).filter(s => s.narration?.trim());
+  const library = project.voice_recordings ?? [];
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  if (!scenes.length && !library.length) return null;
+
+  const upload = (file: File | undefined, sceneId?: string) => {
+    if (!file) return;
+    if (!file.size || file.size > 16 * 1024 * 1024) { setFileError(t("voice.sizeError")); return; }
+    setFileError(null);
+    void onUpload(file, sceneId);
+  };
+  const picker = (label: string, sceneId?: string) => <label className="vs-voice-upload">
+    <span>{label}</span><input type="file" aria-label={label} disabled={locked}
+      accept="audio/wav,audio/mpeg,audio/mp4,audio/ogg,.wav,.mp3,.m4a,.ogg"
+      onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; upload(file, sceneId); }} />
+  </label>;
+  const savedActions = (v: VoiceRecording) => <>
+    <div className="vs-voice-actions">
+      <span className="vs-muted">{(v.duration_ms / 1000).toFixed(1)}s</span>
+      <button type="button" className="vs-link" onClick={() => setPreview(p => p === v.scene_id ? null : v.scene_id)}>
+        {preview === v.scene_id ? t("voice.closePreview") : t("voice.listen")}</button>
+      <button type="button" className="vs-link" disabled={locked} onClick={() => setConfirmDelete(v.scene_id)}>{t("voice.remove")}</button>
+    </div>
+    {preview === v.scene_id && <VoicePreview key={`${v.scene_id}:${v.updated_at}`} projectId={project.id} sceneId={v.scene_id} />}
+    {confirmDelete === v.scene_id && <div className="vs-alert" role="alert">
+      {t("voice.removeConfirm")}
+      <button type="button" className="vs-link" onClick={() => setConfirmDelete(null)}>{t("cancel")}</button>
+      <button type="button" className="vs-link" disabled={locked} onClick={() => void onDelete(v.scene_id).then(ok => {
+        if (ok) { setConfirmDelete(null); setPreview(null); }
+      })}>{t("voice.confirmRemove")}</button>
+    </div>}
+  </>;
+
+  return <section className="vs-voice-panel" aria-label={t("voice.title")}>
+    <h3>{t("voice.title")}</h3>
+    {scenes.length > 0 && <>
+      <p className="vs-hint">{t("voice.instructions", { count: scenes.length })}</p>
+      {picker(t("voice.episode"))}
+      {fileError && <div className="vs-alert" role="alert">{fileError}</div>}
+      <ul className="vs-voice-lines">
+        {scenes.map(s => {
+          const v = library.find(r => r.scene_id === s.id);
+          return <li key={s.id}>
+            <div className="vs-voice-line-head"><strong>{s.title}</strong>
+              <span className="vs-pill">{t(v?.enabled ? "voice.recorded" : "voice.generated")}</span></div>
+            <p>{s.narration}</p>
+            {v && v.enabled && v.effective_seconds !== null && v.effective_seconds > s.seconds &&
+              <p className="vs-muted">{t("voice.extended", { seconds: v.effective_seconds })}</p>}
+            {picker(t("voice.line", { title: s.title }), s.id)}
+            {v && <>
+              {v.can_enable && <button type="button" className="vs-link" disabled={locked}
+                onClick={() => void onToggle(s.id, !v.enabled)}>{t(v.enabled ? "voice.useGenerated" : "voice.useSaved")}</button>}
+              {savedActions(v)}
+            </>}
+          </li>;
+        })}
+      </ul>
+    </>}
+    {library.some(v => v.effective_seconds === null) && <details>
+      <summary>{t("voice.unused")}</summary>
+      {library.filter(v => v.effective_seconds === null).map(v => <div key={v.scene_id}><strong>{v.scene_id}</strong>{savedActions(v)}</div>)}
+    </details>}
+  </section>;
+}
+
+function VoicePreview({ projectId, sceneId }: { projectId: string; sceneId: string }) {
+  const { t } = useTranslation("videoStudio");
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    videoStudio.blobUrl(`/projects/${projectId}/voices/${encodeURIComponent(sceneId)}/audio`).then(u => {
+      if (cancelled) URL.revokeObjectURL(u);
+      else { objectUrl = u; setUrl(u); }
+    }).catch(err => { if (!cancelled) setError(errorText(err)); });
+    return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [projectId, sceneId]);
+  if (error) return <p className="vs-alert" role="alert">{error}</p>;
+  // Uploaded audio has no verified transcript. Show the intended script above
+  // playback when available rather than inventing a time-coded caption track.
+  // eslint-disable-next-line jsx-a11y/media-has-caption
+  return url ? <audio controls src={url} aria-label={t("voice.listen")} /> : <p className="vs-muted">{t("loading")}</p>;
 }
 
 // ─── Render queue ───────────────────────────────────────────────────────────

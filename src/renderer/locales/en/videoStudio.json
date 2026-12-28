@@ -82,6 +82,26 @@
     "versions": "Versions",
     "costs": "Costs"
   },
+  "voice": {
+    "title": "Voice",
+    "instructions": "Upload one recording for all {{count}} spoken lines in order, pausing two seconds between lines, or upload each line separately. WAV, MP3, M4A and OGG; up to 16 MB and 3 minutes.",
+    "episode": "Upload whole episode recording",
+    "line": "Upload recording: {{title}}",
+    "recorded": "Your voice",
+    "generated": "Generated voice",
+    "extended": "Scene extended to {{seconds}}s without speeding up speech",
+    "useGenerated": "Use generated voice",
+    "useSaved": "Use saved recording",
+    "listen": "Listen to recording",
+    "closePreview": "Close audio preview",
+    "saved": "Voice selection saved.",
+    "deleted": "Recording removed.",
+    "remove": "Delete saved recording",
+    "removeConfirm": "This recording will be permanently removed from the library. Earlier video exports may still contain it.",
+    "confirmRemove": "Confirm deletion",
+    "unused": "Recordings no longer linked to a current scene",
+    "sizeError": "Choose an audio recording up to 16 MB."
+  },
   "camera": {
     "static": "Static",
     "pan": "Pan",

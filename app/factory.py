@@ -224,6 +224,12 @@ async def lifespan(app: FastAPI):
     async with pool.acquire() as conn:
         await init_integrations_schema(conn)
 
+    # Video Factory (including private voice recordings) must exist before RLS
+    # is installed, including on the very first boot of a fresh database.
+    from app.video_factory.schema import init_schema as init_video_factory_schema
+    async with pool.acquire() as conn:
+        await init_video_factory_schema(conn)
+
     # ── Scoped Row Level Security (defense-in-depth on tenancy tables) ─────
     from app.tenancy import enable_scoped_rls
     async with pool.acquire() as conn:
@@ -336,9 +342,6 @@ async def lifespan(app: FastAPI):
     from app.attribution_schema import init_attribution_schema
     async with pool.acquire() as conn:
         await init_attribution_schema(conn)
-    from app.video_factory.schema import init_schema as init_video_factory_schema
-    async with pool.acquire() as conn:
-        await init_video_factory_schema(conn)
 
     # ── Multi-Device Control AgentOS tools ────────────────────────────────────
     # Importing this module registers all five device_control_* tools into the

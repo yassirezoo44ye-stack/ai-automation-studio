@@ -214,6 +214,9 @@ def test_every_route_requires_an_org_member():
                          ("post", "/api/video-factory/projects"), ("get", f"/api/video-factory/projects/{pid}"),
                          ("post", f"/api/video-factory/projects/{pid}/render"),
                          ("get", f"/api/video-factory/projects/{pid}/versions/1/video"),
+                         ("get", f"/api/video-factory/projects/{pid}/voices/s1/audio"),
+                         ("post", f"/api/video-factory/projects/{pid}/voices"),
+                         ("post", f"/api/video-factory/projects/{pid}/voices/s1"),
                          ("get", "/api/video-factory/assets")]:
         r = client.request(method.upper(), path, json={} if method == "post" else None)
         assert r.status_code in (401, 403), (method, path, r.status_code)

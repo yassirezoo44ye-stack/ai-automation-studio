@@ -15,6 +15,7 @@ from app.video_factory import providers as P
 from app.video_factory.pipeline import AwaitingApproval, Owner, VideoFactory
 from app.video_factory.schema import init_schema
 from app.video_factory.storyboard import ASPECT_SIZES, Storyboard
+from test_video_recordings import sample_recording
 
 URL = os.getenv("VIDEO_TEST_DATABASE_URL") or os.getenv("STUDY_TEST_DATABASE_URL")
 pytestmark = [pytest.mark.asyncio,
@@ -102,6 +103,124 @@ async def test_asset_validation(pool, tmp_path):
         with pytest.raises(HTTPException) as exc:
             await vf.add_asset(o, kind=kind, name="x", data=data)
         assert exc.value.status_code == code
+
+
+def _spoken_board(count=2):
+    return Storyboard.model_validate({"title": "Recorded episode", "language": "en", "scenes": [
+        {"id": f"s{i}", "title": f"Line {i}", "plate": "bg", "seconds": 2,
+         "narration": f"Original line {i}", "transition_out": "cut"} for i in range(1, count + 1)]})
+
+
+async def test_private_episode_upload_atomic_split_revision_and_reset(pool, tmp_path):
+    vf = VideoFactory(pool, root=tmp_path)
+    o = _owner()
+    pid = uuid.UUID((await vf.create_project(o, title="Episode"))["id"])
+    board = _spoken_board(6)
+    p = await vf.set_storyboard(o, pid, board)
+    rev = p["storyboard_rev"]
+    with pytest.raises(HTTPException) as error:
+        await vf.upload_recordings(o, pid, data=sample_recording(1, 1), revision=rev)
+    assert error.value.status_code == 422
+    assert (await vf.get_project(o, pid))["voice_recordings"] == []
+    p = await vf.upload_recordings(o, pid, data=sample_recording(2.8, 1, 1.3, 1.6, 1, 1.2), revision=rev)
+    assert len(p["voice_recordings"]) == 6 and all(v["enabled"] for v in p["voice_recordings"])
+    assert p["voice_recordings"][0]["effective_seconds"] > 2
+    assert p["storyboard"]["scenes"][0]["seconds"] == 2  # don't destroy the original edit
+    assert all("audio" not in v for v in p["voice_recordings"])
+    audio = await vf.recording_audio(o, pid, "s1")
+    assert audio.startswith(b"RIFF")
+    for outsider in (_owner(), Owner(o.org_id, uuid.uuid4())):
+        with pytest.raises(HTTPException) as err:
+            await vf.recording_audio(outsider, pid, "s1")
+        assert err.value.status_code == 404
+        with pytest.raises(HTTPException) as err:
+            await vf.upload_recordings(outsider, pid, data=b"invalid", revision=p["storyboard_rev"], scene_id="s1")
+        assert err.value.status_code == 404
+    with pytest.raises(HTTPException) as err:
+        await vf.set_recording_enabled(o, pid, "s1", revision=rev, enabled=False)
+    assert err.value.status_code == 409
+    p = await vf.set_recording_enabled(o, pid, "s1", revision=p["storyboard_rev"], enabled=False)
+    assert not p["voice_recordings"][0]["enabled"]
+    assert p["voice_recordings"][0]["effective_seconds"] == 2
+    assert await vf.recording_audio(o, pid, "s1") == audio
+    p = await vf.set_recording_enabled(o, pid, "s1", revision=p["storyboard_rev"], enabled=True)
+    assert p["voice_recordings"][0]["enabled"]
+    await vf.start_render(o, pid, quality="preview")
+    with pytest.raises(HTTPException) as err:
+        await vf.set_recording_enabled(o, pid, "s1", revision=p["storyboard_rev"], enabled=False)
+    assert err.value.status_code == 409
+
+
+async def test_recording_narration_edit_disables_old_audio_and_archive_can_be_removed(pool, tmp_path):
+    vf, o = VideoFactory(pool, root=tmp_path), _owner()
+    pid = uuid.UUID((await vf.create_project(o, title="Episode"))["id"])
+    board = _spoken_board()
+    p = await vf.set_storyboard(o, pid, board)
+    p = await vf.upload_recordings(o, pid, data=sample_recording(1.2), revision=p["storyboard_rev"], scene_id="s1")
+    old = await vf.recording_audio(o, pid, "s1")
+    board.scenes[0].narration = "Different text"
+    p = await vf.set_storyboard(o, pid, board)
+    assert not p["voice_recordings"][0]["enabled"] and not p["voice_recordings"][0]["can_enable"]
+    assert await vf.recording_audio(o, pid, "s1") == old
+    with pytest.raises(HTTPException) as err:
+        await vf.set_recording_enabled(o, pid, "s1", revision=p["storyboard_rev"], enabled=True)
+    assert err.value.status_code == 409
+    board.scenes = board.scenes[1:]
+    p = await vf.set_storyboard(o, pid, board)
+    assert p["voice_recordings"][0]["effective_seconds"] is None
+    p = await vf.delete_recording(o, pid, "s1", revision=p["storyboard_rev"])
+    assert p["voice_recordings"] == []
+    with pytest.raises(HTTPException) as err:
+        await vf.recording_audio(o, pid, "s1")
+    assert err.value.status_code == 404
+
+
+async def test_real_recorded_render_without_tts(pool, tmp_path, monkeypatch):
+    import subprocess
+    from app.video_factory import renderer
+    # Real generated color plate, no model weights, provider or paid service.
+    plate = tmp_path / "plate.png"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=orange:s=128x128",
+                    "-frames:v", "1", "-threads", "1", str(plate)], check=True)
+    monkeypatch.setitem(ASPECT_SIZES["preview"], "9:16", (128, 224))
+    monkeypatch.setattr(renderer, "tts_available", lambda: False)
+    vf, o = VideoFactory(pool, root=tmp_path / "render"), _owner()
+    await vf.add_asset(o, kind="plate", name="bg", data=plate.read_bytes())
+    pid = uuid.UUID((await vf.create_project(o, title="Episode"))["id"])
+    p = await vf.set_storyboard(o, pid, _spoken_board())
+    p = await vf.upload_recordings(o, pid, data=sample_recording(2.2, 2.4), revision=p["storyboard_rev"])
+    jid = await vf.start_render(o, pid, quality="preview")
+    result = await vf.run_job(o, jid)
+    assert result["status"] == "succeeded", result
+    assert result["cost_usd"] == 0 and result["report"]["voice_engine"] == "recorded"
+    assert all(v["tempo"] == 1 for v in result["report"]["voice_sources"].values())
+    assert result["seconds"] > 4.5
+    assert result["report"]["export"]["ok"] and result["report"]["audio"]["ok"]
+    assert (await vf.version_file(o, pid, 1)).is_file()
+
+
+async def test_recording_http_routes_persist_and_scope(pool, tmp_path, monkeypatch):
+    import httpx
+    from fastapi import FastAPI
+    from app.routers import video_factory as router
+    from app.tenancy.context import OrgContext
+    vf, o = VideoFactory(pool, root=tmp_path), _owner()
+    pid = uuid.UUID((await vf.create_project(o, title="Episode"))["id"])
+    p = await vf.set_storyboard(o, pid, _spoken_board())
+    app = FastAPI()
+    app.include_router(router.router)
+    monkeypatch.setattr(router, "_factory", lambda: vf)
+    app.dependency_overrides[router._write] = app.dependency_overrides[router._read] = lambda: OrgContext(
+        str(o.org_id), str(o.user_id), "qa@example.com", "owner")
+    app.dependency_overrides[router._voice_limit] = lambda: None
+    path = f"/api/video-factory/projects/{pid}/voices/s1"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        r = await client.post(path, data={"revision": p["storyboard_rev"]}, files={"file": ("line.m4a", sample_recording(1.2), "audio/mp4")})
+        assert r.status_code == 200, r.text
+        r = await client.get(path + "/audio")
+        assert r.status_code == 200 and r.headers["cache-control"] == "private, no-store" and r.content.startswith(b"RIFF")
+        app.dependency_overrides[router._read] = lambda: OrgContext(str(o.org_id), str(uuid.uuid4()), "other@example.com", "owner")
+        assert (await client.get(path + "/audio")).status_code == 404
 
 
 async def test_paid_scene_waits_for_approval_then_renders(pool, tmp_path, monkeypatch, fake_render):

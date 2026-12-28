@@ -111,6 +111,16 @@ export interface Project extends Omit<ProjectSummary, "versions"> {
   versions: Version[];
   approvals: Approval[];
   stages: string[];
+  voice_recordings?: VoiceRecording[];
+}
+
+export interface VoiceRecording {
+  scene_id: string;
+  duration_ms: number;
+  enabled: boolean;
+  can_enable: boolean;
+  effective_seconds: number | null;
+  updated_at: string;
 }
 
 export interface Asset {
@@ -143,6 +153,17 @@ export const videoStudio = {
   create: (body: { title: string; idea: string; format: VideoFormat; aspect: Aspect; language: "ar" | "en"; budget_usd: number }) =>
     call<Project>("/projects", json("POST", body)),
   saveStoryboard: (id: string, board: Storyboard) => call<Project>(`/projects/${id}/storyboard`, json("PUT", board)),
+  uploadVoice: (id: string, revision: number, file: File, sceneId?: string) => {
+    const form = new FormData();
+    form.append("revision", String(revision));
+    form.append("file", file);
+    return call<Project>(`/projects/${id}/voices${sceneId ? `/${encodeURIComponent(sceneId)}` : ""}`,
+      { method: "POST", body: form });
+  },
+  toggleVoice: (id: string, revision: number, sceneId: string, enabled: boolean) =>
+    call<Project>(`/projects/${id}/voices/${encodeURIComponent(sceneId)}/enabled`, json("PUT", { revision, enabled })),
+  deleteVoice: (id: string, revision: number, sceneId: string) =>
+    call<Project>(`/projects/${id}/voices/${encodeURIComponent(sceneId)}?revision=${revision}`, { method: "DELETE" }),
   writeScript: (id: string) => call<Project>(`/projects/${id}/script`, json("POST", { scenes: 5, seconds: 30 })),
   render: (id: string, quality: "preview" | "final") =>
     call<{ job_id: string }>(`/projects/${id}/render`, json("POST", { quality })),

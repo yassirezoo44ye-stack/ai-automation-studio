@@ -86,3 +86,13 @@
 .vs-page :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .vs-pill--mode-t2v{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
 .vs-pill--mode-i2v_depth{color:var(--teal)}
+
+/* Private recorded narration, directly below the scene timeline. */
+.vs-voice-panel { display: grid; gap: 12px; border: 1px solid var(--border, #39404b); border-radius: 12px; padding: 14px; }
+.vs-voice-panel h3, .vs-voice-panel p { margin: 0; }
+.vs-voice-lines { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.vs-voice-lines > li { display: grid; gap: 8px; padding: 12px; border-top: 1px solid var(--border, #39404b); min-width: 0; overflow-wrap: anywhere; }
+.vs-voice-line-head, .vs-voice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.vs-voice-upload { display: grid; gap: 6px; min-width: 0; }
+.vs-voice-upload input, .vs-voice-panel audio { max-width: 100%; width: 100%; }
+.vs-voice-panel .vs-link { justify-self: start; }

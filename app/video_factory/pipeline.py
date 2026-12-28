@@ -21,6 +21,7 @@ import logging
 import os
 import shutil
 import sys
+import tempfile
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal
@@ -31,7 +32,7 @@ from fastapi import HTTPException
 
 from app.native_video import PIPELINE_VERSION as NATIVE_PIPELINE_VERSION
 from app.video_factory import quality as qa
-from app.video_factory import renderer
+from app.video_factory import recordings, renderer
 from app.video_factory.engines import ENGINE_VERSION
 from app.video_factory.providers import (NoEligibleProvider, ProviderGateway, ProviderUnavailable,
                                          get_gateway, native_model_version)
@@ -54,6 +55,7 @@ def _native_slot() -> asyncio.Semaphore:
         _native_lock = asyncio.Semaphore(int(os.getenv("NATIVE_CONCURRENCY", "1")))
     return _native_lock
 MAX_ASSET_BYTES = 8 * 1024 * 1024
+MAX_PROJECT_RECORDINGS = 40
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 JPEG_MAGIC = b"\xff\xd8\xff"
 
@@ -119,9 +121,10 @@ class VideoFactory:
                 Decimal(str(budget_usd)))
         return await self.get_project(owner, pid)
 
-    async def _project_row(self, conn, owner: Owner, pid: uuid.UUID):
+    async def _project_row(self, conn, owner: Owner, pid: uuid.UUID, *, lock: bool = False):
         row = await conn.fetchrow(
-            "SELECT * FROM video_projects WHERE id=$1 AND organization_id=$2 AND user_id=$3",
+            "SELECT * FROM video_projects WHERE id=$1 AND organization_id=$2 AND user_id=$3" +
+            (" FOR UPDATE" if lock else ""),
             pid, owner.org_id, owner.user_id)
         if not row:
             raise HTTPException(404, "Video project not found")
@@ -129,20 +132,24 @@ class VideoFactory:
 
     async def get_project(self, owner: Owner, pid: uuid.UUID) -> dict:
         async with self.pool.acquire() as conn:
-            row = await self._project_row(conn, owner, pid)
-            scenes = await conn.fetch(
-                "SELECT scene_id, position, status, provider_id, attempts, qa, cost_usd, last_error, "
-                "clip_file IS NOT NULL AS has_clip FROM video_scenes WHERE project_id=$1 ORDER BY position", pid)
-            jobs = await conn.fetch(
-                "SELECT id, status, stage, quality, error, created_at, finished_at, log "
-                "FROM video_jobs WHERE project_id=$1 ORDER BY created_at DESC LIMIT 10", pid)
-            versions = await conn.fetch(
-                "SELECT id, version, seconds, bytes, quality, cost_usd, sha256, created_at, report "
-                "FROM video_versions WHERE project_id=$1 ORDER BY version DESC", pid)
-            approvals = await conn.fetch(
-                "SELECT id, kind, amount_usd, detail, status, created_at FROM video_approvals "
-                "WHERE project_id=$1 ORDER BY created_at DESC LIMIT 10", pid)
-        return _project_dict(row, scenes, jobs, versions, approvals)
+            async with conn.transaction(isolation="repeatable_read", readonly=True):
+                row = await self._project_row(conn, owner, pid)
+                scenes = await conn.fetch(
+                    "SELECT scene_id, position, status, provider_id, attempts, qa, cost_usd, last_error, "
+                    "clip_file IS NOT NULL AS has_clip FROM video_scenes WHERE project_id=$1 ORDER BY position", pid)
+                jobs = await conn.fetch(
+                    "SELECT id, status, stage, quality, error, created_at, finished_at, log "
+                    "FROM video_jobs WHERE project_id=$1 ORDER BY created_at DESC LIMIT 10", pid)
+                versions = await conn.fetch(
+                    "SELECT id, version, seconds, bytes, quality, cost_usd, sha256, created_at, report "
+                    "FROM video_versions WHERE project_id=$1 ORDER BY version DESC", pid)
+                approvals = await conn.fetch(
+                    "SELECT id, kind, amount_usd, detail, status, created_at FROM video_approvals "
+                    "WHERE project_id=$1 ORDER BY created_at DESC LIMIT 10", pid)
+                voices = await self._recording_rows(conn, owner, pid)
+        result = _project_dict(row, scenes, jobs, versions, approvals)
+        result["voice_recordings"] = self._recording_metadata(row, voices)
+        return result
 
     async def list_projects(self, owner: Owner) -> list[dict]:
         async with self.pool.acquire() as conn:
@@ -157,8 +164,18 @@ class VideoFactory:
         """Script + Storyboard stages. Scenes whose rendered inputs did not change keep their clips."""
         async with self.pool.acquire() as conn:
             async with conn.transaction():
-                row = await self._project_row(conn, owner, pid)
+                row = await self._project_row(conn, owner, pid, lock=True)
                 await self._ensure_no_active_job(conn, pid)
+                voices = await self._recording_rows(conn, owner, pid)
+                # Validate unchanged active recordings against edited transitions.
+                self._effective_voice_board(board, voices)
+                # Narration edits or deleted scenes must not auto-attach old speech.
+                for voice in voices:
+                    scene = next((s for s in board.scenes if s.id == voice["scene_id"]), None)
+                    if scene is None or voice["narration_sha"] != recordings.narration_hash(scene.narration):
+                        await conn.execute("UPDATE video_voice_recordings SET enabled=FALSE WHERE project_id=$1 "
+                                           "AND scene_id=$2 AND organization_id=$3 AND user_id=$4",
+                                           pid, voice["scene_id"], owner.org_id, owner.user_id)
                 old = json.loads(row["storyboard"]) if row["storyboard"] else None
                 old_scenes = {s["id"]: s for s in (old or {}).get("scenes", [])}
                 await conn.execute(
@@ -180,6 +197,138 @@ class VideoFactory:
                              updated_at=NOW()""",
                         pid, owner.org_id, scene.id, pos, changed)
         return await self.get_project(owner, pid)
+
+    # ── private voice library ────────────────────────────────────────────────
+    async def _recording_rows(self, conn, owner: Owner, pid: uuid.UUID, *, audio: bool = False):
+        return await conn.fetch(
+            "SELECT scene_id, narration_sha, duration_ms, enabled, updated_at" + (", audio" if audio else "") +
+            " FROM video_voice_recordings WHERE project_id=$1 AND organization_id=$2 AND user_id=$3",
+            pid, owner.org_id, owner.user_id)
+
+    @staticmethod
+    def _active_recordings(board: Storyboard, rows) -> dict:
+        by_id = {r["scene_id"]: r for r in rows if r["enabled"]}
+        return {s.id: by_id[s.id] for s in board.scenes if s.narration.strip() and s.id in by_id
+                and by_id[s.id]["narration_sha"] == recordings.narration_hash(s.narration)}
+
+    @classmethod
+    def _effective_voice_board(cls, board: Storyboard, rows) -> Storyboard:
+        active = cls._active_recordings(board, rows)
+        try:
+            return recordings.effective_board(board, {sid: r["duration_ms"] for sid, r in active.items()})
+        except recordings.RecordingError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+
+    @classmethod
+    def _recording_metadata(cls, row, rows) -> list[dict]:
+        if not row["storyboard"]:
+            return []
+        board = Storyboard.model_validate_json(row["storyboard"])
+        active = cls._active_recordings(board, rows)
+        effective = cls._effective_voice_board(board, rows)
+        by_id = {r["scene_id"]: r for r in rows}
+        attached = [{"scene_id": s.id, "duration_ms": by_id[s.id]["duration_ms"], "enabled": s.id in active,
+                 "can_enable": bool(s.narration.strip()) and by_id[s.id]["narration_sha"] == recordings.narration_hash(s.narration),
+                 "effective_seconds": s.seconds, "updated_at": by_id[s.id]["updated_at"].isoformat()}
+                for s in effective.scenes if s.id in by_id]
+        visible = {s.id for s in board.scenes if s.narration.strip()}
+        return [v for v in attached if v["scene_id"] in visible] + [
+            {"scene_id": r["scene_id"], "duration_ms": r["duration_ms"], "enabled": False, "can_enable": False,
+             "effective_seconds": None, "updated_at": r["updated_at"].isoformat()}
+            for r in rows if r["scene_id"] not in visible]
+
+    @staticmethod
+    def _recording_board(row, revision: int) -> Storyboard:
+        if not row["storyboard"]:
+            raise HTTPException(409, "Write the storyboard first")
+        if row["storyboard_rev"] != revision:
+            raise HTTPException(409, "Storyboard changed; reload before editing recordings")
+        return Storyboard.model_validate_json(row["storyboard"])
+
+    async def upload_recordings(self, owner: Owner, pid: uuid.UUID, *, data: bytes,
+                                revision: int, scene_id: str | None = None) -> dict:
+        async with self.pool.acquire() as conn:
+            row = await self._project_row(conn, owner, pid)
+            board = self._recording_board(row, revision)
+            await self._ensure_no_active_job(conn, pid)
+        targets = [(i, s) for i, s in enumerate(board.scenes) if s.narration.strip()
+                   and (scene_id is None or scene_id == s.id)]
+        if not targets:
+            raise HTTPException(404 if scene_id is not None else 409, "No spoken line to record")
+        try:
+            pieces = await asyncio.to_thread(recordings.prepare_recordings, data, expected=len(targets), split=scene_id is None)
+            for (i, _), piece in zip(targets, pieces):
+                recordings.effective_seconds(board, i, piece.duration_ms)
+        except recordings.RecordingError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                current = await self._project_row(conn, owner, pid, lock=True)
+                self._recording_board(current, revision)
+                await self._ensure_no_active_job(conn, pid)
+                existing = {v["scene_id"] for v in await self._recording_rows(conn, owner, pid)}
+                if len(existing | {s.id for _, s in targets}) > MAX_PROJECT_RECORDINGS:
+                    raise HTTPException(409, "Private library is full; remove an unused recording first")
+                for (_, scene), piece in zip(targets, pieces):
+                    await conn.execute(
+                        """INSERT INTO video_voice_recordings(project_id, organization_id, user_id, scene_id,
+                           narration_sha, audio, duration_ms) VALUES ($1,$2,$3,$4,$5,$6,$7)
+                           ON CONFLICT (project_id, scene_id) DO UPDATE SET narration_sha=EXCLUDED.narration_sha,
+                           audio=EXCLUDED.audio, duration_ms=EXCLUDED.duration_ms, enabled=TRUE, updated_at=NOW()
+                           WHERE video_voice_recordings.organization_id=$2 AND video_voice_recordings.user_id=$3""",
+                        pid, owner.org_id, owner.user_id, scene.id, recordings.narration_hash(scene.narration),
+                        piece.wav, piece.duration_ms)
+                await self._recording_changed(conn, pid)
+        return await self.get_project(owner, pid)
+
+    async def delete_recording(self, owner: Owner, pid: uuid.UUID, scene_id: str, *, revision: int) -> dict:
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                row = await self._project_row(conn, owner, pid, lock=True)
+                self._recording_board(row, revision)
+                await self._ensure_no_active_job(conn, pid)
+                deleted = await conn.execute("DELETE FROM video_voice_recordings WHERE project_id=$1 "
+                                             "AND organization_id=$2 AND user_id=$3 AND scene_id=$4",
+                                             pid, owner.org_id, owner.user_id, scene_id)
+                if not deleted.endswith("1"):
+                    raise HTTPException(404, "Recording not found")
+                await self._recording_changed(conn, pid)
+        return await self.get_project(owner, pid)
+
+    async def set_recording_enabled(self, owner: Owner, pid: uuid.UUID, scene_id: str, *,
+                                    revision: int, enabled: bool) -> dict:
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                row = await self._project_row(conn, owner, pid, lock=True)
+                board = self._recording_board(row, revision)
+                await self._ensure_no_active_job(conn, pid)
+                voice = next((v for v in await self._recording_rows(conn, owner, pid) if v["scene_id"] == scene_id), None)
+                if voice is None:
+                    raise HTTPException(404, "Recording not found")
+                if enabled:
+                    scene = next((s for s in board.scenes if s.id == scene_id and s.narration.strip()), None)
+                    if scene is None or voice["narration_sha"] != recordings.narration_hash(scene.narration):
+                        raise HTTPException(409, "Narration changed; upload a new recording")
+                    self._effective_voice_board(board, [{**dict(voice), "enabled": True}])
+                await conn.execute("UPDATE video_voice_recordings SET enabled=$4, updated_at=NOW() "
+                                   "WHERE project_id=$1 AND organization_id=$2 AND user_id=$3 AND scene_id=$5",
+                                   pid, owner.org_id, owner.user_id, enabled, scene_id)
+                await self._recording_changed(conn, pid)
+        return await self.get_project(owner, pid)
+
+    async def _recording_changed(self, conn, pid: uuid.UUID) -> None:
+        await conn.execute("UPDATE video_projects SET storyboard_rev=storyboard_rev+1, stage='storyboard', "
+                           "status='draft', last_error=NULL, updated_at=NOW() WHERE id=$1", pid)
+
+    async def recording_audio(self, owner: Owner, pid: uuid.UUID, scene_id: str) -> bytes:
+        async with self.pool.acquire() as conn:
+            await self._project_row(conn, owner, pid)
+            audio = await conn.fetchval("SELECT audio FROM video_voice_recordings WHERE project_id=$1 "
+                                        "AND organization_id=$2 AND user_id=$3 AND scene_id=$4",
+                                        pid, owner.org_id, owner.user_id, scene_id)
+        if audio is None:
+            raise HTTPException(404, "Recording not found")
+        return audio
 
     async def generate_script(self, owner: Owner, pid: uuid.UUID, *, scenes: int = 5,
                               seconds: float = 30.0) -> dict:
@@ -325,19 +474,21 @@ class VideoFactory:
             raise HTTPException(400, "quality must be preview or final")
         jid = uuid.uuid4()
         async with self.pool.acquire() as conn:
-            row = await self._project_row(conn, owner, pid)
-            if not row["storyboard"]:
-                raise HTTPException(409, "Write the storyboard first")
-            try:
-                await conn.execute(
-                    """INSERT INTO video_jobs (id, project_id, organization_id, user_id, quality)
-                       VALUES ($1,$2,$3,$4,$5)""", jid, pid, owner.org_id, owner.user_id, quality)
-            except Exception as exc:  # unique partial index → already running
-                if "video_jobs_one_active" in str(exc):
-                    raise HTTPException(409, "A render is already running for this project") from None
-                raise
-            await conn.execute("UPDATE video_projects SET status='queued', last_error=NULL, updated_at=NOW() "
-                               "WHERE id=$1", pid)
+            async with conn.transaction():
+                row = await self._project_row(conn, owner, pid, lock=True)
+                if not row["storyboard"]:
+                    raise HTTPException(409, "Write the storyboard first")
+                await self._ensure_no_active_job(conn, pid)
+                try:
+                    await conn.execute(
+                        """INSERT INTO video_jobs (id, project_id, organization_id, user_id, quality)
+                           VALUES ($1,$2,$3,$4,$5)""", jid, pid, owner.org_id, owner.user_id, quality)
+                except Exception as exc:  # unique partial index → already running
+                    if "video_jobs_one_active" in str(exc):
+                        raise HTTPException(409, "A render is already running for this project") from None
+                    raise
+                await conn.execute("UPDATE video_projects SET status='queued', last_error=NULL, updated_at=NOW() "
+                                   "WHERE id=$1", pid)
         return jid
 
     async def cancel(self, owner: Owner, pid: uuid.UUID) -> bool:
@@ -435,6 +586,9 @@ class VideoFactory:
         async with self.pool.acquire() as conn:
             prow = await self._project_row(conn, owner, pid)
             board = Storyboard.model_validate_json(prow["storyboard"])
+            voice_rows = await self._recording_rows(conn, owner, pid, audio=True)
+            recorded = self._active_recordings(board, voice_rows)
+            board = self._effective_voice_board(board, voice_rows)
             chars = await self._asset_map(conn, owner, "character")
             plates = await self._asset_map(conn, owner, "plate")
         size = ASPECT_SIZES[quality][board.aspect]
@@ -466,23 +620,34 @@ class VideoFactory:
         # Voice
         await self._stage(jid, pid, "voice")
         voices: dict[str, Path] = {}
-        if any(s.narration.strip() for s in board.scenes):
+        generated = [s for s in board.scenes if s.narration.strip() and s.id not in recorded]
+        if generated:
             if not renderer.tts_available():
                 raise RuntimeError("Narration needs a voice engine (espeak-ng or a Piper voice) on the server")
-            fits = {}
+        fits = {}
+        # Recordings are durable in PostgreSQL; only temporary PCM copies are
+        # materialized for FFmpeg, with no text-to-speech or tempo changes.
+        with tempfile.TemporaryDirectory(prefix="recorded-", dir=work) as directory:
             for i, scene in enumerate(board.scenes):
-                if scene.narration.strip():
+                if scene.id in recorded:
+                    record = recorded[scene.id]
+                    path = Path(directory) / f"{scene.id}.wav"
+                    await asyncio.to_thread(path.write_bytes, record["audio"])
+                    voices[scene.id] = path
+                    fits[scene.id] = {"seconds": record["duration_ms"] / 1000, "tempo": 1.0, "source": "recorded"}
+                elif scene.narration.strip():
                     voices[scene.id], fits[scene.id] = await self._voice(
                         owner, scene, board.language, renderer.narration_slot(board, i), work)
-            async with self.pool.acquire() as conn:
-                await self._log(conn, jid, "voices ready", fit=fits)
-
-        # Editing
-        await self._stage(jid, pid, "editing")
-        soundtrack = await asyncio.to_thread(renderer.mix_soundtrack, board, voices, work / "soundtrack.wav")
+                    fits[scene.id]["source"] = "generated"
+            if fits:
+                async with self.pool.acquire() as conn:
+                    await self._log(conn, jid, "voices ready", fit=fits)
+            # Editing
+            await self._stage(jid, pid, "editing")
+            soundtrack = await asyncio.to_thread(renderer.mix_soundtrack, board, voices, work / "soundtrack.wav")
         captions = await asyncio.to_thread(renderer.write_captions, board, size, work / "captions.ass")
         out = work / f"export-{jid.hex[:8]}.mp4"
-        credits = sorted({c for c in (renderer.voice_engine(board.language)[2],) if c and voices})
+        credits = sorted({c for c in (renderer.voice_engine(board.language)[2],) if c and generated})
         if any(s.mode == "t2v" for s in board.scenes):
             credits.append("Generated with open models: AnimateDiff-Lightning, DreamShaper 8 (CreativeML OpenRAIL-M)")
         await asyncio.to_thread(renderer.compose, board, clips, soundtrack, out, size=size, captions=captions,
@@ -497,7 +662,9 @@ class VideoFactory:
         }
         failed = {k: v["problems"] for k, v in report.items() if not v["ok"]}
         report["credits"] = credits
-        report["voice_engine"] = renderer.voice_engine(board.language)[0] if voices else None
+        report["voice_engine"] = ("mixed" if recorded and generated else "recorded" if recorded else
+                                  renderer.voice_engine(board.language)[0] if generated else None)
+        report["voice_sources"] = fits
         if failed:
             raise RuntimeError(f"Quality review failed: {failed}")
 

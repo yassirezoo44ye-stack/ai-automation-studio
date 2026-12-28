@@ -26,6 +26,21 @@ CREATE TABLE IF NOT EXISTS video_projects (
 CREATE INDEX IF NOT EXISTS video_projects_owner
     ON video_projects(organization_id, user_id, updated_at DESC);
 
+-- One private, durable normalized recording per scene. Disabling keeps the
+-- recording for reuse; replacing it is an explicit upload by its owner.
+CREATE TABLE IF NOT EXISTS video_voice_recordings (
+    project_id       UUID NOT NULL REFERENCES video_projects(id) ON DELETE CASCADE,
+    organization_id  UUID NOT NULL,
+    user_id          UUID NOT NULL,
+    scene_id         TEXT NOT NULL,
+    narration_sha    TEXT NOT NULL,
+    audio            BYTEA NOT NULL CHECK (octet_length(audio) BETWEEN 44 AND 650000),
+    duration_ms      INT NOT NULL CHECK (duration_ms BETWEEN 200 AND 20000),
+    enabled          BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (project_id, scene_id)
+);
+
 CREATE TABLE IF NOT EXISTS video_assets (
     id               UUID PRIMARY KEY,
     organization_id  UUID NOT NULL,
@@ -122,6 +137,7 @@ CREATE TABLE IF NOT EXISTS video_cost_ledger (
 
 RLS_TABLES = (
     ("video_projects", "organization_id"),
+    ("video_voice_recordings", "organization_id"),
     ("video_assets", "organization_id"),
     ("video_scenes", "organization_id"),
     ("video_jobs", "organization_id"),

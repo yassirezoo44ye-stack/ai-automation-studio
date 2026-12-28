@@ -66,6 +66,7 @@ _RLS_TABLES: tuple[tuple[str, str], ...] = (
     ("saas_factory_projects", "org_id"),
     # Video Factory
     ("video_projects", "organization_id"),
+    ("video_voice_recordings", "organization_id"),
     ("video_assets", "organization_id"),
     ("video_scenes", "organization_id"),
     ("video_jobs", "organization_id"),

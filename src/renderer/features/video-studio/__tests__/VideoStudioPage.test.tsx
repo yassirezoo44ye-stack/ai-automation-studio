@@ -16,6 +16,7 @@ vi.mock("../videoStudioService", async () => {
       providers: vi.fn(), projects: vi.fn(), project: vi.fn(), create: vi.fn(), saveStoryboard: vi.fn(),
       writeScript: vi.fn(), render: vi.fn(), cancel: vi.fn(), regenerate: vi.fn(), decide: vi.fn(),
       costs: vi.fn(), assets: vi.fn(), uploadAsset: vi.fn(), blobUrl: vi.fn(), createCharacter: vi.fn(),
+      uploadVoice: vi.fn(), toggleVoice: vi.fn(), deleteVoice: vi.fn(),
     },
   };
 });
@@ -197,6 +198,53 @@ describe("VideoStudioPage", () => {
     await act(async () => { resolveOld("blob:old-video"); });
     expect(video).toHaveAttribute("src", "blob:new-video");
     expect(screen.queryByLabelText("Video version 1")).not.toBeInTheDocument();
+  });
+});
+
+describe("Private recorded voice", () => {
+  function spoken(over: Partial<Project> = {}) {
+    const base = project();
+    return project({ voice_recordings: [], storyboard: { ...base.storyboard!,
+      scenes: base.storyboard!.scenes.map(s => ({ ...s, narration: `Narration ${s.title}` })) }, ...over });
+  }
+
+  it("uploads one episode or one line with the exact current revision", async () => {
+    vs.project.mockResolvedValue(spoken());
+    vs.uploadVoice.mockResolvedValue(spoken());
+    setup();
+    const episode = await screen.findByLabelText("Upload whole episode recording");
+    const file = new File(["fixture"], "episode.m4a", { type: "audio/mp4" });
+    fireEvent.change(episode, { target: { files: [file] } });
+    await waitFor(() => expect(vs.uploadVoice).toHaveBeenCalledWith("p1", 1, file, undefined));
+    await waitFor(() => expect(episode).toBeEnabled());
+    const line = screen.getByLabelText("Upload recording: Dusk");
+    fireEvent.change(line, { target: { files: [file] } });
+    await waitFor(() => expect(vs.uploadVoice).toHaveBeenCalledWith("p1", 1, file, "s1"));
+  });
+
+  it("displays extended time, previews private audio, and reverts to generated voice", async () => {
+    const v = { scene_id: "s1", duration_ms: 6200, enabled: true, can_enable: true,
+      effective_seconds: 7.4, updated_at: "2026-12-28T10:00:00Z" };
+    vs.project.mockResolvedValue(spoken({ voice_recordings: [v] }));
+    vs.toggleVoice.mockResolvedValue(spoken({ voice_recordings: [{ ...v, enabled: false, effective_seconds: 6 }] }));
+    vs.blobUrl.mockResolvedValue("blob:private-audio");
+    setup();
+    expect(await screen.findByText("Your voice")).toBeInTheDocument();
+    expect(screen.getByText(/Scene extended to 7.4s/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Listen to recording" }));
+    await waitFor(() => expect(vs.blobUrl).toHaveBeenCalledWith("/projects/p1/voices/s1/audio"));
+    expect(await screen.findByLabelText("Listen to recording")).toHaveAttribute("src", "blob:private-audio");
+    vs.project.mockResolvedValue(spoken({ voice_recordings: [{ ...v, enabled: false, effective_seconds: 6 }] }));
+    fireEvent.click(screen.getByRole("button", { name: "Use generated voice" }));
+    await waitFor(() => expect(vs.toggleVoice).toHaveBeenCalledWith("p1", 1, "s1", false));
+    expect(await screen.findByRole("button", { name: "Use saved recording" })).toBeInTheDocument();
+  });
+
+  it("does not expose upload controls while the video is rendering", async () => {
+    vs.project.mockResolvedValue(spoken({ status: "rendering" }));
+    setup();
+    expect(await screen.findByLabelText("Upload whole episode recording")).toBeDisabled();
+    expect(screen.getByLabelText("Upload recording: Dusk")).toBeDisabled();
   });
 });
 

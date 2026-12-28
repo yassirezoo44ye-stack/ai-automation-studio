@@ -13,7 +13,7 @@ import os
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from app.core.db import get_pool
@@ -21,6 +21,7 @@ from app.core.rate_limit import make_rate_limit_dep
 from app.tenancy.context import OrgContext, require_permission
 from app.video_factory.pipeline import MAX_ASSET_BYTES, Owner, VideoFactory
 from app.video_factory.providers import get_gateway
+from app.video_factory.recordings import MAX_UPLOAD_BYTES
 from app.video_factory.storyboard import Aspect, Format, Storyboard
 
 log = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ router = APIRouter(prefix="/api/video-factory", tags=["video-factory"])
 _read = require_permission("projects", "read")
 _write = require_permission("projects", "update")
 _render_limit = make_rate_limit_dep("video_factory_render", max_calls=20, window=3600)
+_voice_limit = make_rate_limit_dep("video_factory_voice", max_calls=15, window=60)
 _background: set[asyncio.Task] = set()
 
 
@@ -69,6 +71,11 @@ class CharacterIn(BaseModel):
     seed: int = Field(0, ge=0, le=2**31 - 1)
 
 
+class VoiceToggleIn(BaseModel):
+    revision: int = Field(..., ge=0)
+    enabled: bool
+
+
 @router.get("/providers")
 async def providers(ctx: OrgContext = Depends(_read)):
     return {"providers": [r.to_dict() for r in get_gateway().records()]}
@@ -92,6 +99,47 @@ async def get_project(project_id: uuid.UUID, ctx: OrgContext = Depends(_read)):
 @router.put("/projects/{project_id}/storyboard")
 async def put_storyboard(project_id: uuid.UUID, board: Storyboard, ctx: OrgContext = Depends(_write)):
     return await _factory().set_storyboard(_owner(ctx), project_id, board)
+
+
+async def _voice_upload(file: UploadFile) -> bytes:
+    try:
+        data = await file.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
+    if not data or len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Recording must be 1 byte to 16 MB")
+    return data
+
+
+@router.post("/projects/{project_id}/voices", dependencies=[Depends(_voice_limit)])
+async def upload_episode_voice(project_id: uuid.UUID, revision: int = Form(..., ge=0),
+                              file: UploadFile = File(...), ctx: OrgContext = Depends(_write)):
+    return await _factory().upload_recordings(_owner(ctx), project_id, data=await _voice_upload(file), revision=revision)
+
+
+@router.post("/projects/{project_id}/voices/{scene_id}", dependencies=[Depends(_voice_limit)])
+async def upload_scene_voice(project_id: uuid.UUID, scene_id: str, revision: int = Form(..., ge=0),
+                             file: UploadFile = File(...), ctx: OrgContext = Depends(_write)):
+    return await _factory().upload_recordings(_owner(ctx), project_id, data=await _voice_upload(file),
+                                             revision=revision, scene_id=scene_id)
+
+
+@router.put("/projects/{project_id}/voices/{scene_id}/enabled")
+async def toggle_scene_voice(project_id: uuid.UUID, scene_id: str, body: VoiceToggleIn,
+                             ctx: OrgContext = Depends(_write)):
+    return await _factory().set_recording_enabled(_owner(ctx), project_id, scene_id, **body.model_dump())
+
+
+@router.get("/projects/{project_id}/voices/{scene_id}/audio")
+async def scene_voice_audio(project_id: uuid.UUID, scene_id: str, ctx: OrgContext = Depends(_read)):
+    data = await _factory().recording_audio(_owner(ctx), project_id, scene_id)
+    return Response(data, media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
+
+
+@router.delete("/projects/{project_id}/voices/{scene_id}")
+async def delete_scene_voice(project_id: uuid.UUID, scene_id: str, revision: int = Query(..., ge=0),
+                             ctx: OrgContext = Depends(_write)):
+    return await _factory().delete_recording(_owner(ctx), project_id, scene_id, revision=revision)
 
 
 @router.post("/projects/{project_id}/script")
