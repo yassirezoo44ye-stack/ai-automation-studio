@@ -33,6 +33,17 @@ def test_only_local_is_ready_without_configuration(monkeypatch):
         assert recs[pid].cost_per_second_usd is None   # never assumed
 
 
+def test_missing_ffmpeg_reports_unavailable_and_never_selects_local(monkeypatch):
+    monkeypatch.delenv("FLOW_NATIVE_VIDEO", raising=False)
+    monkeypatch.setattr(P.shutil, "which", lambda name: None)
+    gw = P.ProviderGateway()
+    local = gw.get("flow_local")
+    assert local.status == P.UNAVAILABLE and "ffmpeg" in local.status_detail
+    with pytest.raises(P.NoEligibleProvider) as exc:
+        gw.select(needs=["image_to_video"], seconds=6)
+    assert any(r["provider"] == "flow_local" and "ffmpeg" in r["reason"] for r in exc.value.rejected)
+
+
 def test_credentials_alone_do_not_make_a_catalogued_provider_usable(monkeypatch):
     monkeypatch.setenv("KLING_API_KEY", "x")
     rec = P.ProviderGateway().get("kling")

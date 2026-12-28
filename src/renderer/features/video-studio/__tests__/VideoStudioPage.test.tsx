@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ToastCtx } from "../../../contexts/toast";
 import type * as Service from "../videoStudioService";
@@ -73,6 +73,22 @@ describe("VideoStudioPage", () => {
     expect(vs.projects).not.toHaveBeenCalled();
   });
 
+  it("discards a late project list from a previous organization", async () => {
+    const oldList = [{ id: "old", title: "Private old project", format: "cinematic" as const,
+      aspect: "9:16" as const, stage: "idea", status: "ready", budget_usd: 0,
+      spent_usd: 0, updated_at: "", versions: 0 }];
+    let resolveOld!: (list: typeof oldList) => void;
+    vs.projects.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }));
+    const view = setup();
+    expect(vs.projects).toHaveBeenCalledTimes(1);
+    orgId = "org-2";
+    view.rerender(<ToastCtx.Provider value={toast}><VideoStudioPage /></ToastCtx.Provider>);
+    await screen.findByRole("heading", { name: "The Last Lantern" });
+    await act(async () => { resolveOld(oldList); });
+    expect(screen.queryByText("Private old project")).not.toBeInTheDocument();
+    expect(vs.project).not.toHaveBeenCalledWith("old");
+  });
+
   it("shows the pipeline and a timeline with per-scene status and errors", async () => {
     setup();
     expect(await screen.findByRole("heading", { name: "The Last Lantern" })).toBeInTheDocument();
@@ -126,6 +142,21 @@ describe("VideoStudioPage", () => {
     expect(vs.saveStoryboard).not.toHaveBeenCalled();
   });
 
+  it("keeps the storyboard draft editable after a failed save", async () => {
+    vs.saveStoryboard.mockRejectedValueOnce(new Error("Save unavailable"));
+    setup();
+    await screen.findByRole("list", { name: "Timeline" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const draft = JSON.stringify({ ...project().storyboard, title: "Edited draft" });
+    fireEvent.change(screen.getByLabelText("Storyboard (JSON)"), { target: { value: draft } });
+    fireEvent.click(screen.getByRole("button", { name: /Save storyboard/ }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Save unavailable", "err"));
+    const editor = screen.getByLabelText("Storyboard (JSON)");
+    expect(editor).toHaveValue(draft);
+    expect(editor).not.toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: /Save storyboard/ })).toBeEnabled();
+  });
+
   it("validates the new-project form", async () => {
     vs.create.mockResolvedValue(project({ id: "p2" }));
     setup();
@@ -148,6 +179,24 @@ describe("VideoStudioPage", () => {
     const video = await screen.findByLabelText("Video version 1");
     await waitFor(() => expect(video.querySelector("track")).toHaveAttribute("src", "blob:vtt"));
     expect(video).toHaveAttribute("src", "blob:video");
+  });
+
+  it("does not show a late video from a previously selected version", async () => {
+    const v1 = { id: "v1", version: 1, seconds: 30, bytes: 100, quality: "final", cost_usd: 0, sha256: "x", created_at: "" };
+    vs.project.mockResolvedValue(project({ versions: [v1, { ...v1, id: "v2", version: 2 }] }));
+    let resolveOld!: (url: string) => void;
+    vs.blobUrl.mockImplementation(path => {
+      if (path.endsWith("/1/video")) return new Promise(resolve => { resolveOld = resolve; });
+      return Promise.resolve(path.endsWith(".vtt") ? "blob:captions" : "blob:new-video");
+    });
+    setup();
+    fireEvent.click(await screen.findByRole("tab", { name: "Versions" }));
+    await waitFor(() => expect(vs.blobUrl).toHaveBeenCalledWith("/projects/p1/versions/1/video"));
+    fireEvent.click(screen.getByRole("button", { name: /v2/ }));
+    const video = await screen.findByLabelText("Video version 2");
+    await act(async () => { resolveOld("blob:old-video"); });
+    expect(video).toHaveAttribute("src", "blob:new-video");
+    expect(screen.queryByLabelText("Video version 1")).not.toBeInTheDocument();
   });
 });
 

@@ -8,7 +8,7 @@ import { useOrg } from "../../contexts/OrgContext";
 import {
   ACTIVE_STATUSES, videoStudio,
   type Aspect, type Asset, type CostSummary, type Project, type ProjectSummary,
-  type ProviderRecord, type Storyboard, type VideoFormat,
+  type ProviderRecord, type Storyboard, type Version, type VideoFormat,
 } from "./videoStudioService";
 import "./video-studio.css";
 
@@ -22,31 +22,46 @@ function errorText(err: unknown): string {
 
 export function VideoStudioPage() {
   const { t } = useTranslation("videoStudio");
-  const toast = useToast();
   const org = useOrg({ optional: true });
   const orgId = org?.currentOrgId ?? null;
+  if (!orgId) {
+    return <div className="vs-page"><EmptyState title={t("needOrg.title")} description={t("needOrg.body")} /></div>;
+  }
+  return <VideoStudioWorkspace key={orgId} />;
+}
+
+function VideoStudioWorkspace() {
+  const { t } = useTranslation("videoStudio");
+  const toast = useToast();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const listRequest = useRef<symbol | null>(null);
+  const mounted = useRef(false);
 
-  const refreshList = useCallback(async () => {
-    try {
-      const list = await videoStudio.projects();
+  const refreshList = useCallback(() => {
+    if (!mounted.current) return;
+    const request = Symbol();
+    listRequest.current = request;
+    void videoStudio.projects().then(list => {
+      if (!mounted.current || request !== listRequest.current) return;
       setProjects(list);
       setLoadError(null);
-      setSelected(cur => cur ?? list[0]?.id ?? null);
-    } catch (err) {
+      setSelected(cur => list.some(p => p.id === cur) ? cur : list[0]?.id ?? null);
+    }, err => {
+      if (!mounted.current || request !== listRequest.current) return;
       setLoadError(errorText(err));
       setProjects([]);
-    }
+      setSelected(null);
+    });
   }, []);
 
-  useEffect(() => { if (orgId) void refreshList(); }, [orgId, refreshList]);
-
-  if (!orgId) {
-    return <div className="vs-page"><EmptyState title={t("needOrg.title")} description={t("needOrg.body")} /></div>;
-  }
+  useEffect(() => {
+    mounted.current = true;
+    refreshList();
+    return () => { mounted.current = false; listRequest.current = null; };
+  }, [refreshList]);
 
   return (
     <div className="vs-page">
@@ -183,22 +198,27 @@ function ProjectView({ projectId, onChanged }: { projectId: string; onChanged: (
   const [tab, setTab] = useState<Tab>("timeline");
   const [busy, setBusy] = useState<string | null>(null);
   const alive = useRef(true);
+  const projectRequest = useRef<symbol | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const p = await videoStudio.project(projectId);
-      if (alive.current) { setProject(p); setError(null); }
+  const load = useCallback(() => {
+    if (!alive.current) return Promise.resolve(null);
+    const request = Symbol();
+    projectRequest.current = request;
+    return videoStudio.project(projectId).then(p => {
+      if (!alive.current || request !== projectRequest.current) return null;
+      setProject(p);
+      setError(null);
       return p;
-    } catch (err) {
-      if (alive.current) setError(errorText(err));
+    }, err => {
+      if (alive.current && request === projectRequest.current) setError(errorText(err));
       return null;
-    }
+    });
   }, [projectId]);
 
   useEffect(() => {
     alive.current = true;
     void load();
-    return () => { alive.current = false; };
+    return () => { alive.current = false; projectRequest.current = null; };
   }, [load]);
 
   const active = project ? ACTIVE_STATUSES.has(project.status) : false;
@@ -214,13 +234,16 @@ function ProjectView({ projectId, onChanged }: { projectId: string; onChanged: (
     setBusy(label);
     try {
       await fn();
+      if (!alive.current) return false;
       if (ok) toast(ok, "ok");
       await load();
-      onChanged();
+      if (alive.current) onChanged();
+      return true;
     } catch (err) {
-      toast(errorText(err), "err");
+      if (alive.current) toast(errorText(err), "err");
+      return false;
     } finally {
-      setBusy(null);
+      if (alive.current) setBusy(null);
     }
   };
 
@@ -323,27 +346,23 @@ function ProjectView({ projectId, onChanged }: { projectId: string; onChanged: (
 
 function Timeline({ project, locked, onRegenerate, onSave }: {
   project: Project; locked: boolean;
-  onRegenerate: (sceneId: string) => void; onSave: (board: Storyboard) => void;
+  onRegenerate: (sceneId: string) => void; onSave: (board: Storyboard) => Promise<boolean>;
 }) {
   const { t } = useTranslation("videoStudio");
   const board = project.storyboard;
-  const [draft, setDraft] = useState(() => (board ? JSON.stringify(board, null, 2) : ""));
+  const [draft, setDraft] = useState<string | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
-  const [editing, setEditing] = useState(!board);
+  const editing = draft !== null || !board;
+  const editorValue = draft ?? (board ? JSON.stringify(board, null, 2) : "");
   const states = useMemo(() => new Map(project.scenes.map(s => [s.scene_id, s])), [project.scenes]);
-
-  useEffect(() => {
-    if (!editing && board) setDraft(JSON.stringify(board, null, 2));
-  }, [board, editing]);
 
   const total = board ? board.scenes.reduce((sum, s) => sum + s.seconds, 0) : 0;
 
-  const save = () => {
+  const save = async () => {
     try {
-      const parsed = JSON.parse(draft) as Storyboard;
+      const parsed = JSON.parse(editorValue) as Storyboard;
       setParseError(null);
-      onSave(parsed);
-      setEditing(false);
+      if (await onSave(parsed)) setDraft(null);
     } catch (err) {
       setParseError(errorText(err));
     }
@@ -387,12 +406,12 @@ function Timeline({ project, locked, onRegenerate, onSave }: {
         <div className="vs-editor__bar">
           <strong>{t("storyboard")}</strong>
           {!editing
-            ? <GoldButton variant="ghost" disabled={locked} onClick={() => setEditing(true)}>{t("edit")}</GoldButton>
-            : <GoldButton disabled={locked || !draft.trim()} onClick={save}>{t("saveStoryboard")}</GoldButton>}
+            ? <GoldButton variant="ghost" disabled={locked} onClick={() => setDraft(editorValue)}>{t("edit")}</GoldButton>
+            : <GoldButton disabled={locked || !editorValue.trim()} onClick={save}>{t("saveStoryboard")}</GoldButton>}
         </div>
         <p className="vs-hint">{t("storyboardHint")}</p>
         <textarea className="vs-code" dir="ltr" spellCheck={false} rows={editing ? 18 : 8}
-          readOnly={!editing} value={draft} onChange={e => setDraft(e.target.value)}
+          readOnly={!editing} value={editorValue} disabled={locked && editing} onChange={e => setDraft(e.target.value)}
           aria-label={t("storyboard")} />
         {parseError && <div className="vs-alert" role="alert">{t("errors.json")}: {parseError}</div>}
       </div>
@@ -439,23 +458,26 @@ function RenderQueue({ project }: { project: Project }) {
 
 function Versions({ project }: { project: Project }) {
   const { t } = useTranslation("videoStudio");
+  const [current, setCurrent] = useState<number | null>(null);
+  const v = project.versions.find(x => x.version === current) ?? project.versions[0];
+  if (!v) return <EmptyState compact title={t("versions.empty")} />;
+  return <VersionDisplay key={`${project.id}:${v.version}`} project={project} v={v} onSelect={setCurrent} />;
+}
+
+function VersionDisplay({ project, v, onSelect }: { project: Project; v: Version; onSelect: (version: number) => void }) {
+  const { t } = useTranslation("videoStudio");
   const [url, setUrl] = useState<string | null>(null);
   const [captionsUrl, setCaptionsUrl] = useState<string | null>(null);
-  const [current, setCurrent] = useState<number | null>(project.versions[0]?.version ?? null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (current == null) return;
     let revoked: string | null = null;
     let cancelled = false;
-    setUrl(null);
-    setError(null);
     let revokedVtt: string | null = null;
-    setCaptionsUrl(null);
-    videoStudio.blobUrl(`/projects/${project.id}/versions/${current}/video`)
+    videoStudio.blobUrl(`/projects/${project.id}/versions/${v.version}/video`)
       .then(u => { if (cancelled) URL.revokeObjectURL(u); else { revoked = u; setUrl(u); } })
       .catch(err => { if (!cancelled) setError(errorText(err)); });
-    videoStudio.blobUrl(`/projects/${project.id}/versions/${current}/captions.vtt`)
+    videoStudio.blobUrl(`/projects/${project.id}/versions/${v.version}/captions.vtt`)
       .then(u => { if (cancelled) URL.revokeObjectURL(u); else { revokedVtt = u; setCaptionsUrl(u); } })
       .catch(() => { /* captions are optional for versions made before they existed */ });
     return () => {
@@ -463,10 +485,7 @@ function Versions({ project }: { project: Project }) {
       if (revoked) URL.revokeObjectURL(revoked);
       if (revokedVtt) URL.revokeObjectURL(revokedVtt);
     };
-  }, [project.id, current]);
-
-  if (project.versions.length === 0) return <EmptyState compact title={t("versions.empty")} />;
-  const v = project.versions.find(x => x.version === current) ?? project.versions[0];
+  }, [project.id, v.version]);
   return (
     <div className="vs-versions">
       <div className={`vs-player vs-player--${project.aspect.replace(":", "x")}`}>
@@ -482,7 +501,7 @@ function Versions({ project }: { project: Project }) {
       <div className="vs-version-list">
         {project.versions.map(x => (
           <button key={x.id} type="button" className={`vs-version${x.version === v.version ? " vs-version--active" : ""}`}
-            onClick={() => setCurrent(x.version)}>
+            onClick={() => onSelect(x.version)}>
             <strong>v{x.version}</strong> · {t(`quality.${x.quality}`)} · {x.seconds.toFixed(1)}s ·{" "}
             {(x.bytes / 1e6).toFixed(1)} MB · ${x.cost_usd.toFixed(2)}
           </button>
